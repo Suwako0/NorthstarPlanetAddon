@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "P": { "item": "northstar_planet_addon:tungsten_plate" },
+    "T": { "item": "create:electron_tube" },
+    "C": { "item": "create:brass_casing" },
+    "E": { "item": "create:precision_mechanism" },
+    "R": { "item": "minecraft:redstone" }
+  },
+  "pattern": [
+    "PTP",
+    "CEC",
+    "PRP"
+  ],
+  "result": {
+    "id": "northstar_planet_addon:shuttle_controller",
+    "count": 1
+  }
+}

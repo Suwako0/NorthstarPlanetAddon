@@ -1,0 +1,176 @@
+package com.suwako.northstarplanetaddon.industry.blockentity;
+
+import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.menu.ShuttleControllerMenu;
+import com.suwako.northstarplanetaddon.industry.network.ShuttleStatusPayload;
+import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
+import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleRuntime;
+import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleTickHandler;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleEndpointSide;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleError;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteSavedData;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.UUID;
+
+/**
+ * 自动航线控制器方块实体。
+ *
+ * <p>它只做三件事：</p>
+ * <ol>
+ *   <li>认领并持有 {@code routeId}（航线数据本体在 {@link ShuttleRouteSavedData}）；</li>
+ *   <li>把自己的状态快照推送给正在看界面的玩家；</li>
+ *   <li>本身<b>不</b>驱动状态机——状态机由 {@link ShuttleTickHandler} 按“哪一端区块加载就哪一端跑”推进，
+ *       这样控制器所在的区块卸载也不会中断另一端的工作。</li>
+ * </ol>
+ */
+public class ShuttleControllerBlockEntity extends BlockEntity {
+
+    @Nullable
+    private UUID routeId;
+
+    public ShuttleControllerBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.SHUTTLE_CONTROLLER.get(), pos, state);
+    }
+
+    // ------------------------------------------------------------------ 生命周期
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (level instanceof ServerLevel serverLevel) {
+            ensureRoute(ShuttleRouteSavedData.get(serverLevel.getServer()));
+        }
+    }
+
+    /** 控制器认领航线：按方块位置复用已有航线，没有就新建。 */
+    public ShuttleRouteData ensureRoute(ShuttleRouteSavedData data) {
+        GlobalPos here = GlobalPos.of(level.dimension(), worldPosition);
+
+        ShuttleRouteData route = data.byId(routeId);
+        if (route == null) {
+            route = data.byController(here);
+        }
+        if (route == null) {
+            route = data.create(here, IndustryConfig.defaultDwellTicks(), IndustryConfig.reservePercent());
+            route.setState(ShuttleState.DISABLED);
+        }
+        route.setControllerPos(here);
+        if (routeId == null || !routeId.equals(route.routeId())) {
+            routeId = route.routeId();
+            setChanged();
+        }
+        return route;
+    }
+
+    @Nullable
+    public ShuttleRouteData route(ShuttleRouteSavedData data) {
+        return ensureRoute(data);
+    }
+
+    @Nullable
+    public UUID routeId() {
+        return routeId;
+    }
+
+    // ------------------------------------------------------------------ 状态快照
+
+    public ShuttleStatusPayload status() {
+        ShuttleRouteSavedData data = level instanceof ServerLevel serverLevel
+                ? ShuttleRouteSavedData.get(serverLevel.getServer())
+                : null;
+        ShuttleRouteData route = data == null ? null : data.byId(routeId);
+
+        if (route == null) {
+            return new ShuttleStatusPayload(worldPosition, ShuttleStatusPayload.KIND_CONTROLLER,
+                    false, false,
+                    ShuttleState.DISABLED,
+                    ShuttleError.NONE,
+                    "", BlockPos.ZERO, "", BlockPos.ZERO,
+                    IndustryConfig.defaultDwellTicks(), 0L, IndustryConfig.reservePercent(),
+                    0, 0, 0, "", false, false, -1, ShuttleEndpointSide.UNKNOWN.ordinal(),
+                    0, 0, "", "");
+        }
+
+        ShuttleRuntime runtime = ShuttleTickHandler.runtimeOf(route.routeId());
+
+        String dimA = "";
+        BlockPos posA = BlockPos.ZERO;
+        GlobalPos a = route.endpoint(ShuttleEndpointSide.A);
+        if (a != null) {
+            dimA = a.dimension().location().toString();
+            posA = a.pos();
+        }
+        String dimB = "";
+        BlockPos posB = BlockPos.ZERO;
+        GlobalPos b = route.endpoint(ShuttleEndpointSide.B);
+        if (b != null) {
+            dimB = b.dimension().location().toString();
+            posB = b.pos();
+        }
+
+        int rocketStatus = -1;
+        boolean rocketPresent = false;
+        if (runtime != null) {
+            rocketPresent = runtime.rocketId != null;
+        }
+
+        return new ShuttleStatusPayload(worldPosition, ShuttleStatusPayload.KIND_CONTROLLER,
+                true, route.enabled(), route.state(), route.error(),
+                dimA, posA, dimB, posB,
+                route.dwellTicks(), route.remainingDwellTicks(), route.reservePercent(),
+                runtime == null ? 0 : runtime.currentMb,
+                runtime == null ? 0 : runtime.targetMb,
+                runtime == null ? 0 : runtime.requiredMb,
+                runtime == null || runtime.fuel == null ? "" : runtime.fuel.toString(),
+                rocketPresent, route.rocketIdentity() != null, rocketStatus,
+                route.currentEndpoint().ordinal(),
+                0, 0, "", "");
+    }
+
+    /** 把快照推给所有打开了本控制器界面的玩家（每 10 tick 一次，代价可忽略）。 */
+    public void sendStatusToViewers() {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
+            if (player.containerMenu instanceof ShuttleControllerMenu menu && menu.pos().equals(worldPosition)) {
+                ShuttleStatusPayload.sendTo(player, status());
+            }
+        }
+    }
+
+    /** 方块实体每 10 tick 被调用一次（服务端）。 */
+    public void serverTick() {
+        if (level instanceof ServerLevel serverLevel) {
+            ensureRoute(ShuttleRouteSavedData.get(serverLevel.getServer()));
+        }
+        sendStatusToViewers();
+    }
+
+    // ------------------------------------------------------------------ 存档
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        if (routeId != null) {
+            tag.putUUID("RouteId", routeId);
+        }
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        routeId = tag.hasUUID("RouteId") ? tag.getUUID("RouteId") : null;
+    }
+}

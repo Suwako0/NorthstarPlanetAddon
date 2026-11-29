@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon;
 
 import com.mojang.logging.LogUtils;
+import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.mars.MarsModule;
 import com.suwako.northstarplanetaddon.mercury.MercuryModule;
 import com.suwako.northstarplanetaddon.moon.MoonModule;
@@ -55,6 +56,10 @@ public final class NorthstarPlanetAddon {
         // ------------------------------------------------------------ 北极星金星附属
         // 云海维度、气动压力机器、四套护甲 / 五把武器、三 Boss、弹道伤害管线（需要 ModContainer 注册配置）。
         VenusModule.init(modBus, container);
+
+        // ------------------------------------------------------------ 北极星星球附属 - 工业
+        // 自动往返火箭：火箭加注接口、自动航线控制器、Northstar 火箭适配层与航线状态机。
+        IndustryModule.init(modBus, container);
 
         LOGGER.info("北极星星球附属 / Northstar Planet Addon {} 已装载：月球 + 水星 + 火星 + 金星四个星球附属。",
                 ModList.get().getModContainerById(MODID)

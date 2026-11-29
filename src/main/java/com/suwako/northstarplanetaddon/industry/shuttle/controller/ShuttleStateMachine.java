@@ -1,0 +1,826 @@
+package com.suwako.northstarplanetaddon.industry.shuttle.controller;
+
+import com.lightning.northstar.contraption.rocket.LaunchStatus;
+import com.lightning.northstar.contraption.rocket.RocketContraption;
+import com.lightning.northstar.contraption.rocket.RocketContraptionEntity;
+import com.suwako.northstarplanetaddon.industry.IndustryModule;
+import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEntity;
+import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.RefuelingDockRegistry;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleEndpointSide;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleError;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteSavedData;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState;
+import com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarFuelAdapter;
+import com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarRocketAdapter;
+import com.suwako.northstarplanetaddon.industry.shuttle.refueling.RefuelingService;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+
+/**
+ * 自动往返航线状态机。
+ *
+ * <p>设计要点：</p>
+ * <ul>
+ *   <li><b>区块优先</b>：只有当前端点所在区块已加载时才推进（不强制加载区块）。
+ *       区块卸载 → 整个阶段原地暂停，重新加载后从保存的剩余 tick 继续。</li>
+ *   <li><b>分离昂贵检查</b>：实体查询与 Northstar 原生燃料需求重算只在
+ *       {@code dockDetectionIntervalTicks}（默认 10 tick）的扫描 tick 执行；
+ *       停靠倒计时与注料按 tick 推进。</li>
+ *   <li><b>幂等发射</b>：{@link ShuttleRouteData#launchRequestPending()} 保证一次停靠只请求一次起飞。</li>
+ *   <li><b>发射前重算</b>：PREFLIGHT_CHECK 一定会重新调用 Northstar 原生需求计算
+ *       （行星轨道距离随时间变化）。</li>
+ * </ul>
+ */
+public final class ShuttleStateMachine {
+
+    /** 请求发射后，火箭仍未离开 WAITING 的宽限时间。 */
+    private static final long LAUNCH_GRACE_TICKS = 40L;
+    /** 飞行阶段火箭实体丢失的判定超时。 */
+    private static final long FLIGHT_LOST_TIMEOUT_TICKS = 20L * 60L * 5L;
+
+    private ShuttleStateMachine() {
+    }
+
+    public static void tick(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route, ShuttleRuntime runtime) {
+        long gameTime = server.overworld().getGameTime();
+        route.setLastObservedGameTime(gameTime);
+
+        boolean scanning = runtime.tickCounter++ % IndustryConfig.detectionIntervalTicks() == 0;
+
+        // 端点区块加载/释放：只在“启用中或飞行中”保持加载，其余情况释放，避免长期占用。
+        if (scanning) {
+            updateEndpointChunkLoading(server, route);
+        }
+
+        if (!route.enabled()) {
+            if (!route.state().inFlightLike()) {
+                if (route.state() != ShuttleState.DISABLED) {
+                    route.setState(ShuttleState.DISABLED);
+                    data.markDirty();
+                }
+                // 关键：**未启用也照样给“停在接口上的绑定火箭”补油**。
+                // 否则会出现“没油 → 不能启用 → 不能加油”的死锁。
+                tickIdleRefuel(server, data, route, runtime, scanning, gameTime);
+                return;
+            }
+            // 已在飞行：玩家关闭自动往返不强制中断飞行，只继续观察，安全停靠后循环自然停止。
+            tickInFlight(server, data, route, runtime, scanning);
+            return;
+        }
+
+        if (route.state() == ShuttleState.ERROR) {
+            if (route.error().needsPlayer()) {
+                return; // 冻结，等玩家在控制器界面点「重试」
+            }
+            route.setState(ShuttleState.WAITING_FOR_DOCK);
+            data.markDirty();
+        }
+
+        if (route.state() == ShuttleState.DISABLED) {
+            route.setState(ShuttleState.WAITING_FOR_DOCK);
+            data.markDirty();
+        }
+
+        switch (route.state()) {
+            case WAITING_FOR_DOCK, DOCKED, REFUELING, WAITING_FOR_DEPARTURE, PREFLIGHT_CHECK ->
+                    tickDockedPhase(server, data, route, runtime, scanning, gameTime);
+            case LAUNCH_REQUESTED -> tickLaunchRequested(server, data, route, runtime, gameTime);
+            case IN_FLIGHT -> tickInFlight(server, data, route, runtime, scanning);
+            case DISABLED, ERROR -> {
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 停靠阶段
+
+    private static void tickDockedPhase(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route,
+                                        ShuttleRuntime runtime, boolean scanning, long gameTime) {
+        ShuttleEndpointSide side = resolveCurrentSide(server, route, runtime);
+        GlobalPos dockPos = route.endpoint(side);
+        if (dockPos == null) {
+            manualFail(route, data, ShuttleError.ENDPOINT_NOT_CONFIGURED, "endpoint " + side + " is not configured");
+            return;
+        }
+
+        ServerLevel dockLevel = server.getLevel(dockPos.dimension());
+        if (dockLevel == null || !dockLevel.isLoaded(dockPos.pos())) {
+            // 区块未加载：暂停，不推进倒计时、不注料、不强行访问 BlockEntity。
+            runtime.dockLoaded = false;
+            return;
+        }
+        if (!(dockLevel.getBlockEntity(dockPos.pos()) instanceof RefuelingDockBlockEntity dock)) {
+            runtime.dockLoaded = false;
+            autoFail(route, data, ShuttleError.DOCK_NOT_FOUND);
+            return;
+        }
+        runtime.dockLoaded = true;
+        runtime.dockX = dockPos.pos().getX();
+        runtime.dockY = dockPos.pos().getY();
+        runtime.dockZ = dockPos.pos().getZ();
+
+        if (!isDockBound(server, route, side, dockPos)) {
+            manualFail(route, data, ShuttleError.DOCK_NOT_FOUND,
+                    "dock " + dockPos.pos() + " is not bound to endpoint " + side + " of this route");
+            return;
+        }
+
+        int radius = IndustryConfig.detectionRadius();
+
+        // 1) 解析停靠火箭：先按缓存/绑定 UUID，扫描 tick 才做盒内查询。
+        RocketContraptionEntity rocket = runtime.rocketId != null
+                ? NorthstarRocketAdapter.findByUuid(server, runtime.rocketId)
+                : null;
+
+        if (rocket == null && scanning) {
+            List<RocketContraptionEntity> candidates =
+                    NorthstarRocketAdapter.findLandedNear(dockLevel, dockPos.pos(), radius);
+            rocket = pick(candidates, route.rocketIdentity());
+            if (rocket == null && !candidates.isEmpty() && route.rocketIdentity() != null) {
+                manualFail(route, data, ShuttleError.ROCKET_IDENTITY_MISMATCH,
+                        "landed rocket is not the bound one");
+                return;
+            }
+            runtime.rocketId = rocket == null ? null : rocket.getUUID();
+        }
+
+        if (rocket == null) {
+            // 自愈：绑定的火箭如果已经停在“另一端”的接口上（比如玩家手动飞过去、
+            // 或者飞行中点了重试），把当前端点翻过来，下一 tick 从那一端继续。
+            if (scanning && route.rocketIdentity() != null) {
+                RocketContraptionEntity bound = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
+                ShuttleEndpointSide other = side.opposite();
+                GlobalPos otherEndpoint = route.endpoint(other);
+                if (bound != null && NorthstarRocketAdapter.isLanded(bound)
+                        && otherEndpoint != null
+                        && NorthstarRocketAdapter.isWithinDockBox(bound, otherEndpoint, radius)) {
+                    route.setCurrentEndpoint(other);
+                    route.setNextEndpoint(side);
+                    runtime.rocketId = bound.getUUID();
+                    data.markDirty();
+                    IndustryModule.LOGGER.info("[industry] 航线 {} 的火箭实际停在端点 {}，自动切换当前端点",
+                            route.routeId(), other);
+                    return;
+                }
+            }
+
+            if (route.state() != ShuttleState.WAITING_FOR_DOCK) {
+                route.setState(ShuttleState.WAITING_FOR_DOCK);
+                data.markDirty();
+            }
+            autoFail(route, data, ShuttleError.ROCKET_NOT_FOUND);
+            runtime.satisfied = false;
+            return;
+        }
+
+        // 2) 必须处于 Northstar 的“已着陆”状态，并且在端点检测盒内。
+        if (!NorthstarRocketAdapter.isLanded(rocket)
+                || !NorthstarRocketAdapter.isWithinDockBox(rocket, dockPos, radius)) {
+            if (route.state() != ShuttleState.WAITING_FOR_DOCK) {
+                route.setState(ShuttleState.WAITING_FOR_DOCK);
+                data.markDirty();
+            }
+            autoFail(route, data, ShuttleError.ROCKET_NOT_LANDED);
+            return;
+        }
+
+        if (route.error() != ShuttleError.NONE) {
+            route.setError(ShuttleError.NONE);
+            data.markDirty();
+        }
+
+        switch (route.state()) {
+            case WAITING_FOR_DOCK -> {
+                if (route.rocketIdentity() == null) {
+                    route.setRocketIdentity(rocket.getUUID());
+                }
+                route.setCurrentEndpoint(side);
+                route.setNextEndpoint(side.opposite());
+                route.setState(ShuttleState.DOCKED);
+                data.markDirty();
+                IndustryModule.LOGGER.info("[industry] 航线 {} 在端点 {} 识别到停靠火箭 {}（{} @ {}）",
+                        route.routeId(), side, rocket.getUUID(), dockPos.dimension().location(), dockPos.pos());
+            }
+            case DOCKED -> {
+                route.setRemainingDwellTicks(route.dwellTicks());
+                runtime.planTick = Long.MIN_VALUE;
+                if (isHomeSide(side)) {
+                    route.setState(ShuttleState.REFUELING);
+                    IndustryModule.LOGGER.info("[industry] 航线 {} 在始发站 {} 开始加注（目标：备足往返 {}→{}→{}）",
+                            route.routeId(), side, side, route.nextEndpoint(), side);
+                } else {
+                    // 远端接口只做定位：不加注，直接进入停靠等待，由预检判定返程油量是否够。
+                    route.setState(ShuttleState.WAITING_FOR_DEPARTURE);
+                    IndustryModule.LOGGER.info("[industry] 航线 {} 在远端 {} 停靠（该端不加油），等待 {} tick 后返航",
+                            route.routeId(), side, route.dwellTicks());
+                }
+                data.markDirty();
+                return;
+            }
+            case REFUELING, WAITING_FOR_DEPARTURE, PREFLIGHT_CHECK -> {
+            }
+            default -> {
+                return;
+            }
+        }
+
+        if (route.state() == ShuttleState.REFUELING) {
+            tickRefueling(server, data, route, runtime, rocket, dock, dockLevel, scanning, gameTime);
+        } else if (route.state() == ShuttleState.WAITING_FOR_DEPARTURE) {
+            tickDeparture(server, data, route, runtime, rocket, dock, dockLevel, scanning, gameTime);
+        } else if (route.state() == ShuttleState.PREFLIGHT_CHECK) {
+            tickPreflight(server, data, route, runtime, rocket, dock, dockLevel, scanning, gameTime);
+        }
+    }
+
+    private static void tickRefueling(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route,
+                                      ShuttleRuntime runtime, RocketContraptionEntity rocket,
+                                      RefuelingDockBlockEntity dock, ServerLevel dockLevel,
+                                      boolean scanning, long gameTime) {
+        // 单边加油：远端接口不加注。万一状态被带到 REFUELING，直接转去停靠等待。
+        if (!isHomeSide(route.currentEndpoint())) {
+            route.setState(ShuttleState.WAITING_FOR_DEPARTURE);
+            data.markDirty();
+            return;
+        }
+        if (!refreshPlan(server, data, route, runtime, rocket, dock, dockLevel, scanning, gameTime)) {
+            return;
+        }
+        if (runtime.satisfied) {
+            beginDwell(route, data, runtime);
+            return;
+        }
+        if (runtime.capacityInsufficient) {
+            manualFail(route, data, ShuttleError.FUEL_CAPACITY_INSUFFICIENT,
+                    "target " + runtime.targetMb + " mB, current+free " + runtime.currentMb);
+            return;
+        }
+
+        Fluid fuel = runtime.fuel;
+        if (fuel == null) {
+            autoFail(route, data, ShuttleError.NO_VALID_FUEL);
+            return;
+        }
+        if (!dock.bufferedFluid().isEmpty()
+                && NorthstarFuelAdapter.canonicalFluid(dock.bufferedFluid().getFluid()) != fuel) {
+            manualFail(route, data, ShuttleError.FUEL_TYPE_MISMATCH,
+                    "dock holds a different fuel than the rocket");
+            return;
+        }
+
+        int missing = runtime.targetMb - runtime.currentMb;
+        int moved = RefuelingService.transfer(dock, rocket.getContraption(), fuel, missing,
+                IndustryConfig.transferRateMbPerTick());
+        if (moved > 0) {
+            runtime.currentMb += moved;
+            if (runtime.currentMb >= runtime.targetMb) {
+                beginDwell(route, data, runtime);
+            }
+            return;
+        }
+
+        if (dock.bufferedAmount() <= 0) {
+            // 缓存为空：正常等待机械动力管网供液，不是永久错误。
+            autoFail(route, data, ShuttleError.FUEL_BUFFER_EMPTY);
+        } else if (runtime.capacityInsufficient) {
+            manualFail(route, data, ShuttleError.FUEL_CAPACITY_INSUFFICIENT, "no space left for target amount");
+        } else {
+            autoFail(route, data, ShuttleError.REFUEL_TRANSFER_FAILED);
+        }
+    }
+
+    private static void beginDwell(ShuttleRouteData route, ShuttleRouteSavedData data, ShuttleRuntime runtime) {
+        route.setState(ShuttleState.WAITING_FOR_DEPARTURE);
+        route.setRemainingDwellTicks(route.dwellTicks());
+        route.setError(ShuttleError.NONE);
+        data.markDirty();
+        IndustryModule.LOGGER.info("[industry] 航线 {} 燃料达标（{} / {} mB），停靠等待 {} tick",
+                route.routeId(), runtime.currentMb, runtime.targetMb, route.dwellTicks());
+    }
+
+    private static void tickDeparture(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route,
+                                      ShuttleRuntime runtime, RocketContraptionEntity rocket,
+                                      RefuelingDockBlockEntity dock, ServerLevel dockLevel,
+                                      boolean scanning, long gameTime) {
+        if (scanning) {
+            boolean homeSide = isHomeSide(route.currentEndpoint());
+            if (!refreshPlan(server, data, route, runtime, rocket, dock, dockLevel, true, gameTime)) {
+                if (isWaitableFuelError(runtime.planError)) {
+                    if (homeSide) {
+                        route.setState(ShuttleState.REFUELING);
+                    } else {
+                        // 远端没有燃料来源，等下去也不会变好：明确报错让玩家处理。
+                        manualFail(route, data, ShuttleError.FUEL_INSUFFICIENT_FOR_RETURN,
+                                "remote endpoint has no fuel source; cannot wait for more fuel");
+                    }
+                    data.markDirty();
+                }
+                return;
+            }
+            if (!runtime.satisfied) {
+                if (homeSide) {
+                    // 轨道距离变化导致需求上升：回去继续加注。
+                    route.setState(ShuttleState.REFUELING);
+                } else {
+                    manualFail(route, data, ShuttleError.FUEL_INSUFFICIENT_FOR_RETURN,
+                            "return leg needs " + runtime.requiredMb + " mB, rocket holds " + runtime.currentMb + " mB");
+                }
+                data.markDirty();
+                return;
+            }
+        }
+
+        long remaining = route.remainingDwellTicks() - 1L;
+        route.setRemainingDwellTicks(remaining);
+        if (scanning) {
+            data.markDirty();
+        }
+        if (remaining <= 0L) {
+            route.setState(ShuttleState.PREFLIGHT_CHECK);
+            data.markDirty();
+            IndustryModule.LOGGER.info("[industry] 航线 {} 停靠倒计时结束，进入发射前检查", route.routeId());
+        }
+    }
+
+    private static void tickPreflight(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route,
+                                      ShuttleRuntime runtime, RocketContraptionEntity rocket,
+                                      RefuelingDockBlockEntity dock, ServerLevel dockLevel,
+                                      boolean scanning, long gameTime) {
+        // 预检每 10 tick 才跑一次：它会真的调用 Northstar 原生需求计算，不能每 tick 重算。
+        if (!scanning) {
+            return;
+        }
+        // 发射前一定重新调用 Northstar 原生需求计算，不复用加注开始时的估算。
+        if (!refreshPlan(server, data, route, runtime, rocket, dock, dockLevel, true, gameTime)) {
+            if (isWaitableFuelError(runtime.planError)) {
+                route.setState(ShuttleState.REFUELING);
+                data.markDirty();
+            }
+            return;
+        }
+        if (!runtime.satisfied) {
+            route.setState(ShuttleState.REFUELING);
+            data.markDirty();
+            return;
+        }
+
+        RocketContraption contraption = rocket.getContraption();
+
+        if (route.rocketIdentity() == null || !route.rocketIdentity().equals(rocket.getUUID())) {
+            manualFail(route, data, ShuttleError.ROCKET_IDENTITY_MISMATCH, "bound rocket uuid changed");
+            return;
+        }
+        if (route.launchRequestPending()) {
+            return;
+        }
+
+        ShuttleEndpointSide targetSide = route.nextEndpoint();
+        GlobalPos target = route.endpoint(targetSide);
+        if (target == null) {
+            manualFail(route, data, ShuttleError.ENDPOINT_NOT_CONFIGURED, "next endpoint is null");
+            return;
+        }
+
+        ServerLevel destinationLevel = NorthstarRocketAdapter.resolveEndpointLevel(server, target);
+        if (destinationLevel == null) {
+            manualFail(route, data, ShuttleError.DESTINATION_INVALID,
+                    "dimension " + target.dimension().location() + " is not a Northstar planet dimension");
+            return;
+        }
+
+        // 目标端加注接口：区块已加载时必须存在且绑定正确。
+        if (destinationLevel.isLoaded(target.pos())) {
+            if (!(destinationLevel.getBlockEntity(target.pos()) instanceof RefuelingDockBlockEntity)) {
+                manualFail(route, data, ShuttleError.DOCK_NOT_FOUND,
+                        "destination dock missing at " + target.pos());
+                return;
+            }
+            if (!isDockBound(server, route, targetSide, target)) {
+                manualFail(route, data, ShuttleError.DOCK_NOT_FOUND,
+                        "destination dock is not bound to endpoint " + targetSide);
+                return;
+            }
+            // 同一个接口不能被两艘火箭占用（本版单火箭，但仍然显式校验）。
+            if (!NorthstarRocketAdapter.findLandedNear(destinationLevel, target.pos(),
+                    IndustryConfig.detectionRadius()).isEmpty()) {
+                manualFail(route, data, ShuttleError.DOCK_NOT_FOUND,
+                        "destination dock already occupied by another rocket");
+                return;
+            }
+        }
+
+        // 燃料不足 → 回加注阶段继续等（始发站）；远端没有燃料来源，这类情况在前面已经转成错误。
+        if (!NorthstarFuelAdapter.nativeFuelSufficient(contraption, dockLevel, destinationLevel,
+                isHomeSide(route.currentEndpoint()))) {
+            if (isHomeSide(route.currentEndpoint())) {
+                route.setState(ShuttleState.REFUELING);
+                data.markDirty();
+                IndustryModule.LOGGER.info("[industry] 航线 {} 原生口径燃料仍不足（{} mB / 需求 {} mB），回到加注等待",
+                        route.routeId(), runtime.currentMb, runtime.requiredMb);
+            } else {
+                manualFail(route, data, ShuttleError.FUEL_INSUFFICIENT_FOR_RETURN,
+                        "native fuel check failed at remote endpoint");
+            }
+            return;
+        }
+
+        // 结构/组件（控制台、Auto Lander、推进器、隔热、星际导航）逐项判定，报得比 “Northstar 拒绝” 具体。
+        ShuttleError usability = NorthstarRocketAdapter.evaluateUsability(rocket, dockLevel, destinationLevel);
+        if (usability != ShuttleError.NONE) {
+            manualFail(route, data, usability, "usability check failed at launch time");
+            return;
+        }
+
+        NorthstarRocketAdapter.LaunchOutcome outcome = NorthstarRocketAdapter.requestNativeLaunch(rocket, target);
+        if (!outcome.success()) {
+            manualFail(route, data, outcome.error(), outcome.detail());
+            return;
+        }
+
+        route.setLaunchRequestPending(true);
+        route.setState(ShuttleState.LAUNCH_REQUESTED);
+        runtime.launchTick = gameTime;
+        data.markDirty();
+        IndustryModule.LOGGER.info("[industry] 航线 {} 从端点 {} 发射，目标 {} @ {}",
+                route.routeId(), route.currentEndpoint(), target.dimension().location(), target.pos());
+    }
+
+    // ------------------------------------------------------------------ 发射请求 / 飞行阶段
+
+    private static void tickLaunchRequested(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route,
+                                            ShuttleRuntime runtime, long gameTime) {
+        RocketContraptionEntity rocket = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
+        if (rocket == null) {
+            if (runtime.launchTick != Long.MIN_VALUE
+                    && gameTime - runtime.launchTick > FLIGHT_LOST_TIMEOUT_TICKS) {
+                manualFail(route, data, ShuttleError.UNEXPECTED_ROCKET_STATE, "rocket disappeared after launch request");
+            }
+            return;
+        }
+
+        LaunchStatus status = rocket.getStatus();
+        if (status != LaunchStatus.WAITING) {
+            route.setState(ShuttleState.IN_FLIGHT);
+            runtime.waitingSince = Long.MIN_VALUE;
+            data.markDirty();
+            IndustryModule.LOGGER.info("[industry] 航线 {} 火箭进入 Northstar 飞行状态 {}，端点钟点不再加注",
+                    route.routeId(), status);
+            return;
+        }
+
+        // 仍是 WAITING：原生倒计时没有启动，或被玩家取消。
+        if (runtime.launchTick != Long.MIN_VALUE && gameTime - runtime.launchTick > LAUNCH_GRACE_TICKS) {
+            manualFail(route, data, ShuttleError.LAUNCH_REJECTED,
+                    "rocket is still WAITING " + LAUNCH_GRACE_TICKS + " ticks after launch request");
+        }
+    }
+
+    private static void tickInFlight(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route,
+                                     ShuttleRuntime runtime, boolean scanning) {
+        // 飞行阶段完全交给 Northstar，附属模组只在扫描 tick 观察一次，避免每 tick 查实体。
+        if (!scanning) {
+            return;
+        }
+        GlobalPos destination = route.endpoint(route.nextEndpoint());
+        GlobalPos origin = route.endpoint(route.currentEndpoint());
+        int radius = IndustryConfig.detectionRadius();
+
+        RocketContraptionEntity rocket = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
+        if (rocket == null) {
+            // 实体可能位于未加载区块里 —— 只有目标端点区块已加载且长期找不到才判定丢失。
+            if (scanning && isEndpointLoaded(server, destination)) {
+                if (runtime.waitingSince == Long.MIN_VALUE) {
+                    runtime.waitingSince = server.overworld().getGameTime();
+                } else if (server.overworld().getGameTime() - runtime.waitingSince > FLIGHT_LOST_TIMEOUT_TICKS) {
+                    manualFail(route, data, ShuttleError.ROCKET_NOT_FOUND,
+                            "rocket entity lost while destination chunk was loaded");
+                }
+            }
+            return;
+        }
+
+        runtime.waitingSince = Long.MIN_VALUE;
+
+        if (!NorthstarRocketAdapter.isLanded(rocket)) {
+            return; // Northstar 还在飞：只观察，绝不改写飞行状态
+        }
+
+        if (destination != null && NorthstarRocketAdapter.isWithinDockBox(rocket, destination, radius)) {
+            ShuttleEndpointSide arrived = route.nextEndpoint();
+            route.setCurrentEndpoint(arrived);
+            route.setNextEndpoint(arrived.opposite());
+            route.setState(ShuttleState.DOCKED);
+            route.setError(ShuttleError.NONE);
+            route.setLaunchRequestPending(false);
+            runtime.reset();
+            runtime.rocketId = rocket.getUUID();
+            data.markDirty();
+            IndustryModule.LOGGER.info("[industry] 航线 {} 火箭抵达端点 {}（{} @ {}）",
+                    route.routeId(), arrived, destination.dimension().location(), destination.pos());
+            return;
+        }
+
+        if (origin != null && NorthstarRocketAdapter.isWithinDockBox(rocket, origin, radius)) {
+            // 回到出发端：起飞被取消或在原地着陆，回到等待并重新走流程。
+            route.setState(ShuttleState.WAITING_FOR_DOCK);
+            route.setLaunchRequestPending(false);
+            route.setError(ShuttleError.NONE);
+            runtime.reset();
+            runtime.rocketId = rocket.getUUID();
+            data.markDirty();
+            IndustryModule.LOGGER.info("[industry] 航线 {} 火箭仍在出发端 {}，回到等待停靠",
+                    route.routeId(), route.currentEndpoint());
+            return;
+        }
+
+        autoFail(route, data, ShuttleError.DESTINATION_INVALID);
+    }
+
+    // ------------------------------------------------------------------ 燃料计划
+
+    private static boolean refreshPlan(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route,
+                                       ShuttleRuntime runtime, RocketContraptionEntity rocket,
+                                       RefuelingDockBlockEntity dock, ServerLevel dockLevel,
+                                       boolean force, long gameTime) {
+        if (!force) {
+            // 还没算过（刚进入加注/刚切换端点）或上一次计算失败：等下一个扫描 tick。
+            if (runtime.planTick == Long.MIN_VALUE) {
+                return false;
+            }
+            return runtime.planError == ShuttleError.NONE;
+        }
+
+        GlobalPos target = route.endpoint(route.nextEndpoint());
+        ServerLevel destinationLevel = NorthstarRocketAdapter.resolveEndpointLevel(server, target);
+        if (destinationLevel == null) {
+            manualFail(route, data, ShuttleError.DESTINATION_INVALID, "next endpoint dimension is not a planet");
+            runtime.planTick = gameTime;
+            runtime.planError = ShuttleError.DESTINATION_INVALID;
+            return false;
+        }
+
+        // 单边加油：只有始发站（端点 A 一侧）加油，而且必须备足“往返”用量；
+        // 远端（端点 B）没有加油能力，只按“返程够不够”判定，不要求加满。
+        boolean homeSide = isHomeSide(route.currentEndpoint());
+
+        Fluid preferred = dock.bufferedFluid().isEmpty() ? null : dock.bufferedFluid().getFluid();
+        NorthstarFuelAdapter.FuelPlan plan = NorthstarFuelAdapter.plan(
+                rocket.getContraption(), dockLevel, destinationLevel,
+                route.reservePercent(), homeSide, homeSide, preferred);
+
+        runtime.planTick = gameTime;
+        runtime.planError = plan.error();
+        runtime.currentMb = plan.currentMb();
+        runtime.targetMb = plan.targetMb();
+        runtime.requiredMb = plan.requiredMb();
+        runtime.fuel = plan.fuel();
+        runtime.capacityInsufficient = plan.capacityInsufficient();
+        runtime.satisfied = plan.satisfied();
+
+        if (!plan.ok()) {
+            autoFail(route, data, plan.error());
+            return false;
+        }
+        route.setSelectedFuel(runtime.fuel == null
+                ? null
+                : net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(runtime.fuel));
+        if (runtime.capacityInsufficient) {
+            manualFail(route, data, ShuttleError.FUEL_CAPACITY_INSUFFICIENT,
+                    (homeSide ? "round-trip " : "return-leg ")
+                            + "requirement " + runtime.requiredMb + " mB exceeds tank capacity, current "
+                            + runtime.currentMb + " mB");
+            return false;
+        }
+        return true;
+    }
+
+    // ------------------------------------------------------------------ 工具
+
+    /** 单边加油规则：只有端点 A（自动航线控制器所在那一侧的始发站）负责加油。 */
+    private static boolean isHomeSide(ShuttleEndpointSide side) {
+        return side == ShuttleEndpointSide.A;
+    }
+
+    /**
+     * 启用中/飞行中才保持两个端点区块加载；关闭或暂停时释放，避免长期占着区块。
+     * 这一步是“无人值守循环能跑起来”的关键：火箭只有在区块加载时才会下降着陆，
+     * 本模组也只有在那时才能检测到站。
+     */
+    private static void updateEndpointChunkLoading(MinecraftServer server, ShuttleRouteData route) {
+        boolean want = IndustryConfig.loadEndpointChunks()
+                && (route.enabled() || route.state().inFlightLike());
+        int radius = IndustryConfig.endpointChunkRadius();
+        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.A), radius, want);
+        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.B), radius, want);
+    }
+
+    /**
+     * 未启用状态下的“只加油”流程。
+     *
+     * <p>只要航线绑定了一艘火箭、而那艘火箭就停在某个加注接口上，就先把它的储罐补满。</p>
+     * <p>这一步<b>与启用状态无关</b>，否则会出现“没油 → 不能启用 → 不能加油”的死锁；
+     * 也不要求已经配置端点，因为补满储罐不需要知道目的地。</p>
+     */
+    private static void tickIdleRefuel(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route,
+                                       ShuttleRuntime runtime, boolean scanning, long gameTime) {
+        if (route.rocketIdentity() == null) {
+            runtime.idleDock = null;
+            return;
+        }
+
+        RocketContraptionEntity rocket = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
+        if (rocket == null || !NorthstarRocketAdapter.isLanded(rocket)) {
+            if (scanning) {
+                runtime.idleDock = null;
+            }
+            return;
+        }
+
+        if (scanning || runtime.idleDock == null) {
+            runtime.idleDock = locateRefuelDock(server, route, rocket);
+        }
+        RefuelingDockBlockEntity dock = runtime.idleDock;
+        if (dock == null || dock.isRemoved() || !(dock.getLevel() instanceof ServerLevel dockLevel)) {
+            runtime.idleDock = null;
+            return;
+        }
+
+        int radius = IndustryConfig.detectionRadius();
+        GlobalPos dockPos = GlobalPos.of(dockLevel.dimension(), dock.getBlockPos());
+        if (!NorthstarRocketAdapter.isWithinDockBox(rocket, dockPos, radius)) {
+            runtime.idleDock = null;
+            return;
+        }
+
+        Fluid preferred = dock.bufferedFluid().isEmpty() ? null : dock.bufferedFluid().getFluid();
+        NorthstarFuelAdapter.FuelPlan plan = NorthstarFuelAdapter.topOffPlan(rocket.getContraption(), preferred);
+
+        runtime.planTick = gameTime;
+        runtime.planError = plan.error();
+        runtime.currentMb = plan.currentMb();
+        runtime.targetMb = plan.targetMb();
+        runtime.requiredMb = plan.requiredMb();
+        runtime.fuel = plan.fuel();
+        runtime.capacityInsufficient = plan.capacityInsufficient();
+        runtime.satisfied = plan.satisfied();
+
+        if (!plan.ok() || plan.satisfied() || plan.fuel() == null) {
+            return;
+        }
+        Fluid fuel = plan.fuel();
+        if (!dock.bufferedFluid().isEmpty()
+                && NorthstarFuelAdapter.canonicalFluid(dock.bufferedFluid().getFluid()) != fuel) {
+            return; // 不同燃料绝不混加
+        }
+
+        int moved = RefuelingService.transfer(dock, rocket.getContraption(), fuel,
+                plan.targetMb() - plan.currentMb(), IndustryConfig.transferRateMbPerTick());
+        if (moved > 0) {
+            runtime.currentMb += moved;
+        }
+    }
+
+    /** 找到一个可以给这艘火箭加油的接口。单边加油：只认始发站（端点 A）那一端。 */
+    @Nullable
+    private static RefuelingDockBlockEntity locateRefuelDock(MinecraftServer server, ShuttleRouteData route,
+                                                             RocketContraptionEntity rocket) {
+        if (!(rocket.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        RefuelingDockRegistry registry = RefuelingDockRegistry.get(server);
+        int radius = IndustryConfig.detectionRadius();
+
+        GlobalPos home = route.endpoint(ShuttleEndpointSide.A);
+        if (home != null) {
+            // 端点已配：远端（B）接口不加油，停在 B 端时这里直接返回 null。
+            if (!home.dimension().equals(level.dimension())) {
+                return null;
+            }
+            if (!NorthstarRocketAdapter.isWithinDockBox(rocket, home, radius)) {
+                return null;
+            }
+            if (!level.isLoaded(home.pos()) || !(level.getBlockEntity(home.pos()) instanceof RefuelingDockBlockEntity dock)) {
+                return null;
+            }
+            return dock;
+        }
+
+        // 端点还没配：允许先在任何“未被别的航线占用”的接口上把油补起来，方便先加油再配端点。
+        RefuelingDockRegistry.DockRecord best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (RefuelingDockRegistry.DockRecord record : registry.sorted()) {
+            if (!record.pos().dimension().equals(level.dimension())) {
+                continue;
+            }
+            if (record.routeId() != null && !record.routeId().equals(route.routeId())) {
+                continue; // 属于别的航线
+            }
+            if (!NorthstarRocketAdapter.isWithinDockBox(rocket, record.pos(), radius)) {
+                continue;
+            }
+            BlockPos dockPos = record.pos().pos();
+            if (!level.isLoaded(dockPos) || !(level.getBlockEntity(dockPos) instanceof RefuelingDockBlockEntity dock)) {
+                continue;
+            }
+            double distance = rocket.position().distanceToSqr(Vec3.atCenterOf(dockPos));
+            if (distance < bestDistance) {
+                bestDistance = distance;
+                best = record;
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        return level.getBlockEntity(best.pos().pos()) instanceof RefuelingDockBlockEntity dock ? dock : null;
+    }
+
+    /** 这些错误只是“暂时没油”，应该原地等，而不是把航线冻在错误状态。 */
+    private static boolean isWaitableFuelError(ShuttleError error) {
+        return error == ShuttleError.NO_VALID_FUEL
+                || error == ShuttleError.FUEL_BUFFER_EMPTY
+                || error == ShuttleError.REFUEL_TRANSFER_FAILED;
+    }
+
+    /** 端点接口是否仍然登记在本航线的这一端上（绑定关系存在 {@link RefuelingDockRegistry}）。 */
+    private static boolean isDockBound(MinecraftServer server, ShuttleRouteData route,
+                                       ShuttleEndpointSide side, GlobalPos dockPos) {
+        RefuelingDockRegistry registry = RefuelingDockRegistry.get(server);
+        RefuelingDockRegistry.DockRecord record = registry.get(dockPos);
+        return record != null
+                && route.routeId().equals(record.routeId())
+                && record.side() == side;
+    }
+
+    private static ShuttleEndpointSide resolveCurrentSide(MinecraftServer server, ShuttleRouteData route,
+                                                          ShuttleRuntime runtime) {
+        ShuttleEndpointSide side = route.currentEndpoint();
+        if (side != ShuttleEndpointSide.UNKNOWN) {
+            return side;
+        }
+
+        if (route.rocketIdentity() != null) {
+            RocketContraptionEntity bound = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
+            if (bound != null && NorthstarRocketAdapter.isLanded(bound)) {
+                int radius = IndustryConfig.detectionRadius();
+                for (ShuttleEndpointSide candidate : new ShuttleEndpointSide[]{ShuttleEndpointSide.A, ShuttleEndpointSide.B}) {
+                    GlobalPos endpoint = route.endpoint(candidate);
+                    if (endpoint != null && NorthstarRocketAdapter.isWithinDockBox(bound, endpoint, radius)) {
+                        route.setCurrentEndpoint(candidate);
+                        route.setNextEndpoint(candidate.opposite());
+                        runtime.rocketId = bound.getUUID();
+                        return candidate;
+                    }
+                }
+            }
+        }
+        return ShuttleEndpointSide.A;
+    }
+
+    @Nullable
+    private static RocketContraptionEntity pick(List<RocketContraptionEntity> candidates, @Nullable java.util.UUID identity) {
+        if (candidates.isEmpty()) {
+            return null;
+        }
+        if (identity == null) {
+            return candidates.size() == 1 ? candidates.get(0) : null;
+        }
+        for (RocketContraptionEntity candidate : candidates) {
+            if (identity.equals(candidate.getUUID())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isEndpointLoaded(MinecraftServer server, @Nullable GlobalPos pos) {
+        if (pos == null) {
+            return false;
+        }
+        ServerLevel level = server.getLevel(pos.dimension());
+        return level != null && level.isLoaded(pos.pos());
+    }
+
+    private static void autoFail(ShuttleRouteData route, ShuttleRouteSavedData data, ShuttleError error) {
+        if (route.error() != error) {
+            route.setError(error);
+            data.markDirty();
+        }
+    }
+
+    private static void manualFail(ShuttleRouteData route, ShuttleRouteSavedData data, ShuttleError error, String detail) {
+        ShuttleState previous = route.state();
+        route.setError(error);
+        route.setState(ShuttleState.ERROR);
+        data.markDirty();
+        IndustryModule.LOGGER.warn("[industry] 航线 {} 进入错误状态 {}（原状态 {}，火箭 {}）：{}",
+                route.routeId(), error, previous, route.rocketIdentity(), detail);
+    }
+}

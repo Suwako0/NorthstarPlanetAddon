@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "redstone",
+  "key": {
+    "P": { "item": "northstar_planet_addon:tungsten_plate" },
+    "T": { "item": "create:copper_sheet" },
+    "C": { "item": "create:copper_casing" },
+    "F": { "item": "create:fluid_pipe" }
+  },
+  "pattern": [
+    "PTP",
+    "CFC",
+    "PTP"
+  ],
+  "result": {
+    "id": "northstar_planet_addon:refueling_dock",
+    "count": 1
+  }
+}

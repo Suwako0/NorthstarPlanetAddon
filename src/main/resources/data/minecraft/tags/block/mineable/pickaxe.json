@@ -1,6 +1,8 @@
 {
   "replace": false,
   "values": [
-    "northstar_planet_addon:dreamsleep_altar"
+    "northstar_planet_addon:dreamsleep_altar",
+    "northstar_planet_addon:refueling_dock",
+    "northstar_planet_addon:shuttle_controller"
   ]
 }

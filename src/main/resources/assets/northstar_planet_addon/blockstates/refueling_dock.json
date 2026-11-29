@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "northstar_planet_addon:block/refueling_dock" },
+    "facing=east": { "model": "northstar_planet_addon:block/refueling_dock", "y": 90 },
+    "facing=south": { "model": "northstar_planet_addon:block/refueling_dock", "y": 180 },
+    "facing=west": { "model": "northstar_planet_addon:block/refueling_dock", "y": 270 }
+  }
+}
