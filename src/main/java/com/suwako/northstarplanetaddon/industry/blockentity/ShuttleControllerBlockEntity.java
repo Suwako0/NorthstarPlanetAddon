@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.industry.blockentity;
 
+import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
 import com.suwako.northstarplanetaddon.industry.menu.ShuttleControllerMenu;
 import com.suwako.northstarplanetaddon.industry.network.ShuttleStatusPayload;
@@ -38,6 +39,9 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
 
     @Nullable
     private UUID routeId;
+
+    /** 红石日志节流用的时间戳（不持久化）。 */
+    private long lastRedstoneLogTick = Long.MIN_VALUE;
 
     public ShuttleControllerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.SHUTTLE_CONTROLLER.get(), pos, state);
@@ -93,7 +97,7 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
 
         if (route == null) {
             return new ShuttleStatusPayload(worldPosition, ShuttleStatusPayload.KIND_CONTROLLER,
-                    false, false,
+                    false, false, true,
                     ShuttleState.DISABLED,
                     ShuttleError.NONE,
                     "", BlockPos.ZERO, "", BlockPos.ZERO,
@@ -126,7 +130,7 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
         }
 
         return new ShuttleStatusPayload(worldPosition, ShuttleStatusPayload.KIND_CONTROLLER,
-                true, route.enabled(), route.state(), route.error(),
+                true, route.enabled(), route.redstonePowered(), route.state(), route.error(),
                 dimA, posA, dimB, posB,
                 route.dwellTicks(), route.remainingDwellTicks(), route.reservePercent(),
                 runtime == null ? 0 : runtime.currentMb,
@@ -150,12 +154,41 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
         }
     }
 
-    /** 方块实体每 10 tick 被调用一次（服务端）。 */
+    /** 方块实体每 tick 调用一次（服务端）：红石状态要实时跟上，状态快照按 10 tick 推。 */
     public void serverTick() {
-        if (level instanceof ServerLevel serverLevel) {
-            ensureRoute(ShuttleRouteSavedData.get(serverLevel.getServer()));
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
         }
-        sendStatusToViewers();
+        ShuttleRouteSavedData data = ShuttleRouteSavedData.get(serverLevel.getServer());
+        ShuttleRouteData route = ensureRoute(data);
+        updateRedstoneState(route, data);
+
+        if (serverLevel.getGameTime() % 10L == 0L) {
+            sendStatusToViewers();
+        }
+    }
+
+    /**
+     * 读取本方块的红石信号并写进航线数据。
+     *
+     * <p>信号写进 {@link ShuttleRouteData} 并持久化，是因为状态机可能在“另一端的区块”里跑，
+     * 那时控制器方块本身并未加载，读不到红石；沿用最后一次真实观测值才是正确语义。</p>
+     */
+    public void updateRedstoneState(ShuttleRouteData route, ShuttleRouteSavedData data) {
+        boolean powered = level != null && level.hasNeighborSignal(worldPosition);
+        if (route.redstonePowered() == powered) {
+            return;
+        }
+        route.setRedstonePowered(powered);
+        data.markDirty();
+
+        // 红石时钟会让状态反复翻转，日志做节流，避免刷屏。
+        long now = level == null ? 0L : level.getGameTime();
+        if (now - lastRedstoneLogTick >= 40L) {
+            lastRedstoneLogTick = now;
+            IndustryModule.LOGGER.info("[industry] 航线 {} 红石信号{}",
+                    route.routeId(), powered ? "接通，恢复运行" : "断开，暂停后续流程");
+        }
     }
 
     // ------------------------------------------------------------------ 存档

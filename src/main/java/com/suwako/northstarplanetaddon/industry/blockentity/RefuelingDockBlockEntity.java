@@ -291,6 +291,7 @@ public class RefuelingDockBlockEntity extends BlockEntity {
 
         return new ShuttleStatusPayload(worldPosition, ShuttleStatusPayload.KIND_DOCK,
                 route != null, route != null && route.enabled(),
+                route == null || route.redstonePowered(),
                 route == null ? ShuttleState.DISABLED : route.state(),
                 route == null ? ShuttleError.NONE : route.error(),
                 dimA, posA, dimB, posB,

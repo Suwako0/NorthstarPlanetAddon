@@ -91,6 +91,8 @@ public final class ShuttleControllerService {
         MinecraftServer server = player.server;
         ShuttleRouteSavedData data = ShuttleRouteSavedData.get(server);
         ShuttleRouteData route = controller.route(data);
+        // 任何界面操作前先刷新一次红石状态，避免玩家刚接上/断开信号就点按钮时用旧值判断。
+        controller.updateRedstoneState(route, data);
 
         switch (payload.action()) {
             case ShuttleActionPayload.ACTION_REQUEST_STATUS -> {
@@ -325,6 +327,9 @@ public final class ShuttleControllerService {
         IndustryModule.LOGGER.info("[industry] 航线 {} 已启用：火箭核心 {} 停靠在端点 {}，下一目的地 {}",
                 route.routeId(), identity, dockedAt, route.nextEndpoint());
         message(player, "gui.northstar_planet_addon.shuttle.msg.enabled");
+        if (!route.redstonePowered()) {
+            message(player, "gui.northstar_planet_addon.shuttle.msg.enabled_unpowered");
+        }
         controller.sendStatusToViewers();
     }
 

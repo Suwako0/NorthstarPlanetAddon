@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.industry.config;
 
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
@@ -63,8 +64,8 @@ public final class IndustryConfig {
                 "Default parameters for automatic shuttle routes.").push("shuttle");
 
         DEFAULT_DWELL_SECONDS = builder
-                .comment("新建航线默认的停靠等待时间（秒）。0 表示燃料达标后立即起飞。")
-                .defineInRange("defaultDwellSeconds", 30, 0, 3600);
+                .comment("新建航线默认的停靠等待时间（秒）。最小值 10 秒。")
+                .defineInRange("defaultDwellSeconds", 30, 10, 3600);
 
         FUEL_RESERVE_PERCENT = builder
                 .comment(
@@ -114,7 +115,7 @@ public final class IndustryConfig {
     }
 
     public static int defaultDwellTicks() {
-        return clampInt(DEFAULT_DWELL_SECONDS.get(), 0, 3600) * 20;
+        return Math.max(ShuttleRouteData.MIN_DWELL_TICKS, clampInt(DEFAULT_DWELL_SECONDS.get(), 10, 3600) * 20);
     }
 
     /** 新建航线的默认应急余量（%）。 */

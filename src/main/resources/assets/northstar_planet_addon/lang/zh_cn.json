@@ -450,5 +450,7 @@
   "gui.northstar_planet_addon.dock.role.remote": "仅定位",
   "gui.northstar_planet_addon.shuttle.error.fuel_insufficient_for_return": "返程燃料不足：远端接口不负责加油，请回始发站补油（或手动驾驶返回后点重试）",
   "gui.northstar_planet_addon.shuttle.label.endpoint_home": "端点 A（始发·加油）",
-  "gui.northstar_planet_addon.shuttle.label.endpoint_remote": "端点 B（远端·仅定位）"
+  "gui.northstar_planet_addon.shuttle.label.endpoint_remote": "端点 B（远端·仅定位）",
+  "gui.northstar_planet_addon.shuttle.label.redstone_paused": "无红石信号·暂停",
+  "gui.northstar_planet_addon.shuttle.msg.enabled_unpowered": "已启用，但控制器没有红石信号：流程处于暂停状态，接上红石后自动继续"
 }

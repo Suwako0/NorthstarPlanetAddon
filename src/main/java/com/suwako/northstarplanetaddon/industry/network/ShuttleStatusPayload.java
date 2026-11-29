@@ -22,6 +22,8 @@ public record ShuttleStatusPayload(
         int kind,
         boolean routeExists,
         boolean enabled,
+        /** 控制器方块当前是否收到红石信号（false = 流程暂停）。 */
+        boolean redstonePowered,
         ShuttleState state,
         ShuttleError error,
         String dimA,
@@ -65,6 +67,7 @@ public record ShuttleStatusPayload(
         buf.writeVarInt(payload.kind);
         buf.writeBoolean(payload.routeExists);
         buf.writeBoolean(payload.enabled);
+        buf.writeBoolean(payload.redstonePowered);
         buf.writeVarInt(payload.state.ordinal());
         buf.writeVarInt(payload.error.ordinal());
         buf.writeUtf(payload.dimA);
@@ -93,6 +96,7 @@ public record ShuttleStatusPayload(
         int kind = buf.readVarInt();
         boolean routeExists = buf.readBoolean();
         boolean enabled = buf.readBoolean();
+        boolean redstonePowered = buf.readBoolean();
         ShuttleState state = orDefault(ShuttleState.byName(ordinalName(ShuttleState.values(), buf.readVarInt())), ShuttleState.DISABLED);
         ShuttleError error = orDefault(ShuttleError.byName(ordinalName(ShuttleError.values(), buf.readVarInt())), ShuttleError.NONE);
         String dimA = buf.readUtf();
@@ -114,7 +118,8 @@ public record ShuttleStatusPayload(
         int bufferCapacity = buf.readVarInt();
         String bufferFluid = buf.readUtf();
         String alias = buf.readUtf(64);
-        return new ShuttleStatusPayload(pos, kind, routeExists, enabled, state, error, dimA, posA, dimB, posB,
+        return new ShuttleStatusPayload(pos, kind, routeExists, enabled, redstonePowered, state, error,
+                dimA, posA, dimB, posB,
                 dwellTicks, remainingDwell, reservePercent, currentMb, targetMb, requiredMb, fuelId,
                 rocketPresent, rocketBound, rocketStatus, side, bufferMb, bufferCapacity, bufferFluid, alias);
     }

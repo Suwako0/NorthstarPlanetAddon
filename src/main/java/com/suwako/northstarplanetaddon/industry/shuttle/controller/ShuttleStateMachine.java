@@ -77,6 +77,12 @@ public final class ShuttleStateMachine {
             return;
         }
 
+        // 红石：未通电就暂停一切“地面流程”（注油、停靠检测、倒计时、发射），
+        // 但**空中的火箭必须让它飞完**：LAUNCH_REQUESTED（原生倒计时）与 IN_FLIGHT 不拦。
+        if (!route.redstonePowered() && !route.state().inFlightLike()) {
+            return;
+        }
+
         if (route.state() == ShuttleState.ERROR) {
             if (route.error().needsPlayer()) {
                 return; // 冻结，等玩家在控制器界面点「重试」
@@ -439,6 +445,12 @@ public final class ShuttleStateMachine {
             return;
         }
 
+        // 自动返程用不到返程票：起飞前清一次，避免它占着火箭站槽位或掉到地上。
+        int cleared = NorthstarRocketAdapter.clearReturnTickets(contraption);
+        if (cleared > 0) {
+            IndustryModule.LOGGER.info("[industry] 航线 {} 清理火箭站里的返程票 {} 张", route.routeId(), cleared);
+        }
+
         NorthstarRocketAdapter.LaunchOutcome outcome = NorthstarRocketAdapter.requestNativeLaunch(rocket, target);
         if (!outcome.success()) {
             manualFail(route, data, outcome.error(), outcome.detail());
@@ -515,6 +527,11 @@ public final class ShuttleStateMachine {
 
         if (destination != null && NorthstarRocketAdapter.isWithinDockBox(rocket, destination, radius)) {
             ShuttleEndpointSide arrived = route.nextEndpoint();
+            // Northstar 刚在着陆时塞了一张返程票，落地后立刻清掉。
+            int cleared = NorthstarRocketAdapter.clearReturnTickets(rocket.getContraption());
+            if (cleared > 0) {
+                IndustryModule.LOGGER.info("[industry] 航线 {} 抵达后清理返程票 {} 张", route.routeId(), cleared);
+            }
             route.setCurrentEndpoint(arrived);
             route.setNextEndpoint(arrived.opposite());
             route.setState(ShuttleState.DOCKED);

@@ -154,9 +154,13 @@ public class RefuelingDockScreen extends AbstractContainerScreen<RefuelingDockMe
                 x, line, status.rocketBound() ? 0x8FE08A : LABEL_COLOR, false);
         line += LINE;
 
-        graphics.drawString(font, trunc(line("gui.northstar_planet_addon.shuttle.label.state",
-                        Component.translatable(status.state().translationKey()).getString())),
-                x, line, TEXT_COLOR, false);
+        boolean paused = status.enabled() && !status.redstonePowered() && !status.state().inFlightLike();
+        String stateText = Component.translatable(status.state().translationKey()).getString();
+        if (paused) {
+            stateText = stateText + " · " + tr("gui.northstar_planet_addon.shuttle.label.redstone_paused");
+        }
+        graphics.drawString(font, trunc(line("gui.northstar_planet_addon.shuttle.label.state", stateText)),
+                x, line, paused ? 0xFFC94D : TEXT_COLOR, false);
         line += LINE;
 
         Component errorText = status.error() == ShuttleError.NONE

@@ -119,11 +119,6 @@ public class ShuttleControllerBlock extends BaseEntityBlock {
             return null;
         }
         return createTickerHelper(type, ModBlockEntities.SHUTTLE_CONTROLLER.get(),
-                (tickLevel, tickPos, tickState, blockEntity) -> {
-                    // 只做 10 tick 一次的状态推送，代价可忽略。
-                    if (tickLevel.getGameTime() % 10L == 0L) {
-                        blockEntity.serverTick();
-                    }
-                });
+                (tickLevel, tickPos, tickState, blockEntity) -> blockEntity.serverTick());
     }
 }

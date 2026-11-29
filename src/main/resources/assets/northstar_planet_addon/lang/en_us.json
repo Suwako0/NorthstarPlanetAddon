@@ -450,5 +450,7 @@
   "gui.northstar_planet_addon.dock.role.remote": "anchor only",
   "gui.northstar_planet_addon.shuttle.error.fuel_insufficient_for_return": "Not enough fuel for the return leg: the remote dock does not refuel. Refuel at the home station (or fly back manually) and press Retry.",
   "gui.northstar_planet_addon.shuttle.label.endpoint_home": "Endpoint A (home - refuels)",
-  "gui.northstar_planet_addon.shuttle.label.endpoint_remote": "Endpoint B (remote - anchor only)"
+  "gui.northstar_planet_addon.shuttle.label.endpoint_remote": "Endpoint B (remote - anchor only)",
+  "gui.northstar_planet_addon.shuttle.label.redstone_paused": "paused - no redstone signal",
+  "gui.northstar_planet_addon.shuttle.msg.enabled_unpowered": "Enabled, but the controller has no redstone signal: the route is paused until it is powered"
 }

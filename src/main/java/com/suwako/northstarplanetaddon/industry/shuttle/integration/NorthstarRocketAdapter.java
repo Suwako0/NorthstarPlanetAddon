@@ -2,6 +2,8 @@ package com.suwako.northstarplanetaddon.industry.shuttle.integration;
 
 import com.lightning.northstar.accessor.NorthstarLevel;
 import com.lightning.northstar.block.tech.rocket_controls.RocketControlsBlock;
+import com.lightning.northstar.block.tech.rocket_station.RocketStationActor;
+import com.lightning.northstar.content.NorthstarItems;
 import com.lightning.northstar.contraption.rocket.LaunchStatus;
 import com.lightning.northstar.contraption.rocket.RocketContraption;
 import com.lightning.northstar.contraption.rocket.RocketContraptionEntity;
@@ -12,15 +14,20 @@ import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleError;
 import net.createmod.catnip.platform.CatnipServices;
+import com.simibubi.create.content.contraptions.behaviour.MovementContext;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.apache.commons.lang3.tuple.MutablePair;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Field;
@@ -360,6 +367,32 @@ public final class NorthstarRocketAdapter {
     /** 发射前把火箭目的地写进去（客户端界面/航点标记也能提前看到）。 */
     public static void primeDestination(RocketContraptionEntity rocket, GlobalPos target) {
         rocket.getContraption().destination = new RocketDestination(target.dimension().location(), target.pos(), null);
+    }
+
+    /**
+     * 清掉火箭站容器里的“返程票 / return ticket”。
+     *
+     * <p>Northstar 在每次着陆时会给火箭站的槽位塞一张返程票（槽位满了就丢到地上）。
+     * 自动往返用不到它（目的地由本模组直接写进 {@code contraption.destination}），
+     * 所以起飞前与落地后各清一次，避免它占着火箭站的槽位、掉一地或在界面里造成误导。</p>
+     *
+     * @return 清掉的张数
+     */
+    public static int clearReturnTickets(RocketContraption contraption) {
+        MutablePair<StructureTemplate.StructureBlockInfo, MovementContext> actor =
+                contraption.getActorAt(BlockPos.ZERO);
+        if (actor == null) {
+            return 0;
+        }
+        SimpleContainer container = RocketStationActor.get(actor.right).container;
+        int removed = 0;
+        for (int slot = 0; slot < container.getContainerSize(); slot++) {
+            if (NorthstarItems.RETURN_TICKET.isIn(container.getItem(slot))) {
+                container.setItem(slot, ItemStack.EMPTY);
+                removed++;
+            }
+        }
+        return removed;
     }
 
     /**

@@ -29,6 +29,9 @@ public final class ShuttleRouteData {
     /** 新建航线的默认应急余量（%）。 */
     public static final int DEFAULT_RESERVE_PERCENT = 5;
 
+    /** 停靠等待的最小值：10 秒。 */
+    public static final int MIN_DWELL_TICKS = 20 * 10;
+
     private UUID routeId;
 
     @Nullable
@@ -47,6 +50,12 @@ public final class ShuttleRouteData {
     private ShuttleEndpointSide nextEndpoint = ShuttleEndpointSide.UNKNOWN;
 
     private boolean enabled;
+    /**
+     * 红石状态由控制器方块实时写入并持久化：
+     * 这样控制器所在区块卸载时，仍沿用“最后一次真实观测到”的信号状态。
+     * 旧存档没有这个键时按“有信号”处理，等控制器 tick 一次就会被纠正。
+     */
+    private boolean redstonePowered = true;
     private int dwellTicks;
     /**
      * 应急余量：按本程原生需求的百分比记（0–100）。
@@ -70,6 +79,7 @@ public final class ShuttleRouteData {
     public ShuttleRouteData(UUID routeId, int dwellTicks, int reservePercent) {
         this.routeId = routeId;
         this.dwellTicks = dwellTicks;
+        setDwellTicks(dwellTicks);
         setReservePercent(reservePercent);
     }
 
@@ -153,8 +163,18 @@ public final class ShuttleRouteData {
         return dwellTicks;
     }
 
+    /** 停靠等待时间：下限 10 秒（200 tick），上限 1 小时。 */
     public void setDwellTicks(int dwellTicks) {
-        this.dwellTicks = Math.max(0, Math.min(20 * 3600, dwellTicks));
+        this.dwellTicks = Math.max(MIN_DWELL_TICKS, Math.min(20 * 3600, dwellTicks));
+    }
+
+    /** 控制器方块的红石信号是否接通（true = 正常运作）。 */
+    public boolean redstonePowered() {
+        return redstonePowered;
+    }
+
+    public void setRedstonePowered(boolean redstonePowered) {
+        this.redstonePowered = redstonePowered;
     }
 
     /** 应急余量百分比（0–100）。 */
@@ -254,6 +274,7 @@ public final class ShuttleRouteData {
         tag.putString("CurrentEndpoint", currentEndpoint.name());
         tag.putString("NextEndpoint", nextEndpoint.name());
         tag.putBoolean("Enabled", enabled);
+        tag.putBoolean("RedstonePowered", redstonePowered);
         tag.putInt("DwellTicks", dwellTicks);
         tag.putInt("ReservePercent", reservePercent);
         tag.putString("State", state.name());
@@ -289,6 +310,7 @@ public final class ShuttleRouteData {
         data.nextEndpoint = next == null ? ShuttleEndpointSide.UNKNOWN : next;
 
         data.enabled = tag.getBoolean("Enabled");
+        data.redstonePowered = !tag.contains("RedstonePowered", Tag.TAG_BYTE) || tag.getBoolean("RedstonePowered");
         data.state = orDefault(ShuttleState.byName(tag.getString("State")), ShuttleState.DISABLED);
         data.error = orDefault(ShuttleError.byName(tag.getString("Error")), ShuttleError.NONE);
         data.remainingDwellTicks = tag.getLong("RemainingDwell");
