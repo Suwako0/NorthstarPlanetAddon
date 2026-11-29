@@ -11,6 +11,7 @@
 > - [`CREATE-REGISTRATION-RENDER-PONDER.md`](CREATE-REGISTRATION-RENDER-PONDER.md) —— 注册 / Flywheel 渲染 / Ponder / 交互 / datagen / 起步清单
 > - [`CREATE-CASE-STUDY-ENCHANTMENT-INDUSTRY.md`](CREATE-CASE-STUDY-ENCHANTMENT-INDUSTRY.md) —— 案例 A：附魔工业（CEI）如何扩展 Create
 > - [`CREATE-CASE-STUDY-JETPACK.md`](CREATE-CASE-STUDY-JETPACK.md) —— 案例 B：喷气背包如何最大化复用 Create
+> - [`CREATE-CASE-STUDY-NORTHSTAR.md`](CREATE-CASE-STUDY-NORTHSTAR.md) —— 案例 C：上游主模组北极星如何把星球/环境/火箭搭在 Create 上
 
 ---
 

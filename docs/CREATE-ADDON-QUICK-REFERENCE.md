@@ -7,6 +7,7 @@
 > - **Create 6.0.10**：`create-1.21.1-6.0.10-281-sources.jar`（maven.createmod.net），与仓库 `libs/create-1.21.1-6.0.10.jar` 同版本线。
 > - **Create: Enchantment Industry 2.5.4b**：Modrinth 官方 `-sources.jar`。
 > - **Create Jetpack 5.2.1 + FlightLib 4.0.36**：GitHub tag 源码（交叉核对发行 jar 反编译产物）。
+> - **Create: Northstar Redux 0.6.5+1.21.1**（我们依附的上游主模组）：GitHub tag `v0.6.5+1.21.1` 克隆 + Modrinth 官方 `-sources.jar` 互校，见 `CREATE-CASE-STUDY-NORTHSTAR.md`。
 >
 > 核对时间：2026-11。行号均以对应 sources 包中的真实路径为准。
 
@@ -22,8 +23,9 @@
 | [CREATE-REGISTRATION-RENDER-PONDER.md](CREATE-REGISTRATION-RENDER-PONDER.md) | **工程层**：`CreateRegistrate` 封锁与自建、builder 链、`SmartBlockEntity` 生命周期、Flywheel 1.0 Visual 链路、Ponder 注册、ValueBox 交互、Goggle、6.0.6 后的 datagen、CreativeTab、addon 起步清单 | 开始写第一个方块时 |
 | [CREATE-CASE-STUDY-ENCHANTMENT-INDUSTRY.md](CREATE-CASE-STUDY-ENCHANTMENT-INDUSTRY.md) | **案例 A（附魔工业）**：模组骨架、机械磨石/磨石排液/烈焰附魔器/烈焰锻造器逐个剖析、用到的全部 Create 扩展点、11 个 mixin 的动机、可选集成四层隔离、可复用结论 | 想知道"成熟附属长什么样" |
 | [CREATE-CASE-STUDY-JETPACK.md](CREATE-CASE-STUDY-JETPACK.md) | **案例 B（喷气背包）**：单 jar 双入口、Kotlin/jarjar 取舍、复用 Create 的 BE/Renderer/模型、背罐空气系统扩展点、配置同步三件套、扩展机械合成配方的范式 | 想看"轻量附属如何最大化复用" |
+| [CREATE-CASE-STUDY-NORTHSTAR.md](CREATE-CASE-STUDY-NORTHSTAR.md) | **案例 C（北极星，上游主模组）**：星球/维度/燃料三套 datapack registry、`PlanetProperties`/`PlanetDimension`/`PlanetTracker` 数据模型、重力/氧气/温度/密封系统、火箭状态机与燃料公式、Create 应力与配方整合、GeckoLib/渲染/网络模式、复用矩阵与红线 | 要加星球/维度、接入星球环境、让机器对接火箭或 Create 动力时 |
 
-阅读顺序建议：**CORE → 按任务选 TRANSMISSION 或 STRESS → REGISTRATION → 两个 CASE STUDY（对照取舍）**。
+阅读顺序建议：**CORE → 按任务选 TRANSMISSION 或 STRESS → REGISTRATION → 案例 A/B（对照取舍）→ 案例 C（我们依附的上游，做星球内容前必读 §4、§5、§9）**。
 
 ---
 
