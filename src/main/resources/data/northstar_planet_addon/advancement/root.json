@@ -5,7 +5,7 @@
                                       "conditions":  {
                                                          "items":  [
                                                                        {
-                                                                           "items":  "northstar_planet_addon:tungsten_ingot"
+                                                                           "items":  "northstar:tungsten_ingot"
                                                                        }
                                                                    ]
                                                      }
@@ -18,7 +18,7 @@
                     "background":  "minecraft:textures/block/gilded_blackstone.png",
                     "show_toast":  true,
                     "icon":  {
-                                 "id":  "northstar_planet_addon:tungsten_ingot",
+                                 "id":  "northstar:tungsten_ingot",
                                  "count":  1
                              },
                     "announce_to_chat":  true,

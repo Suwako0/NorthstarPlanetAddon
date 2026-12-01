@@ -1,10 +1,10 @@
 {
     "ingredients":  [
                         {
-                            "item":  "northstar_planet_addon:tungsten_plate"
+                            "item":  "northstar:tungsten_sheet"
                         },
                         {
-                            "item":  "northstar_planet_addon:tungsten_plate"
+                            "item":  "northstar:tungsten_sheet"
                         },
                         {
                             "item":  "northstar_planet_addon:fungus_fiber"

@@ -39,8 +39,16 @@ public final class RuinPalette {
 
     /** VenusModule identity accents. */
     public static final BlockState CLOUD = ModBlocks.CLOUD_STONE.get().defaultBlockState();
-    public static final BlockState TUNGSTEN = ModBlocks.TUNGSTEN_BLOCK.get().defaultBlockState();
     public static final BlockState CRYSTAL = ModBlocks.SULFUR_CRYSTAL_BLOCK.get().defaultBlockState();
+
+    /**
+     * 钨块改用 Northstar Redux 的 {@code northstar:tungsten_block}。
+     *
+     * <p>必须懒解析：这是静态域，类加载时（mod 构造期）注册表还没 freeze，直接查会拿到空气。</p>
+     */
+    public static BlockState tungsten() {
+        return com.suwako.northstarplanetaddon.common.ModRefs.tungstenBlock().defaultBlockState();
+    }
 
     /**
      * Generic trim pass: corner lanterns on chains, a glass band and grated vents.

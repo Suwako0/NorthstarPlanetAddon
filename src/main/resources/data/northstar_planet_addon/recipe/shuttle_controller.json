@@ -2,7 +2,7 @@
   "type": "minecraft:crafting_shaped",
   "category": "redstone",
   "key": {
-    "P": { "item": "northstar_planet_addon:tungsten_plate" },
+    "P": { "item": "northstar:tungsten_sheet" },
     "T": { "item": "create:electron_tube" },
     "C": { "item": "create:brass_casing" },
     "E": { "item": "create:precision_mechanism" },

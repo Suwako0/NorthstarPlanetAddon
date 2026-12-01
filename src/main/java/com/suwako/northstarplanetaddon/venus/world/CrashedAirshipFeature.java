@@ -12,10 +12,10 @@ import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 
 /**
- * 坠毁飞艇（设计草案 10 章 #5：30×18×14，云海/雷暴带，气囊核心 75%）。
+ * 鍧犳瘉椋炶墖锛堣璁¤崏妗?10 绔?#5锛?0脳18脳14锛屼簯娴?闆锋毚甯︼紝姘斿泭鏍稿績 75%锛夈€?
  *
- * <p>当前版本：15×5 的船体（云岩 + 钨块肋骨）+ 倾斜的断裂尾部 + 三个战利品箱
- * （其中一个保底气囊核心）。</p>
+ * <p>褰撳墠鐗堟湰锛?5脳5 鐨勮埞浣擄紙浜戝博 + 閽ㄥ潡鑲嬮锛? 鍊炬枩鐨勬柇瑁傚熬閮?+ 涓変釜鎴樺埄鍝佺
+ * 锛堝叾涓竴涓繚搴曟皵鍥婃牳蹇冿級銆?/p>
  */
 public class CrashedAirshipFeature extends Feature<NoneFeatureConfiguration> {
 
@@ -30,12 +30,12 @@ public class CrashedAirshipFeature extends Feature<NoneFeatureConfiguration> {
         BlockPos origin = context.origin();
 
         var hull = RuinPalette.COPPER_WEATHERED;
-        var rib = RuinPalette.TUNGSTEN;
+        var rib = RuinPalette.tungsten();
         var air = Blocks.AIR.defaultBlockState();
 
         RuinBuilder.clear(level, origin, 8, 6, 4);
 
-        // 主船体：胶囊状
+        // 涓昏埞浣擄細鑳跺泭鐘?
         for (int dx = -7; dx <= 7; dx++) {
             int halfWidth = (Math.abs(dx) > 5) ? 1 : 2;
             for (int dz = -halfWidth; dz <= halfWidth; dz++) {
@@ -52,7 +52,7 @@ public class CrashedAirshipFeature extends Feature<NoneFeatureConfiguration> {
             }
         }
 
-        // 断裂的尾部（倾斜下沉）
+        // 鏂鐨勫熬閮紙鍊炬枩涓嬫矇锛?
         for (int dx = 8; dx <= 11; dx++) {
             int drop = (dx - 7) / 2;
             for (int dz = -1; dz <= 1; dz++) {
@@ -61,7 +61,7 @@ public class CrashedAirshipFeature extends Feature<NoneFeatureConfiguration> {
             }
         }
 
-        // 破口
+        // 鐮村彛
         level.setBlock(origin.offset(2, 1, 2), air, 2);
         level.setBlock(origin.offset(2, 2, 2), air, 2);
 
@@ -73,3 +73,4 @@ public class CrashedAirshipFeature extends Feature<NoneFeatureConfiguration> {
         return true;
     }
 }
+

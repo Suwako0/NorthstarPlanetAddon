@@ -46,10 +46,9 @@ public final class ModItems {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(VenusModule.NAMESPACE);
 
     // ================================================================== 材料
-    /** 钨锭：地表层基础金属。 */
-    public static final DeferredItem<Item> TUNGSTEN_INGOT = simple("tungsten_ingot");
-    /** 钨板：压力服与机器外壳。 */
-    public static final DeferredItem<Item> TUNGSTEN_PLATE = simple("tungsten_plate");
+    // 钨锭不再注册：Northstar Redux 已经有 northstar:tungsten_ingot，本模组统一引用它，
+    // 否则玩家背包里会出现两个同名「钨锭」且互不通用。
+    /** 钨板改用 Northstar Redux 的 northstar:tungsten_sheet（见 common/ModRefs）。 */
     /** 耐酸合金板：高压熔炉 8 bar 产物（第 6.5 节）。 */
     public static final DeferredItem<Item> ACID_PROOF_ALLOY_PLATE = simple("acid_proof_alloy_plate");
     /** 前文明合金：云港遗迹 / 熔管城市的稀有材料。 */
@@ -322,7 +321,7 @@ public final class ModItems {
             () -> new SpawnEggItem(ModEntities.ACID_JELLY.get(), 0x8BE04A, 0x2E5B1E, new Item.Properties()));
 
     // ================================================================== 方块物品
-    public static final DeferredItem<BlockItem> TUNGSTEN_BLOCK = blockItem("tungsten_block", ModBlocks.TUNGSTEN_BLOCK);
+    // 钨块物品跟随方块一起改用 Northstar Redux 的 northstar:tungsten_block。
     public static final DeferredItem<BlockItem> SULFUR_CRYSTAL_BLOCK =
             blockItem("sulfur_crystal_block", ModBlocks.SULFUR_CRYSTAL_BLOCK);
     public static final DeferredItem<BlockItem> CLOUD_STONE = blockItem("cloud_stone", ModBlocks.CLOUD_STONE);

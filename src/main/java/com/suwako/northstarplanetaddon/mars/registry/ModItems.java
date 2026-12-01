@@ -71,13 +71,7 @@ public final class ModItems {
 
     // ---------------------------------------------------------------- 食物与农业
 
-    /** 火星草莓：恢复 3 点饱食度，并给予 10 秒抗性提升。 */
-    public static final DeferredItem<Item> MARS_STRAWBERRY = ITEMS.register("mars_strawberry",
-            () -> new Item(new Item.Properties().food(new FoodProperties.Builder()
-                    .nutrition(3)
-                    .saturationModifier(0.3F)
-                    .effect(() -> new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 200, 0), 1.0F)
-                    .build())));
+    // 火星草莓不再注册：Northstar Redux 已有 northstar:martian_strawberry，作物改掉它（见 common/ModRefs）。
 
     /** 火星草莓种子。 */
     public static final DeferredItem<ItemNameBlockItem> MARS_STRAWBERRY_SEEDS =

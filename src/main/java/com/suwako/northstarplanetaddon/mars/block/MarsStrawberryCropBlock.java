@@ -43,7 +43,8 @@ public class MarsStrawberryCropBlock extends CropBlock {
         if (isMaxAge(state)) {
             ServerLevel level = params.getLevel();
             RandomSource random = level.getRandom();
-            drops.add(new ItemStack(ModItems.MARS_STRAWBERRY.get(), 1 + random.nextInt(2)));
+            drops.add(new ItemStack(
+                    com.suwako.northstarplanetaddon.common.ModRefs.martianStrawberry(), 1 + random.nextInt(2)));
             if (random.nextFloat() < 0.5F) {
                 drops.add(new ItemStack(ModItems.MARS_STRAWBERRY_SEEDS.get()));
             }

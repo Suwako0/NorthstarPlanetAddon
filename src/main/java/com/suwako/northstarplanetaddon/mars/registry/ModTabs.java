@@ -32,7 +32,6 @@ public final class ModTabs {
                         output.accept(ModItems.COOLANT_TANK.get());
                         output.accept(ModItems.WATER_COOLANT_TANK.get());
                         output.accept(ModItems.LIQUID_OXYGEN_COOLANT_TANK.get());
-                        output.accept(ModItems.MARS_STRAWBERRY.get());
                         output.accept(ModItems.MARS_STRAWBERRY_SEEDS.get());
                         output.accept(ModItems.STAR_CORE_SHARD.get());
                         output.accept(ModItems.STAR_CORE_HEART.get());

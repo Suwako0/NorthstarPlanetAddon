@@ -22,13 +22,7 @@ public final class ModBlocks {
 
     public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(VenusModule.NAMESPACE);
 
-    /** 钨块：可作信标底座，需钨钢级工具。 */
-    public static final DeferredBlock<Block> TUNGSTEN_BLOCK = BLOCKS.registerSimpleBlock("tungsten_block",
-            BlockBehaviour.Properties.of()
-                    .mapColor(MapColor.METAL)
-                    .requiresCorrectToolForDrops()
-                    .strength(5.0F, 6.0F)
-                    .sound(SoundType.METAL));
+    // 钨块不再注册：改用 Northstar Redux 的 northstar:tungsten_block（见 common/ModRefs）。
 
     /** 硫晶块：微光（亮度 6），酸蚀工业的基础材料。 */
     public static final DeferredBlock<Block> SULFUR_CRYSTAL_BLOCK = BLOCKS.registerSimpleBlock("sulfur_crystal_block",

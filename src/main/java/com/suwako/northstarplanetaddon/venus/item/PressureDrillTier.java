@@ -41,6 +41,6 @@ public class PressureDrillTier implements Tier {
 
     @Override
     public Ingredient getRepairIngredient() {
-        return Ingredient.of(ModItems.TUNGSTEN_PLATE.get());
+        return Ingredient.of(com.suwako.northstarplanetaddon.common.ModRefs.tungstenSheet());
     }
 }

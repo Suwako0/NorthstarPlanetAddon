@@ -51,7 +51,7 @@ public class CloudChartItem extends Item {
                 playerPos.offset(SCAN_RADIUS, 32, SCAN_RADIUS))) {
             var state = level.getBlockState(pos);
             boolean interesting = state.is(Blocks.CHEST) || state.is(Blocks.BARREL)
-                    || state.is(com.suwako.northstarplanetaddon.venus.registry.ModBlocks.TUNGSTEN_BLOCK.get())
+                    || state.is(com.suwako.northstarplanetaddon.common.ModRefs.tungstenBlock())
                     || state.is(com.suwako.northstarplanetaddon.venus.registry.ModBlocks.SULFUR_CRYSTAL_BLOCK.get());
             if (!interesting) {
                 continue;

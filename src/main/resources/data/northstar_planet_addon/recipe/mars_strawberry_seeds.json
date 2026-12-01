@@ -3,11 +3,11 @@
   "category": "misc",
   "ingredients": [
     {
-      "item": "northstar_planet_addon:mars_strawberry"
+      "item": "northstar:martian_strawberry"
     }
   ],
   "result": {
     "count": 1,
-    "id": "northstar_planet_addon:mars_strawberry_seeds"
+    "id": "northstar:martian_strawberry_seeds"
   }
 }

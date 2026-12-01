@@ -1,7 +1,7 @@
 {
     "key":  {
                 "#":  {
-                          "item":  "northstar_planet_addon:tungsten_ingot"
+                          "item":  "northstar:tungsten_ingot"
                       }
             },
     "category":  "misc",
@@ -10,7 +10,7 @@
                     "##"
                 ],
     "result":  {
-                   "id":  "northstar_planet_addon:tungsten_plate",
+                   "id":  "northstar:tungsten_sheet",
                    "count":  1
                },
     "type":  "minecraft:crafting_shaped"
