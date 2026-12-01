@@ -15,35 +15,121 @@ import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ArmorItem;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * TungstenArmorModel — 按「tungsten」生成的装饰盔甲模型（13 部件 / 9 装饰）。
- * 主题：iron；种子：tungsten|redesign2026|pressure_sentinel|broad。
- * 贴图：assets/northstar_planet_addon/textures/models/armor/tungsten_armor.png（128x128）。
+ * Tungsten pressure suit - full 3D deco set rebuilt from the reference sheet (73 cubes).
  *
- * 只渲染装饰件，基础身体交给 tungsten_layer_1/2.png；
- * 生成的 layer 贴图脸部窗口与手部是镂空的，所以脸和手一定可见。
+ * <p>Helmet: dome, steel visor frame with dark glass, forehead gauge, twin horns, plume,
+ * fur ruff, ear ports. Chest: blue plates, steel name plate, leather harness, segmented belt,
+ * three-layer pauldrons with brass studs, back feed pipes. Limbs: segmented plates, dark joint
+ * bands, brass studs, boots.</p>
+ *
+ * <p>Texture: {@code textures/models/armor/tungsten_armor.png} (256x256).</p>
  */
 public class TungstenArmorModel extends HumanoidModel<LivingEntity> implements ArmorDecoModel {
 
-    private final ModelPart plume;
-    private final ModelPart plumeBand;
-    private final ModelPart pauldronLeft;
-    private final ModelPart pauldronRight;
-    private final ModelPart greaveRight;
-    private final ModelPart greaveLeft;
-    private final ModelPart furCollar;
-    private final ModelPart furCollarTip;
-    private final ModelPart hornLeft;
-    private final ModelPart hornRight;
-    private final ModelPart hornBack;
-    private final ModelPart stud_1;
-    private final ModelPart stud_2;
+    private static final String[] HEAD_PARTS = {
+            "head_dome",
+            "head_cap",
+            "head_back",
+            "head_jaw",
+            "head_visor_t",
+            "head_visor_b",
+            "head_visor_l",
+            "head_visor_r",
+            "head_glass",
+            "head_gauge_rim",
+            "head_gauge_face",
+            "head_horn1_right",
+            "head_horn1_left",
+            "head_horn2_right",
+            "head_horn2_left",
+            "head_horn3_right",
+            "head_horn3_left",
+            "head_port_r",
+            "head_port_l",
+            "head_plume1",
+            "head_plume2",
+            "head_plume3",
+            "head_plume4",
+            "head_fur_1",
+            "head_fur_2",
+            "head_fur_3",
+            "head_fur_4",
+            "head_fur_5",
+            "head_fur_6",
+            "head_fur_7",
+            "head_fur_8"
+    };
+    private static final String[] BODY_PARTS = {
+            "chest_main",
+            "chest_top",
+            "chest_low",
+            "chest_plate",
+            "harness_l",
+            "harness_r",
+            "belt",
+            "belt_buckle",
+            "pauldron_a_r",
+            "pauldron_a_l",
+            "pauldron_b_r",
+            "pauldron_b_l",
+            "pauldron_c_r",
+            "pauldron_c_l",
+            "pauldron_stud_r",
+            "pauldron_stud_l",
+            "pipe1_r",
+            "pipe1_l",
+            "pipe2_r",
+            "pipe2_l",
+            "pipe3_r",
+            "pipe3_l",
+            "hip_r",
+            "hip_l"
+    };
+    private static final String[] ARM_PARTS = {
+            "arm_r_upper",
+            "arm_r_elbow",
+            "arm_r_fore",
+            "arm_r_hand"
+    };
+    private static final String[] LEG_PARTS = {
+            "leg_r_thigh",
+            "leg_r_knee",
+            "leg_r_shin",
+            "leg_r_boot",
+            "leg_r_stud"
+    };
+
+    private final List<ModelPart> headParts = new ArrayList<>();
+    private final List<ModelPart> bodyParts = new ArrayList<>();
+    private final List<ModelPart> armParts = new ArrayList<>();
+    private final List<ModelPart> legParts = new ArrayList<>();
 
     private boolean showHead = true;
     private boolean showBody = true;
     private boolean showArms = true;
     private boolean showLegs = true;
 
+    public TungstenArmorModel(ModelPart root) {
+        super(root);
+        collect(root.getChild("head"), HEAD_PARTS, this.headParts);
+        collect(root.getChild("body"), BODY_PARTS, this.bodyParts);
+        collect(root.getChild("right_arm"), ARM_PARTS, this.armParts);
+        collect(root.getChild("left_arm"), ARM_PARTS, this.armParts);
+        collect(root.getChild("right_leg"), LEG_PARTS, this.legParts);
+        collect(root.getChild("left_leg"), LEG_PARTS, this.legParts);
+    }
+
+    private static void collect(ModelPart bone, String[] names, List<ModelPart> into) {
+        for (String name : names) {
+            into.add(bone.getChild(name));
+        }
+    }
+
+    @Override
     public void setSlot(ArmorItem.Type type) {
         this.showHead = type == ArmorItem.Type.HELMET;
         this.showBody = type == ArmorItem.Type.CHESTPLATE || type == ArmorItem.Type.LEGGINGS || type == ArmorItem.Type.BODY;
@@ -51,109 +137,336 @@ public class TungstenArmorModel extends HumanoidModel<LivingEntity> implements A
         this.showLegs = type == ArmorItem.Type.LEGGINGS || type == ArmorItem.Type.BOOTS;
     }
 
-    public TungstenArmorModel(ModelPart root) {
-        super(root);
-        this.plume = root.getChild("head").getChild("plume");
-        this.plumeBand = root.getChild("head").getChild("plume_band");
-        this.pauldronLeft = root.getChild("body").getChild("pauldron_left");
-        this.pauldronRight = root.getChild("body").getChild("pauldron_right");
-        this.greaveRight = root.getChild("right_leg").getChild("greave_right");
-        this.greaveLeft = root.getChild("left_leg").getChild("greave_left");
-        this.furCollar = root.getChild("body").getChild("fur_collar");
-        this.furCollarTip = root.getChild("body").getChild("fur_collar_tip");
-        this.hornLeft = root.getChild("head").getChild("horn_left");
-        this.hornRight = root.getChild("head").getChild("horn_right");
-        this.hornBack = root.getChild("head").getChild("horn_back");
-        this.stud_1 = root.getChild("body").getChild("stud_1");
-        this.stud_2 = root.getChild("body").getChild("stud_2");
-    }
-
     public static LayerDefinition createArmorLayer(CubeDeformation deformation) {
         MeshDefinition mesh = HumanoidModel.createMesh(deformation, 0.0F);
         PartDefinition root = mesh.getRoot();
-
         PartDefinition head = root.getChild("head");
-        head.addOrReplaceChild("plume",
-                CubeListBuilder.create().texOffs(0, 0).addBox(-0.5F, -13, 1, 1, 5.699999999999999F, 5),
-                PartPose.offset(0, -8, 0));
-        head.addOrReplaceChild("plume_band",
-                CubeListBuilder.create().texOffs(14, 0).addBox(-1, -8, 0, 2, 0.95F, 6),
-                PartPose.offset(0, -8, 0));
-        head.addOrReplaceChild("horn_left",
-                CubeListBuilder.create().texOffs(96, 13).addBox(-6, -3, -1, 2, 5.699999999999999F, 2),
-                PartPose.offset(0, -8, 0));
-        head.addOrReplaceChild("horn_right",
-                CubeListBuilder.create().texOffs(106, 13).addBox(4, -3, -1, 2, 5.699999999999999F, 2),
-                PartPose.offset(0, -8, 0));
-        head.addOrReplaceChild("horn_back",
-                CubeListBuilder.create().texOffs(116, 13).addBox(-1, -2, 3.5F, 2, 2.8499999999999996F, 2),
-                PartPose.offset(0, -8, 0));
         PartDefinition body = root.getChild("body");
-        body.addOrReplaceChild("pauldron_left",
-                CubeListBuilder.create().texOffs(32, 0).addBox(-11.500350377359428F, -2, -3, 7.450350377359428F, 4, 6),
-                PartPose.offset(0, 0, 0));
-        body.addOrReplaceChild("pauldron_right",
-                CubeListBuilder.create().texOffs(61, 0).addBox(4.050000000000001F, -2, -3, 7.450350377359428F, 4, 6),
-                PartPose.offset(0, 0, 0));
-        body.addOrReplaceChild("fur_collar",
-                CubeListBuilder.create().texOffs(22, 13).addBox(-7.290000000000001F, -1, -3.4F, 14.580000000000002F, 2.2F, 6.8F),
-                PartPose.offset(0, 0, 0));
-        body.addOrReplaceChild("fur_collar_tip",
-                CubeListBuilder.create().texOffs(67, 13).addBox(-4.050000000000001F, -2.2F, -2.6F, 8.100000000000001F, 1.6F, 5.2F),
-                PartPose.offset(0, 0, 0));
-        body.addOrReplaceChild("stud_1",
-                CubeListBuilder.create().texOffs(126, 13).addBox(1.2522458237363026F, 3.3477920591831207F, -2.85F, 0.6F, 0.6F, 0.4F),
-                PartPose.offset(0, 0, 0));
-        body.addOrReplaceChild("stud_2",
-                CubeListBuilder.create().texOffs(0, 26).addBox(0.8975951386382803F, 3.112543744035065F, -2.85F, 0.6F, 0.6F, 0.4F),
-                PartPose.offset(0, 0, 0));
-        PartDefinition rightleg = root.getChild("right_leg");
-        rightleg.addOrReplaceChild("greave_right",
-                CubeListBuilder.create().texOffs(90, 0).addBox(-2.4F, 5, -2.4F, 4.8F, 5.699999999999999F, 4.8F),
-                PartPose.offset(0, 0, 0));
-        PartDefinition leftleg = root.getChild("left_leg");
-        leftleg.addOrReplaceChild("greave_left",
-                CubeListBuilder.create().texOffs(0, 13).addBox(-2.4F, 5, -2.4F, 4.8F, 5.699999999999999F, 4.8F),
-                PartPose.offset(0, 0, 0));
+        PartDefinition rightArm = root.getChild("right_arm");
+        PartDefinition leftArm = root.getChild("left_arm");
+        PartDefinition rightLeg = root.getChild("right_leg");
+        PartDefinition leftLeg = root.getChild("left_leg");
 
-        return LayerDefinition.create(mesh, 128, 128);
+        head.addOrReplaceChild("head_dome",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.4F, -6.4F, -4.4F, 8.8F, 6.4F, 8.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_cap",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.7F, -7.4F, -3.7F, 7.4F, 1.0F, 7.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_back",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.0F, -5.8F, 4.4F, 8.0F, 4.2F, 0.9F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_jaw",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.0F, -0.4F, -4.2F, 8.0F, 1.0F, 8.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_visor_t",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.4F, -6.2F, -5.0F, 6.8F, 0.6F, 0.7F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_visor_b",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.4F, -2.4F, -5.0F, 6.8F, 0.6F, 0.7F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_visor_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.4F, -5.6F, -5.0F, 0.6F, 3.2F, 0.7F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_visor_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(2.8F, -5.6F, -5.0F, 0.6F, 3.2F, 0.7F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_glass",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-2.8F, -5.6F, -4.9F, 5.6F, 3.2F, 0.5F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_gauge_rim",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-1.5F, -7.3F, -4.8F, 3.0F, 1.0F, 0.6F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_gauge_face",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-1.1F, -7.15F, -4.9F, 2.2F, 0.7F, 0.6F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_horn1_right",
+                CubeListBuilder.create().texOffs(0, 0).addBox(4.4F, -5.7F, -1.7F, 1.5F, 1.2F, 2.1F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_horn1_left",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-5.9F, -5.7F, -1.7F, 1.5F, 1.2F, 2.1F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_horn2_right",
+                CubeListBuilder.create().texOffs(0, 0).addBox(5.7F, -7.1F, -1.5F, 1.4F, 1.5F, 1.7F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_horn2_left",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-7.1F, -7.1F, -1.5F, 1.4F, 1.5F, 1.7F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_horn3_right",
+                CubeListBuilder.create().texOffs(0, 0).addBox(6.9F, -8.3F, -1.3F, 1.0F, 1.4F, 1.3F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_horn3_left",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-7.9F, -8.3F, -1.3F, 1.0F, 1.4F, 1.3F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_port_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(4.4F, -4.4F, -2.5F, 0.9F, 1.8F, 2.0F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_port_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-5.3F, -4.4F, -2.5F, 0.9F, 1.8F, 2.0F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_plume1",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.9F, -8.5F, -1.7F, 1.8F, 1.3F, 1.9F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_plume2",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.9F, -9.2F, -0.3F, 1.8F, 1.4F, 2.1F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_plume3",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.9F, -8.8F, 1.4F, 1.8F, 1.4F, 2.0F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_plume4",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.7F, -7.9F, 3.0F, 1.4F, 1.3F, 1.7F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_fur_1",
+                CubeListBuilder.create().texOffs(0, 0).addBox(3.45F, -0.6F, -0.75F, 1.5F, 1.6F, 1.5F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_fur_2",
+                CubeListBuilder.create().texOffs(0, 0).addBox(2.22F, -0.6F, 2.22F, 1.5F, 1.6F, 1.5F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_fur_3",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.75F, -0.6F, 3.45F, 1.5F, 1.6F, 1.5F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_fur_4",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.72F, -0.6F, 2.22F, 1.5F, 1.6F, 1.5F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_fur_5",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.95F, -0.6F, -0.75F, 1.5F, 1.6F, 1.5F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_fur_6",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.72F, -0.6F, -3.72F, 1.5F, 1.6F, 1.5F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_fur_7",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.75F, -0.6F, -4.95F, 1.5F, 1.6F, 1.5F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        head.addOrReplaceChild("head_fur_8",
+                CubeListBuilder.create().texOffs(0, 0).addBox(2.22F, -0.6F, -3.72F, 1.5F, 1.6F, 1.5F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("chest_main",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.6F, 0.8F, -2.6F, 9.2F, 7.8F, 5.2F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("chest_top",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.3F, -0.1F, -2.4F, 8.6F, 0.9F, 4.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("chest_low",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.2F, 8.6F, -2.4F, 8.4F, 1.0F, 4.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("chest_plate",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-2.2F, 3.4F, -2.95F, 4.4F, 2.2F, 0.45F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("harness_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.8F, 6.2F, -2.2F, 1.3F, 1.0F, 4.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("harness_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(3.5F, 6.2F, -2.2F, 1.3F, 1.0F, 4.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("belt",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.7F, 9.6F, -2.7F, 9.4F, 1.2F, 5.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("belt_buckle",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-1.2F, 9.5F, -2.85F, 2.4F, 1.4F, 0.45F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pauldron_a_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(4.4F, 0.6F, -2.8F, 4.2F, 2.0F, 5.6F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pauldron_a_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-8.6F, 0.6F, -2.8F, 4.2F, 2.0F, 5.6F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pauldron_b_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(4.6F, 2.6F, -2.6F, 3.6F, 1.6F, 5.2F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pauldron_b_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-8.2F, 2.6F, -2.6F, 3.6F, 1.6F, 5.2F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pauldron_c_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(4.8F, 4.2F, -2.4F, 3.0F, 1.4F, 4.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pauldron_c_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-7.8F, 4.2F, -2.4F, 3.0F, 1.4F, 4.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pauldron_stud_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(6.0F, 1.5F, -2.95F, 0.8F, 0.8F, 0.2F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pauldron_stud_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-6.8F, 1.5F, -2.95F, 0.8F, 0.8F, 0.2F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pipe1_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(1.6F, -5.8F, 4.6F, 1.2F, 1.2F, 1.0F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pipe1_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-2.8F, -5.8F, 4.6F, 1.2F, 1.2F, 1.0F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pipe2_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(2.6F, -4.8F, 4.4F, 1.2F, 2.8F, 1.0F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pipe2_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.8F, -4.8F, 4.4F, 1.2F, 2.8F, 1.0F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pipe3_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(3.2F, -2.2F, 3.8F, 1.2F, 2.8F, 1.0F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("pipe3_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.4F, -2.2F, 3.8F, 1.2F, 2.8F, 1.0F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("hip_r",
+                CubeListBuilder.create().texOffs(0, 0).addBox(0.2F, 10.4F, -2.7F, 4.4F, 1.4F, 5.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        body.addOrReplaceChild("hip_l",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-4.6F, 10.4F, -2.7F, 4.4F, 1.4F, 5.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        leftArm.addOrReplaceChild("arm_r_upper",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.6F, 0.2F, -2.4F, 4.2F, 4.2F, 4.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        leftArm.addOrReplaceChild("arm_r_elbow",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.4F, 4.4F, -2.2F, 3.8F, 1.4F, 4.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        leftArm.addOrReplaceChild("arm_r_fore",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.6F, 5.8F, -2.4F, 4.2F, 3.0F, 4.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        leftArm.addOrReplaceChild("arm_r_hand",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.4F, 8.8F, -2.2F, 3.8F, 1.4F, 4.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        rightArm.addOrReplaceChild("arm_l_upper",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.6F, 0.2F, -2.4F, 4.2F, 4.2F, 4.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        rightArm.addOrReplaceChild("arm_l_elbow",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.4F, 4.4F, -2.2F, 3.8F, 1.4F, 4.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        rightArm.addOrReplaceChild("arm_l_fore",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.6F, 5.8F, -2.4F, 4.2F, 3.0F, 4.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        rightArm.addOrReplaceChild("arm_l_hand",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-3.4F, 8.8F, -2.2F, 3.8F, 1.4F, 4.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        leftLeg.addOrReplaceChild("leg_r_thigh",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-1.7F, -0.6F, -2.4F, 4.2F, 6.4F, 4.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        leftLeg.addOrReplaceChild("leg_r_knee",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-1.9F, 5.8F, -2.6F, 4.6F, 1.8F, 5.2F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        leftLeg.addOrReplaceChild("leg_r_shin",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-1.5F, 7.6F, -2.2F, 3.8F, 3.0F, 4.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        leftLeg.addOrReplaceChild("leg_r_boot",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-1.7F, 10.6F, -2.8F, 4.2F, 1.4F, 5.6F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        leftLeg.addOrReplaceChild("leg_r_stud",
+                CubeListBuilder.create().texOffs(0, 0).addBox(0.1F, 6.4F, -2.75F, 0.7F, 0.7F, 0.2F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        rightLeg.addOrReplaceChild("leg_l_thigh",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-2.5F, -0.6F, -2.4F, 4.2F, 6.4F, 4.8F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        rightLeg.addOrReplaceChild("leg_l_knee",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-2.7F, 5.8F, -2.6F, 4.6F, 1.8F, 5.2F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        rightLeg.addOrReplaceChild("leg_l_shin",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-2.3F, 7.6F, -2.2F, 3.8F, 3.0F, 4.4F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        rightLeg.addOrReplaceChild("leg_l_boot",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-2.5F, 10.6F, -2.8F, 4.2F, 1.4F, 5.6F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        rightLeg.addOrReplaceChild("leg_l_stud",
+                CubeListBuilder.create().texOffs(0, 0).addBox(-0.8F, 6.4F, -2.75F, 0.7F, 0.7F, 0.2F,
+                        CubeDeformation.NONE, 1.0F, 1.0F),
+                PartPose.ZERO);
+        return LayerDefinition.create(mesh, 256, 256);
     }
 
     @Override
     public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay, int color) {
-        // 仅装饰件；基础身体由 layer 贴图负责（脸/手已在贴图上镂空）
         if (this.showHead) {
-            poseStack.pushPose();
-            this.head.translateAndRotate(poseStack);
-            this.plume.render(poseStack, buffer, packedLight, packedOverlay, color);
-            this.plumeBand.render(poseStack, buffer, packedLight, packedOverlay, color);
-            this.hornLeft.render(poseStack, buffer, packedLight, packedOverlay, color);
-            this.hornRight.render(poseStack, buffer, packedLight, packedOverlay, color);
-            this.hornBack.render(poseStack, buffer, packedLight, packedOverlay, color);
-            poseStack.popPose();
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.head, this.headParts);
         }
         if (this.showBody) {
-            poseStack.pushPose();
-            this.body.translateAndRotate(poseStack);
-            this.pauldronLeft.render(poseStack, buffer, packedLight, packedOverlay, color);
-            this.pauldronRight.render(poseStack, buffer, packedLight, packedOverlay, color);
-            this.furCollar.render(poseStack, buffer, packedLight, packedOverlay, color);
-            this.furCollarTip.render(poseStack, buffer, packedLight, packedOverlay, color);
-            this.stud_1.render(poseStack, buffer, packedLight, packedOverlay, color);
-            this.stud_2.render(poseStack, buffer, packedLight, packedOverlay, color);
-            poseStack.popPose();
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.body, this.bodyParts);
+        }
+        if (this.showArms) {
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.rightArm, this.armParts);
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.leftArm, this.armParts);
         }
         if (this.showLegs) {
-            poseStack.pushPose();
-            this.rightLeg.translateAndRotate(poseStack);
-            this.greaveRight.render(poseStack, buffer, packedLight, packedOverlay, color);
-            poseStack.popPose();
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.rightLeg, this.legParts);
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.leftLeg, this.legParts);
         }
-        if (this.showLegs) {
-            poseStack.pushPose();
-            this.leftLeg.translateAndRotate(poseStack);
-            this.greaveLeft.render(poseStack, buffer, packedLight, packedOverlay, color);
-            poseStack.popPose();
+    }
+
+    private static void renderBone(PoseStack poseStack, VertexConsumer buffer, int packedLight, int packedOverlay,
+                                   int color, ModelPart bone, List<ModelPart> parts) {
+        poseStack.pushPose();
+        bone.translateAndRotate(poseStack);
+        for (ModelPart part : parts) {
+            part.render(poseStack, buffer, packedLight, packedOverlay, color);
         }
+        poseStack.popPose();
     }
 }
