@@ -328,6 +328,12 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> CLOUD_STONE = blockItem("cloud_stone", ModBlocks.CLOUD_STONE);
 
 
+    /** 硫火背负罐：火焰喷射器的燃料罐（胸甲槽，3D 背负系统）。 */
+    public static final DeferredItem<ArmorItem> SULFUR_BACKPACK =
+            ITEMS.register("sulfur_backpack", () -> new com.suwako.northstarplanetaddon.venus.item.SulfurBackpackItem(
+                    ModArmorMaterials.SULFUR_BACKPACK, ArmorItem.Type.CHESTPLATE,
+                    new Item.Properties().durability(600).rarity(Rarity.UNCOMMON)));
+
     // ================================================================== 辅助
     private static DeferredItem<Item> simple(String name) {
         return ITEMS.register(name, () -> new Item(new Item.Properties()));

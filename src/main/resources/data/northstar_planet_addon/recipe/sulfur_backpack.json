@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "ATA",
+    "SBS",
+    "ACA"
+  ],
+  "key": {
+    "A": {
+      "item": "northstar_planet_addon:tungsten_plate"
+    },
+    "T": {
+      "item": "northstar_planet_addon:pressure_valve"
+    },
+    "S": {
+      "item": "northstar_planet_addon:sulfur_crystal"
+    },
+    "B": {
+      "item": "northstar_planet_addon:acid_proof_alloy_plate"
+    },
+    "C": {
+      "item": "northstar:martian_steel_ingot"
+    }
+  },
+  "result": {
+    "id": "northstar_planet_addon:sulfur_backpack",
+    "count": 1
+  }
+}

@@ -34,6 +34,7 @@ public final class ArmorDecoClient {
     private static final ModelLayerLocation TUBE_HEAVY_LAYER = layer("tube_heavy_armor");
     private static final ModelLayerLocation PHOSPHOROS_LAYER = layer("phosphoros_armor");
     private static final ModelLayerLocation MOLTEN_CORE_LAYER = layer("molten_core_armor");
+    private static final ModelLayerLocation SULFUR_BACKPACK_LAYER = layer("sulfur_backpack_armor");
 
     private static boolean layersAttached;
 
@@ -45,6 +46,8 @@ public final class ArmorDecoClient {
         event.registerLayerDefinition(TUBE_HEAVY_LAYER, () -> TubeHeavyArmorModel.createArmorLayer(growth));
         event.registerLayerDefinition(PHOSPHOROS_LAYER, () -> PhosphorosArmorModel.createArmorLayer(growth));
         event.registerLayerDefinition(MOLTEN_CORE_LAYER, () -> MoltenCoreArmorModel.createArmorLayer(growth));
+        event.registerLayerDefinition(SULFUR_BACKPACK_LAYER, () ->
+                com.suwako.northstarplanetaddon.venus.client.model.SulfurBackpackArmorModel.createArmorLayer(growth));
     }
 
     @SubscribeEvent
@@ -88,10 +91,13 @@ public final class ArmorDecoClient {
             ArmorDecoLayer.register(piece, moltenCore, "molten_core");
         }
 
+        var sulfurBackpack = new com.suwako.northstarplanetaddon.venus.client.model.SulfurBackpackArmorModel(
+                models.bakeLayer(SULFUR_BACKPACK_LAYER));
+        ArmorDecoLayer.register(ModItems.SULFUR_BACKPACK.get(), sulfurBackpack, "sulfur_backpack");
+
         if (layersAttached) {
             return;
-        }
-        layersAttached = true;
+        }        layersAttached = true;
         for (var skin : event.getSkins()) {
             var renderer = event.getSkin(skin);
             if (renderer instanceof LivingEntityRenderer<?, ?> living) {

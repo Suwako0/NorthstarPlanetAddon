@@ -74,6 +74,20 @@ public final class ModArmorMaterials {
                     4.0F,
                     0.1F));
 
+    /**
+     * 硫火背负罐：只有胸甲一件，防护很低（它是燃料罐，不是护甲），
+     * 但耐久换算成"罐体强度"，碎了就等于罐子报废。
+     */
+    public static final DeferredHolder<ArmorMaterial, ArmorMaterial> SULFUR_BACKPACK =
+            ARMOR_MATERIALS.register("sulfur_backpack", () -> new ArmorMaterial(
+                    defense(0, 3, 0, 0),
+                    1,
+                    SoundEvents.ARMOR_EQUIP_GENERIC,
+                    () -> Ingredient.of(ModItems.ACID_PROOF_ALLOY_PLATE.get()),
+                    List.of(new ArmorMaterial.Layer(ResourceLocation.parse("northstar_planet_addon:sulfur_backpack"))),
+                    0.0F,
+                    0.0F));
+
     private static EnumMap<ArmorItem.Type, Integer> defense(int helmet, int chestplate, int leggings, int boots) {
         EnumMap<ArmorItem.Type, Integer> map = new EnumMap<>(ArmorItem.Type.class);
         map.put(ArmorItem.Type.HELMET, helmet);

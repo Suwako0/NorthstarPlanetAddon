@@ -26,7 +26,7 @@ import java.util.List;
  */
 public class SulfurFlamethrowerItem extends Item {
 
-    public static final int FUEL_CAPACITY = 600;
+    /** 燃料由背负罐提供，喷枪本身不存燃料。 */
     public static final int FUEL_PER_TICK = 5;
     public static final int BURN_INTERVAL = 4;
     public static final float DAMAGE_PER_BURN = 1.5F;
@@ -34,7 +34,7 @@ public class SulfurFlamethrowerItem extends Item {
     public static final int USE_DURATION = 100;
 
     public SulfurFlamethrowerItem(Properties properties) {
-        super(properties.component(ModComponents.CHARGE, FUEL_CAPACITY));
+        super(properties);
     }
 
     @Override
@@ -45,7 +45,15 @@ public class SulfurFlamethrowerItem extends Item {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (stack.getOrDefault(ModComponents.CHARGE, 0) <= 0) {
+        int fuel = SulfurBackpackItem.fuelOf(player);
+        if (fuel < 0) {
+            if (!level.isClientSide) {
+                player.displayClientMessage(Component.translatable("message.northstar_planet_addon.flamethrower_no_tank")
+                        .withStyle(ChatFormatting.RED), true);
+            }
+            return InteractionResultHolder.fail(stack);
+        }
+        if (fuel <= 0) {
             if (!level.isClientSide) {
                 player.displayClientMessage(Component.translatable("message.northstar_planet_addon.flamethrower_empty")
                         .withStyle(ChatFormatting.RED), true);
@@ -61,12 +69,16 @@ public class SulfurFlamethrowerItem extends Item {
         if (remainingUseDuration % BURN_INTERVAL != 0) {
             return;
         }
-        int fuel = stack.getOrDefault(ModComponents.CHARGE, 0);
+        if (!(living instanceof Player player)) {
+            living.releaseUsingItem();
+            return;
+        }
+        int fuel = SulfurBackpackItem.fuelOf(player);
         if (fuel <= 0) {
             living.releaseUsingItem();
             return;
         }
-        stack.set(ModComponents.CHARGE, Math.max(0, fuel - FUEL_PER_TICK * BURN_INTERVAL));
+        SulfurBackpackItem.consume(player, FUEL_PER_TICK * BURN_INTERVAL);
         if (level.isClientSide) {
             return;
         }
@@ -93,9 +105,8 @@ public class SulfurFlamethrowerItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
-        int fuel = stack.getOrDefault(ModComponents.CHARGE, 0);
-        tooltip.add(Component.translatable("tooltip.northstar_planet_addon.flamethrower.fuel", fuel, FUEL_CAPACITY)
-                .withStyle(fuel > 0 ? ChatFormatting.GOLD : ChatFormatting.RED));
+        tooltip.add(Component.translatable("tooltip.northstar_planet_addon.flamethrower.tank")
+                .withStyle(ChatFormatting.YELLOW));
         super.appendHoverText(stack, context, tooltip, flag);
     }
 }

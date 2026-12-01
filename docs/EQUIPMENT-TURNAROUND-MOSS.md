@@ -1,4 +1,4 @@
-# 装备武器 · 三视图美术需求 + MOSS-Image 直用提示词 v1.1
+# 装备武器 · 三视图美术需求 + MOSS-Image 直用提示词 v1.3
 
 > **范围**：`northstar_planet_addon` 里**穿在身上与拿在手里的全部战斗物件** ——
 > 火星线 2 件武器 + 熔核套（4 件甲）+ 2 件随身装备；金星线 6 件武器 + 4 套甲（16 件甲）；
@@ -108,7 +108,7 @@ MOSS-Image 吃**描述最终画面**的长句（约 4K token 上限），不吃"
 1. 模型对"占全长 62%""刃宽是柄宽三倍"这类**比例倍数**的理解是"把这句话写进画面"，实际输出会走向
    两种失败：要么画成一张带标注的示意图，要么把物体硬掰成那个比例、其它结构全丢；
 2. 三视图的作用是**定结构、定材质、定配色**，尺寸在 Blockbench 里拉尺子比在图上量更准；
-3. 真正需要"数得清"的是**可数的结构件**（三道裂纹、五尖冠、两只压力表），不是毫米级比例 ——
+3. 真正需要"数得清"的是**可数的结构件**（三道裂纹、六组冠峰、两只压力表），不是毫米级比例 ——
    所以本文只保留"数得清"的约束，删掉了所有长度/宽度/百分比。
 
 ### 2.2 英文单段版（模型对中文结构不稳时用）
@@ -216,6 +216,38 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 > 配色与结构来源沿用 [EQUIPMENT-ART-BRIEF.md](EQUIPMENT-ART-BRIEF.md) §4；**长度与宽度比例一律不进提示词**
 > （v1.1），只在「禁画」里挡住明显跑偏的体量。
 
+### 4.0 先分清：哪些已经有 3D 模型
+
+三视图对这两类东西的用途完全不同 —— 有模型的用来**校准与改比例**，没模型的就是**从零建模的唯一依据**。
+判据是 `assets/northstar_planet_addon/models/item/*.json` 里有没有 `elements`（有 = 真 3D 几何）：
+
+| 武器 | 3D 模型 | 实测包围盒（模型单位 / 格） | 三视图的用途 |
+|---|---|---|---|
+| 融核巨剑 | 48 元素 | 9.5 × **33.8** × 2.5 u（2.11 格） | 校准刃面宽度与厚度 |
+| 星核炮 | 91 | **23.4** × 11.6 × 4.0 u（1.46 格） | 校准炮口口径与炮身关系 |
+| 酸蚀矛 | 27 | 5.6 × **59.8** × 2.9 u（3.74 格） | 校准杆长与枪头占比 |
+| 压力锤 | 50 | 11.1 × **17.9** × 5.1 u（1.12 格） | 校准锤头质量块与柄 |
+| 雷羽弩 | 86 | 17.8 × 11.6 × **20.8** u（1.30 格） | 校准臂展与弩身 |
+| 高压钻 | 45 | 4.5 × **34.0** × 6.2 u（2.12 格） | 校准钻杆与机体 |
+| 硫火喷射器 · 云钩 · 梦眠月斧 · 便携式冷却器 · 沙尘暴护目镜 | 无（`item/handheld` 平面图标） | — | **三视图就是建模依据** |
+
+> **需求案里的 u 值不要当尺子。** 它写的融核巨剑 26 u / 星核炮 34 u / 酸蚀矛 48 u / 压力锤 30.8 u /
+> 雷羽弩 34 u，与上表实测比对，六件里五件差 20%–70%（只有高压钻的 34 u 对上了）。
+> 那些数字是估的，**实测包围盒才是准的** —— 这也是本文提示词里不写长度的第二个理由。
+
+### 4.0.1 两条硬规则（v1.3 加）
+
+1. **模型里有的几何件，三视图不许省。** 省一件 = 建模时对不上，最后要么返工画图、要么改代码删件；
+   想删先改 `*ArmorModel`（例如钨钢的毛领），改完再改图。
+2. **模型里没有主壳的地方，主壳靠 64×32 贴图。** 钨钢 / 熔管 / 启明星的头盔壳与胸甲、云行者的胸/腿/靴壳
+   都不是几何 —— 三视图必须把这些画成"贴图件"，否则看上去像一副没穿衣服的装饰架。
+
+> 五套护甲的"几何 / 贴图"分界、以及三个 `PartPose` 叠错导致的悬空件，全部记在 **§8 审计记录**。
+
+> **平面图标不能当真实比例读。** 16×16 的构图是把零件挤在一格里凑满像素 ——
+> 硫火喷射器就是因为图标里"罐在左、枪管在右、横向 14 px"被误解成"短器械"，
+> 而它实际是 4.5 格锥形喷射的长杆喷火器。看图标只能读**有哪些件**，不能读**谁有多长**。
+
 ---
 
 ### 4.1 火星线 · 熔炉与战神
@@ -234,6 +266,7 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 - **配色纪律**：黑曜石 + 熔壳红褐为主 · 黄铜只做箍与包边 · 余烬橙与刃口暖白**只在裂纹与血槽里**
 - **必画**：可数的分叉裂纹（缝里透余烬）；血槽里一条**断续**余烬线（不许连成整条）；护手一端四芒星 + 另一端一道凹槽；握柄数道缠绳（靠护手一端更密）；配重球 + 两条**烧焦毛边**流苏
 - **禁画**：整条刃口发光 · 左右对称的双面装饰 · 卡通火焰轮廓 · 发光宝珠 · 剑柄变细杆
+- **动效对位**：右键的火弧是**从玩家前方按扇形打出**（`MoltenCoreSwordItem` 的 `SLASH_RADIUS = 8.0`，粒子起点是玩家眼睛，不是剑尖）→ **刃身不需要做"喷口/开口"结构**，裂纹只是材质语言，别把它画成会喷火的管道
 
 ```text
 一张 Minecraft 模组武器装备的三视图设定稿，
@@ -268,7 +301,8 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 - **体量与气质**：手持重炮 —— **前段明显粗过后段**，一眼读出"炮"而不是"法杖"；粗野、重、不灵巧
 - **配色纪律**：火星钢为主 · 黄铜箍与边框为辅 · 星核橙与白热**只在观察窗内部与炮膛最内圈**
 - **必画**：可见的炮膛同心环（由外向内逐级变亮）；圆形观察窗（黄铜框 + 玻璃 + 内部星核）；尾部压力罐与两根**带肋纹**软管；炮口下方横向格栅；扳机护圈 + 握把缠绳
-- **禁画**：法杖细杆 · 科幻能量纹 · 整根发光 · 榴弹发射器式的短粗口
+- **禁画**：法杖细杆 · 科幻能量纹 · 整根发光 · 整支变成榴弹发射器的短管造型
+- **为什么不做长管**：`AIM_RANGE = 48.0` 是**瞄点距离**（用 `player.pick` 取 48 格内的方块当轰炸落点），不是弹丸飞行距离，长管没有机制依据；现有模型实测包围盒 23.4 × 11.6 × 4.0 u（约 1.46 格），是一只**宽短的重迫击炮**。所以识别点是**大口径炮口 + 星核观察窗**，不是管长
 
 ```text
 一张 Minecraft 模组武器装备的三视图设定稿，
@@ -296,32 +330,39 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 
 | 格 | 必须交代 |
 |---|---|
-| 正视（左） | 五尖冠、两条眼缝、胸前圆形熔核开口、双膝护片、靴底前掌赤热 |
-| 侧视（中） | 肩背双翼鳍的厚度、后颈护板、腰封厚度、靴踝箍 |
-| 背视（右） | 背部熔核开口的背面、两条锁链的走向、肩鳍的背面轮廓、腰带扣在后腰的结构 |
+| 正视（左） | 冠的六组峰（前五组 + 脑后一组）、**眉脊—下颌之间的一条横向眼窗**、颊甲、领甲、胸前环 + 发光核、每肩三根上指短刺 + 卷边、三道腰垂、膝甲、靴头护片 |
+| 侧视（中） | 冠的进深与脑后那组峰、肩甲卷边的厚度、腰封与皮腰带、锁链的垂坠、护胫与靴的层次 |
+| 背视（右） | 脑后冠峰、背板、八节锁链（每侧四节）、腰垂背片、腰带扣在后腰的结构 |
 
 - **体量与气质**：**高瘦剪影**（肩线高、腰线收），从熔岩里捞出来的板甲 —— 厚重、灼热、不修边幅
-- **配色纪律**：甲面黑褐 + 熔壳红褐为主 · 硫金只做包边与腰扣 · 余烬橙只在眼缝、熔核开口与靴底，宝石极小
-- **必画**：五尖冠（中尖最高、两侧递减）；两条**只透微光**的眼缝；胸前圆形熔核开口 + 两条锁链（不是飘带）；方形硫金腰带扣正对中线；双膝护片；靴底前掌一块赤热
-- **禁画**：布质披风（会遮背部熔核）· 对称光翼 · 可爱化短腿大头 · 整块甲面发光
+- **配色纪律**：甲面黑褐 + 熔壳红褐为主 · 硫金只做包边与腰扣 · 余烬橙只在眼窗、熔核与靴底，宝石极小
+- **必画（`MoltenCoreArmorModel` 实为 63 件：18 片主体甲壳 + 45 件装饰）**：
+  - **主体甲壳（有真几何，不是贴图）**：胸甲 10×10×7 把躯干整圈包住、背板、盔顶 + 两侧壁 + 后板、大腿 + 胫、靴底盘 + 靴头、上臂 + 护腕；
+  - **冠**：11 件堆成 **6 组峰** —— 前方/两侧 5 组（中央最高，比头顶再高出一截）+ 脑后 1 组；
+  - **面甲**：只有眉脊与下颌两条横带，**中间是一整条横向开口**（眼窗）；"两条窄眼缝"要画在这条开口**里面**，不是独立的两条几何；
+  - **肩**：每侧 **3 根朝上的短刺 + 一道下沿卷边**（刺在模型里是等高方柱，**尖端靠贴图收**）；
+  - **胸心**：硫金环 + 内部发光核两层；**颈口领甲**；腰：皮腰带 + 方扣 + 两条斜带 + 三道腰垂；**锁链每侧四节**
+- **禁画**：披风 / 光翼 / 背鳍（**模型里没有任何翼或披风件**，画了就是逼模型加件）· 圆头盔 · 可爱化短腿大头 · 整块甲面发光 · 把三根肩刺画成圆锥（它们是方柱，尖在贴图里）
+- **模型实况**：它是五套里唯一"厚甲" —— 18 片甲壳把躯干与四肢都包住，其余 45 件是冠、刺、链、腰垂、包边；贴图是 `molten_core_armor.png`（128×256，已有实际内容）
+- **已知代码缺陷（验收前要知道）**：11 件冠与眉条被 `showChest` 门控 → **只戴头盔时整顶冠不显示**；肩刺左右各有 1 根偏心约 1 u、中央冠峰偏心 0.5 u、腰带跨 −5…6 不居中（这些是模型侧要修的，三视图按"对称"画、验收时以模型为准）
 
 ```text
 一张 Minecraft 模组护甲的三视图设定稿，画在三具无面部特征的哑光灰人台上，
 横向三格等距并排：左格为正视图，中格为侧视图（脸朝画面左），右格为背视图，三格是同一套护甲的同一设计，同一缩放，共用一条隐形水平基线，脚底落在同一条线上，正交投影，机位水平，没有透视缩短，纯色浅灰背景，棚拍均匀打光，主光来自左上，柔和环境补光，画面里没有任何文字、编号、字母、箭头、尺寸线、色卡、边框和水印，
-主体：一套从熔岩里捞出来的重型板甲，头盔是五尖冠、中间最高两侧递减，面甲上两条窄眼缝只透一点暗光；胸甲中心一个圆形熔核开口，两侧垂下两条真实锁链而不是飘带，肩背有向外张开的双翼状鳍板；腰封一条方形硫金腰带扣正对中线，膝部有方形护片，靴底前掌一块赤热橙红；甲片边缘是硫金包边，表面有铸造痕与崩口。
-气质：高瘦而厚重，肩线抬高、腰线收紧，整套压在身上而不是贴在上面；表面粗野、有使用痕迹。
-配色纪律：甲面黑褐与熔壳红褐是主色，硫金只出现在包边与腰带扣，余烬橙只在眼缝、胸前熔核开口与靴底，宝石极小、不抢视觉，亮部不整片发光。
+主体：一套从熔岩里捞出来的重型板甲，头盔顶上是六组峰状的冠、中央那组最高、脑后还有一组，面甲只有眉脊与下颌两条横带、中间一整条横向眼窗、窗里画成两道窄缝只透一点暗光；头两侧有颊甲，颈口围一圈领甲；胸口是一圈硫金环、环里嵌着发光的熔核；每侧肩甲外缘并排三根朝上的短刺、下沿一道卷边；腰上一条皮腰带配方形硫金扣与两条斜带，下面挂三道腰垂；每侧四节锁链从胸口垂下；手臂与腿各有护臂、护胫、膝甲与靴头护片，靴底前掌一块赤热橙红；甲片边缘是硫金包边，表面有铸造痕与崩口。
+气质：高瘦而厚重，肩线抬高、腰线收紧，整套压在身上而不是贴在上面；表面粗野、有使用痕迹；没有任何披风或翅膀。
+配色纪律：甲面黑褐与熔壳红褐是主色，硫金只出现在包边与腰带扣，余烬橙只在眼缝、胸前熔核与靴底，宝石极小、不抢视觉，亮部不整片发光。
 材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能数出五个冠尖与两条锁链。
 ```
 
-**负向追加**：`cape, cloth cloak, glowing wings, cute chibi proportions, round helmet, symmetric halo, floating armor pieces, visible face, thin legs`
+**负向追加**：`cape, cloth cloak, glowing wings, back fins, twin fin pauldrons, cute chibi proportions, round helmet, symmetric halo, floating armor pieces, visible face, thin legs`
 
 **三格 caption（Layout 用）**
-- 正视 `Front view of a full armor set on a featureless matte grey mannequin: five-spike crown helmet with two narrow eyeslits, round molten core opening in the chest, twin fin pauldrons, square brass belt buckle on the centre line, knee guards, hot orange boot soles.`
-- 侧视 `Side view, facing left: the thickness of the back-swept fin pauldrons, the rear neck guard, the waist thickness and the ankle rings.`
-- 背视 `Back view: the reverse of the molten core opening, the two real chains running down the back, the fin outline from behind, the belt buckle closing at the lower back.`
+- 正视 `Front view of a full armor set on a featureless matte grey mannequin: six-peak crown helmet (five across the front, one behind) with a brow ridge and a chin guard and one open eye window between them holding two narrow slits, cheek plates, collar plate, a brass ring in the chest with a glowing core inside, three short upward spikes plus a curled lip along each pauldron, three hanging tassets, knee guards, hot orange boot soles.`
+- 侧视 `Side view, facing left: the depth of the crown with its rear peak, the thickness of the curled pauldron lip, the waist belt and tassets, the four-link chains hanging down, the layers of greave and boot.`
+- 背视 `Back view: the rear crown peak, the back plate, the eight chain links running down, the rear tasset, the belt buckle closing at the lower back.`
 
-**验收**：① 五个冠尖可数；② 背视图里锁链是"链"不是飘带；③ 三格靴底都赤热；④ 与其它四套并排时能读出"最重、最热"。
+**验收**：① 冠是 6 组峰（前 5 + 后 1）；② 每肩三根刺 + 卷边，刺是方柱、尖端靠贴图；③ 背视图里锁链每侧四节；④ 全套没有任何披风或翼；⑤ 眼窗里是"两道缝"，不是两块独立几何。
 
 ---
 
@@ -341,6 +382,7 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 - **配色纪律**：钨钢由暗到亮四阶为主 · 黄铜箍为辅 · 酸绿**只在枪头开槽与流苏**
 - **必画**：槽内**两段**不连续酸液（不是一条直线）；根部的蚀孔；间距不等的两道箍；握柄油污；分叉流苏
 - **禁画**：整根发绿光 · 圣枪式镜面反光 · 光滑对称的装饰箍
+- **机制对位**：`AcidicSpearItem` 继承 `SwordItem` 但用 `UseAnim.SPEAR` 握姿、右键蓄力后 `releaseUsing` 真的**把矛整支掷出去**（`ThrownAcidSpear`，`THROW_SPEED = 2.4`）→ 必须画成长矛（实测模型 59.8 u ≈ 3.74 格），重心与握把位置要读得出"能扔"，不能按长剑画
 
 ```text
 一张 Minecraft 模组武器装备的三视图设定稿，
@@ -411,6 +453,7 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 - **配色纪律**：钢四阶为主 · 雷光与电弧白**只在线与窗** · 铜件只做小件
 - **必画**：两段式臂、臂尖雷羽状薄刃（不是羽毛笔）；弦上**不连续**电弧；可见的弩矢（箭头 + 双尾羽）；充能窗（有刻度）；瞄具 + 扳机护圈 + 缠绳
 - **禁画**：整把发蓝光 · 卡通闪电贴纸 · 羽毛笔式羽毛 · 枪托式长枪身
+- **弹丸说明**：`ThunderCrossbowItem` 继承的是 `Item` 而不是 `CrossbowItem`，射击走 `player.pick(24)` **纯射线**、**没有箭矢实体** —— 弦槽里画**一支**待发弩矢就够（造型需要），不要画箭袋、掉落的箭或尾羽拖尾；真正交代"发射"的是弦上那几段电弧
 
 ```text
 一张 Minecraft 模组武器装备的三视图设定稿，
@@ -432,38 +475,42 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 
 ---
 
-#### 4.2.4 `sulfur_flamethrower` · 硫火喷射器 〔RARE · 6 伤/秒 · 点燃 8s〕
+#### 4.2.4 `sulfur_flamethrower` · 硫火喷射器 〔RARE · 6 伤/秒 · 4.5 格锥形 · 点燃 3 秒 · 600 mB ≈ 6 秒〕
 
 **版式** A2 · 画布 1536×768
 
 | 格 | 必须交代 |
 |---|---|
-| 主视（左） | 罐在左、枪管在右、喇叭口分段收口、罐体液位带、两根软管、握把 + 扳机护圈、喷口前**点状**火苗 |
-| 俯视（中） | 罐的圆、软管绕过哪一侧、喷口口径 |
-| 后视（右） | 罐底阀、握把端面、软管接口 |
+| 主视（左） | **长喷管**横贯画面、管身多道散热环、喇叭口多段收口 + 喷口引火嘴、前段下方垂一个**前握把**、后段枪身 + 手枪握把 + 扳机护圈、后下方硫黄燃料罐（带背带）+ 两根软管绕到枪身、喷口外的**点状**火苗 |
+| 俯视（中） | 喷管与罐的关系（罐偏在后下/侧挂）、两根软管走哪一侧、前握把的转折方向 |
+| 后视（右） | 罐底阀与背带扣、枪身后端面、软管接口 |
 
-- **体量与气质**：**罐与枪管接近对半的短器械**，横着端；结构必须看得清，火只能是点状
+- **体量与气质**：**长杆火器** —— 喷管明显长过其余部分，燃料罐压在后下方，双手一前一后端持；笨重、工业、有烟熏与油污，绝不是短粗火铳
 - **配色纪律**：钢灰为主 · 硫黄罐为辅 · 火橙少量 · 硫焰芯绿**只做火苗内核**
-- **必画**：罐体液位带；两根软管；喇叭口分段收口；喷口前**点状不连续**火苗；握把 + 扳机护圈
-- **禁画**：整片火焰糊住枪身 · 罐体爆炸感 · 科幻能量罐
+- **必画**：长喷管 + 多道散热环；喇叭口多段收口 + 喷口引火嘴（常明小火）；前握把；罐体液位带 + 背带扣；两根软管；**点状不连续**火苗
+- **禁画**：短粗火铳 / 霰弹枪式短管 · 罐体兼作枪身（罐必须在后段或侧背）· 整片火焰糊住枪身 · 科幻能量罐
+- **数据依据**：`SulfurFlamethrowerItem` 里 `RANGE = 4.5`（4.5 格锥形喷射）、600 mB 燃料、每 4 tick 烧 5 mB（≈100 mB/s，一罐约 6 秒）、命中点燃 `3.0F` 秒 —— 需求案写的"点燃 8s"与代码不符，**以代码为准**
+- **现状**：`models/item/sulfur_flamethrower.json` 是 `minecraft:item/handheld` 的**平面图标，还没有 3D 模型** —— 这张三视图就是建模依据，比例按真实喷火器来（长喷管 + 后挂罐），别照 16×16 图标的横排构图去理解
+- **尺度对位**：4.5 格 = 4.5 米，正好是真实喷火器的有效射程 —— 所以"长喷管"不是过度设计，而是它本来的形态；反过来，短喷管才和它的手持方式对不上
+- **燃料表现**：这个类**没有** `isBarVisible` / `getBarWidth` 覆写，物品栏**不显示燃料条** → 燃料只能靠**罐身液位带**（本体贴图）和 tooltip 交代，三视图里那圈液位带不是装饰
 
 ```text
 一张 Minecraft 模组武器装备的三视图设定稿，
 横向三格等距并排：左格为主视图（侧面轮廓，喷口朝右），中格为俯视图，右格为后视图，三格是同一件器械的同一设计，同一缩放，共用一条隐形水平基线，正交投影，机位水平，没有透视缩短，纯色浅灰背景，棚拍均匀打光，主光来自左上，柔和环境补光，画面里没有任何文字、编号、字母、箭头、尺寸线、色卡、边框和水印，
-主体：一支手持硫火喷射器，左半是一只硫黄色燃料罐、罐身一道横向液位带，罐与短枪管之间用两根软管相连；枪管前端是分段收口的喇叭口，喷口外只有几团点状不连续的火苗；下方手枪式握把与扳机护圈，握把缠一段革带。
-气质：罐与枪管体量接近的短粗器械，横着端在手里；结构必须看得清，火焰轻薄、不能遮住枪身。
-配色纪律：钢灰是主色，硫黄罐是第二块颜色，火焰橙只出现在喷口外，硫焰芯的绿只做火苗内核一小点，革带压暗。
-材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能分出罐、枪管、火苗三段。
+主体：一支长杆式硫火喷射器，前段是一根很长的喷管、管身排着多道散热环，前端是分三段收口的喇叭口、喇叭口根部一小簇常明引火；前段下方垂一个前握把，后段是一段较短的枪身、手枪握把与扳机护圈；燃料罐挂在枪身后下方，罐身一道横向液位带并有背带扣，两根软管从罐绕过一侧接到枪身；喷口外只有几团点状不连续的火苗。
+气质：长杆火器，喷管的长度明显压过其余部分，燃料罐压在后下方，双手一前一后端持；笨重、工业、有油污与烟熏，读起来像清理管道用的喷火器，不是短粗火铳。
+配色纪律：钢灰是主色，硫黄罐是第二块颜色，火焰橙只出现在喷口外，硫焰芯的绿只做火苗内核一小点，革带与背带压暗。
+材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能分出长喷管、燃料罐与火苗三段。
 ```
 
-**负向追加**：`flame covering the whole gun, fire cloud, explosion, sci-fi energy canister, magic fire, smoke everywhere`
+**负向追加**：`short sawn-off barrel, shotgun, pistol-length barrel, flame covering the whole gun, fire cloud, sci-fi energy canister, tank used as the gun body`
 
 **三格 caption（Layout 用）**
-- 主视 `Side view of a handheld sulfur flamethrower, nozzle to the right: sulfur-yellow fuel tank on the left with a horizontal level band, two hoses to a short barrel, a flared nozzle with a few separate dots of flame outside it, pistol grip and trigger guard.`
-- 俯视 `Top view: the round tank, the two hoses running along one flank, the diameter of the flared nozzle.`
-- 后视 `Rear view: the tank bottom valve, the grip end face, the hose sockets.`
+- 主视 `Side view of a long-barrelled sulfur flamethrower, nozzle to the right: a long tube with several cooling rings, a three-stage flared nozzle with a small pilot flame at its root, a foregrip hanging under the front section, a short rear body with pistol grip and trigger guard, a sulfur tank slung under the rear with a level band and strap, two hoses running to the body, a few separate dots of flame outside the nozzle.`
+- 俯视 `Top view: the long tube on the centre line, the tank offset behind and below on one side, the two hoses running along one flank, the angle of the foregrip.`
+- 后视 `Rear view: the tank bottom valve and strap buckle, the rear end of the body, the hose sockets.`
 
-**验收**：① 罐/枪管/火三段分明；② 火苗是点状；③ 结构不被火遮住。
+**验收**：① 喷管明显长过燃料罐；② 前握把可见（"双手端持"的依据）；③ 罐/管/火三段分明；④ 火苗是点状、不遮结构。
 
 ---
 
@@ -508,20 +555,21 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 
 | 格 | 必须交代 |
 |---|---|
-| 主视（左） | J 形钩头、钩尖内弯带倒刺、钩背蒙半透明云帆膜、两段钢柄 + 一道铜箍、柄尾一圈绳 |
-| 俯视（中） | 钩口的宽度与开口方向、膜的薄 |
-| 后视（右） | 钩背膜的外表面、柄尾绳圈 |
+| 主视（左） | J 形钩头、钩尖内弯带倒刺、钩背蒙半透明云帆膜、**短柄** + 一道铜箍、柄尾**缠满的绳圈**（第二体量） |
+| 俯视（中） | 钩口的宽度与开口方向、膜的薄、绳圈的外径 |
+| 后视（右） | 钩背膜的外表面、绳圈的绕向与绳头 |
 
-- **体量与气质**：**钩头小、柄长**的抓钩；轻、薄、能挂住东西，不是假肢
+- **体量与气质**：**钩头 + 短柄 + 一大圈绳**的抓钩；绳圈是仅次于钩头的第二块体量；轻、薄、是要扔出去挂住东西的器械，不是假肢也不是长杆
 - **配色纪律**：钢为主 · 云帆膜做背板 · 云白只出现在钩体与膜缘高光 · 铜只做一道箍
-- **必画**：内弯倒刺；钩背半透明膜（膜缘比膜亮一阶）；两段柄 + 一道箍；柄尾绳圈
-- **禁画**：海盗铁钩（假肢感）· 绳梯式长绳 · 发光钩体
+- **必画**：内弯倒刺；钩背半透明膜（膜缘比膜亮一阶）；短柄 + 一道铜箍；**缠好的绳圈 + 一截自然垂下的绳头**
+- **禁画**：海盗铁钩（假肢感）· 长杆/长矛式柄 · 拖到地上的长绳 · 绳梯 · 发光钩体
+- **为什么是短柄 + 绳圈**：`CloudHookItem` 的 `RANGE = 24.0`，右键用 `player.pick(24)` 取命中点，而且**能把玩家自己拽过去** —— 24 格是"绳能放出去的长度"，靠的是绳不是柄；柄做长了既没有依据，也和 24 格的手感对不上
 
 ```text
 一张 Minecraft 模组武器装备的三视图设定稿，
 横向三格等距并排：左格为主视图（侧面轮廓，钩头朝右上），中格为俯视图，右格为后视图，三格是同一件器械的同一设计，同一缩放，共用一条隐形水平基线，正交投影，机位水平，没有透视缩短，纯色浅灰背景，棚拍均匀打光，主光来自左上，柔和环境补光，画面里没有任何文字、编号、字母、箭头、尺寸线、色卡、边框和水印，
-主体：一支用云帆膜与轻钢做成的抓钩，钩头是 J 形、钩尖向内弯并带一枚短倒刺，钩背蒙着一层半透明云帆膜、膜缘比钩体亮一阶；钩柄分两段、中间一道铜箍，柄尾挂一圈缠好的绳。
-气质：钩头小而柄长，整体轻、薄，读起来是能挂住东西的抓钩，不是假肢。
+主体：一支用云帆膜与轻钢做成的抓钩，钩头是 J 形、钩尖向内弯并带一枚短倒刺，钩背蒙着一层半透明云帆膜、膜缘比钩体亮一阶；钩柄很短、中间一道铜箍，柄尾盘着一大圈缠好的绳、留一截绳头自然垂下。
+气质：钩头小、柄短、绳圈大，三块体量依次递减；整体轻、薄，读起来是要扔出去挂住东西的抓钩，不是假肢也不是长杆。
 配色纪律：钢是主色，云帆膜的深蓝是背板，云白只出现在钩体与膜缘的高光上，铜只做一道箍，钩体不发光。
 材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能读出钩与柄。
 ```
@@ -529,11 +577,11 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 **负向追加**：`pirate hook hand, prosthetic hook, glowing hook, rope ladder, thin wire hook, anchor`
 
 **三格 caption（Layout 用）**
-- 主视 `Side view of a grappling hook made of light steel and translucent cloud sail membrane, J-shaped head at the upper right, barb on the inner tip, membrane on the hook back, two-segment shaft with one brass band, rope coil at the butt.`
-- 俯视 `Top view: the width of the hook opening and its direction, the membrane reading as a thin sheet.`
-- 后视 `Rear view: the outer face of the membrane on the hook back, the rope coil at the butt.`
+- 主视 `Side view of a grappling hook made of light steel and translucent cloud sail membrane, J-shaped head at the upper right, barb on the inner tip, membrane on the hook back, a very short shaft with one brass band, and a large coil of rope wound at the butt with one loose end hanging down.`
+- 俯视 `Top view: the width of the hook opening and its direction, the membrane reading as a thin sheet, the outer diameter of the rope coil.`
+- 后视 `Rear view: the outer face of the membrane on the hook back, the winding of the rope coil and its loose end.`
 
-**验收**：① 一眼读成钩 + 柄；② 倒刺可见；③ 膜的透光边可辨。
+**验收**：① 一眼读成钩 + 短柄 + 绳圈；② 倒刺可见；③ 膜的透光边可辨；④ 柄没长成杆子、绳没拖到地上。
 
 ---
 
@@ -545,33 +593,35 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 
 | 格 | 必须交代 |
 |---|---|
-| 正视（左） | 偏方头盔 + 前面一枚压力表、每条甲缝的双线包边、肩甲加强肋 + 六角铆钉（间距不等）、胸口铭牌划痕 |
-| 侧视（中） | 肩甲外扩的厚度、后颈波纹管、胸甲前后厚度、膝肘铰接缝 |
-| 背视（右） | 后颈波纹管的走向、背部甲缝双线包边、肩甲背面的肋条 |
+| 正视（左） | 头顶**向后掠的一束羽饰**（带一道束带）、**左右两只向上外张的角**、宽肩甲、两颗间距不等的铆钉、颈口一圈**毛领**（带上翻毛尖）、双线包边、胸口铭牌划痕 |
+| 侧视（中） | 羽饰的后掠角度与长度、角与毛领的前后层次、肩甲外扩的厚度、护胫的层次、肘膝铰接缝 |
+| 背视（右） | 羽饰后段、**后脑一只短角**、毛领背面一圈、肩甲背面、背部双线包边 |
 
-- **体量与气质**：**宽肩、方头**的硬壳潜水服 —— 比其它套更"宽"，不是更"高"；封闭、工程师味、无装饰
+- **体量与气质**：**宽肩 + 带角带羽**的硬壳压力服 —— 比其它套更"宽"，剪影顶部还有明显的角与羽，不是圆头；封闭、工程师味
 - **配色纪律**：甲面灰为主 · 包边亮灰提亮 · 内衬压暗 · 黄铜宝石只做一点
-- **必画**：每块甲片**双线包边**（外亮内暗，压力容器焊缝语言）；肩甲加强肋 + 间距不等的六角铆钉；后颈波纹管；胸口铭牌划痕；膝/肘铰接缝
-- **禁画**：发光纹 · 布料飘带 · 毛领（原模型 `fur_collar` 改成**加厚密封领圈**，同 UV 改画法）
-- **剪影对照**：与熔核套并排时，"宽"必须是本套的第一印象（熔核套是"高"）
+- **必画（与 `TungstenArmorModel` 的 13 个部件一一对应）**：**后掠羽饰 + 束带**；**左右两只角 + 后脑一只短角**；**一圈毛领 + 上翻的毛尖**；两片外扩肩甲；两颗间距不等的铆钉；两条护胫。**贴图层还要画**：偏方盔形、盔前压力表、胸口铭牌划痕、后颈波纹管、每片甲缝的双线包边、肘膝铰接缝
+- **禁画**：发光纹 · 布料飘带 · 光翼 · 把毛领画成围巾（它是几何件，不是布）· 把角画成分叉鹿角
+- **模型实况（关键）**：13 个部件 = **11 件装饰 + 2 片胫甲壳** —— **没有头盔壳、没有胸甲、没有大腿/护腿壳、没有靴子**，这些主面全靠 64×32 的 `tungsten_layer_1/2.png`（现为占位 312 / 138 字节）。而 `plume` / `plume_band` / `horn_left` / `horn_right` / `horn_back` / `fur_collar` / `fur_collar_tip` 是**真几何**，三视图必须把它们画出来
+- **模型缺陷**：① `plume` 与 `plume_band` 被 `PartPose.offset(0,-8,0)` 叠加了一次，实际**悬在头顶上方 8.3–13 u、与头不相连**（`TungstenArmorModel.java:76`、`:79`）；② 两颗铆钉都在 +X 半侧、盒子互相穿插（会闪面），没有另一侧对应件；③ 肩甲 x ±11.5 是精确镜像，其余成对件也精确。三视图按"羽饰长在盔顶、束带箍住"画，**羽饰位置必须先修模型**（见 §8）
+- **要改毛领的话**：需求案提过"毛领与本套硬壳调性冲突，建议改成加厚密封领圈" —— 那是一次**模型改动**（删 `fur_collar` 与 `fur_collar_tip` 或换件），必须先改 `TungstenArmorModel`，三视图再跟着改；**不许三视图单方面不画**，否则建模时对不上
 
 ```text
 一张 Minecraft 模组护甲的三视图设定稿，画在三具无面部特征的哑光灰人台上，
 横向三格等距并排：左格为正视图，中格为侧视图（脸朝画面左），右格为背视图，三格是同一套护甲的同一设计，同一缩放，共用一条隐形水平基线，脚底落在同一条线上，正交投影，机位水平，没有透视缩短，纯色浅灰背景，棚拍均匀打光，主光来自左上，柔和环境补光，画面里没有任何文字、编号、字母、箭头、尺寸线、色卡、边框和水印，
-主体：一套能顶住极高气压的硬壳压力服，头盔偏方形、正面嵌一枚小圆形压力表，后颈接着几节波纹管；每块甲片边缘都是双线包边、外面一档亮里面一档暗，像压力容器的焊缝；肩甲明显外扩并带加强肋与间距不等的六角铆钉；胸口一块小铭牌上有几道划痕；肘与膝是断开的铰接缝；领口是一圈加厚的密封领圈而不是毛领。
-气质：宽肩方头、封闭、无装饰的工程师装备，第一印象是宽而不是高，读起来像能密封的容器。
+主体：一套能顶住极高气压的硬壳压力服，头盔偏方形、正面嵌一枚小圆形压力表，后颈接着几节波纹管，头顶一束向后掠的羽饰被一道束带箍住，头两侧各有一只向上外张的角、后脑还有一只短角；颈口围着一整圈毛领、毛尖向上翻；肩甲明显外扩、背面有肋条，肩前两颗铆钉间距不等；每块甲片边缘都是双线包边、外亮内暗；胸口一块小铭牌上有几道划痕；肘与膝是断开的铰接缝；小腿两侧各一片护胫。
+气质：宽肩、方头、带角带羽的工程师装备，第一印象是宽而不是高，顶部还有明显的角与羽；读起来像能密封的容器。
 配色纪律：甲面灰是主色，包边用亮灰提亮，内衬压暗，黄铜色只做一颗小小的宝石点缀，全身不发光。
-材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能看出双线包边与波纹管。
+材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能看出羽饰、角与双线包边。
 ```
 
-**负向追加**：`fur collar, cloth cloak, glowing trim, sci-fi neon lines, astronaut bubble helmet, cape, visible face`
+**负向追加**：`cloth scarf instead of fur collar, cloth cloak, glowing trim, sci-fi neon lines, astronaut bubble helmet, antler branches, cape, visible face`
 
 **三格 caption（Layout 用）**
-- 正视 `Front view of a hard-shell pressure suit on a featureless mannequin: squared helmet with a small round gauge on the front, double-line edging on every plate, broad pauldrons with ribs and uneven hex rivets, small nameplate with scratches on the chest.`
-- 侧视 `Side view, facing left: the depth of the widened pauldrons, the bellows at the nape, the chest and back thickness, the open hinge seam at the knee.`
-- 背视 `Back view: the bellows running down the nape, the double-line edging on the back plates, the ribbing on the back of the pauldrons.`
+- 正视 `Front view of a hard-shell pressure suit on a featureless mannequin: squared helmet with a small round gauge on the front, a swept-back plume bound by a band on top, one horn rising on each side of the head, a ring of fur collar with upturned tips at the neck, broad pauldrons with two uneven rivets, double-line edging on the plates, small nameplate with scratches.`
+- 侧视 `Side view, facing left: the sweep and length of the plume, the layering of horn and fur collar, the depth of the widened pauldrons, the greaves, the open hinge seam at the knee.`
+- 背视 `Back view: the rear part of the plume, the short third horn at the back of the head, the fur collar seen from behind, the back of the pauldrons, the double-line edging.`
 
-**验收**：① 双线包边处处成立；② 波纹管可数；③ 与熔核套并排能立刻分出宽/高。
+**验收**：① 羽饰 + 三只角（左右 + 脑后）+ 毛领四件都在；② 双线包边处处成立；③ 与熔核套并排能立刻分出宽/高；④ 三视图里的件数与模型 13 个部件对得上。
 
 ---
 
@@ -581,32 +631,33 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 
 | 格 | 必须交代 |
 |---|---|
-| 正视（左） | 肩后展开的翼膜、膜骨、膜面透光边、头巾两条长度不等的尾带、胸甲上板下布、袍摆锯齿下缘 |
-| 侧视（中） | 翼膜的薄与后掠角、头巾尾带的走向、袍摆前后长度差 |
-| 背视（右） | 翼膜外表面与膜骨根部、头巾结、袍摆一侧略短 |
+| 正视（左） | 肩后**整片薄膜翼**（一整块薄板、向外张开）、膜上几道短膜骨、膜远端的小爪、头顶冠脊、头侧垂片、**胸前中板 + 腰封与结**、前裙与前侧翻片 |
+| 侧视（中） | 膜是薄板、头侧垂片的长度、腰封与裙片的前后层次、肘部小鳍 |
+| 背视（右） | 膜的外表面与根部、**背后的蝴蝶结 + 两条下垂丝带**、背脊板、后裙 |
 
 - **体量与气质**：**展翼**的轻甲 —— 比其它套更"薄"、更"布"；有风感、轻，绝不像重甲
 - **配色纪律**：甲面蓝灰 + 布料深蓝为主 · 包边云白提亮 · 强调青**只在膜缘与宝石**
-- **必画**：翼膜的膜骨与透光边；两条不等长头巾尾带；锯齿下缘（一侧略短）；金属件细包边（轻量化，不画厚焊缝）
-- **禁画**：厚板甲 · 重金属铆钉阵列 · 天使羽毛 · 斗篷
+- **必画（与 `CloudWalkerArmorModel` 的 79 个部件对应）**：**一整块薄膜翼**（不是羽翼）+ 短膜骨 + **膜远端的小爪**；头顶冠脊 + 头侧两片垂片；肩甲为**多段叠片**（盖 + 甲条 + 尖 + 脊）；**胸前中板 + 腰封 + 腰侧结**；**背后的蝴蝶结 + 两条不等长下垂丝带**；**分片裙摆**（前裙 + 两侧翻片 + 后裙）；袖与护腕；**肘部小鳍**；腿绑带、护胫、靴翻口/鞋尖/鞋跟；金属件细包边（轻量化）
+- **禁画**：厚板甲 · 重金属铆钉阵列 · 天使羽毛（膜是光滑薄膜，不是羽）· 斗篷
+- **模型实况**：79 个部件 = **6 件兜帽壳（顶盖 ×2 / 侧壁 ×2 / 后壁 / 下巴）+ 73 件装饰**，胸、腿、靴、臂**都没有壳**（只有胸前一条 1 宽竖条、锁骨带与背板），这些主面靠 `cloud_walker_layer_1/2.png`（占位 312/138 字节）。翼膜 `wing_membrane_l/r` 是一块 18×13 u 的**薄板**（厚度 1 u）挂在躯干上，向外张开约 1.1 格/侧，两片合计翼展约 2.65 格；蝴蝶结与丝带全部挂在躯干背后，**不是头巾尾带**；两条丝带长度 10 / 8 u、不等长
 
 ```text
 一张 Minecraft 模组护甲的三视图设定稿，画在三具无面部特征的哑光灰人台上，
 横向三格等距并排：左格为正视图，中格为侧视图（脸朝画面左），右格为背视图，三格是同一套护甲的同一设计，同一缩放，共用一条隐形水平基线，脚底落在同一条线上，正交投影，机位水平，没有透视缩短，纯色浅灰背景，棚拍均匀打光，主光来自左上，柔和环境补光，画面里没有任何文字、编号、字母、箭头、尺寸线、色卡、边框和水印，
-主体：一套用云帆膜和轻钢骨架拼成的滑翔轻甲，背后一对薄膜翼从肩后向后展开、每片膜上有放射状膜骨、膜的外缘是一条比膜本身亮一档的透光边；头上是头巾，脑后垂下两条长度不等的尾带；胸甲上部是轻钢板、下部是布，布的部分连到带锯齿下缘的袍摆，一侧比另一侧短一截；所有金属件只有细包边，没有厚焊缝。
-气质：横向展开的翼膜是最大特征，整套薄、轻、有风感，读起来像布与骨架而不是板甲。
+主体：一套用云帆膜和轻钢骨架拼成的滑翔轻甲，背后一对整片的薄膜翼向两侧张开、膜上有几道短膜骨、膜远端各有一只小爪、膜缘是一条比膜本身亮一档的透光边；头上的头巾有冠脊、两侧各垂一片长片；肩甲由盖片、甲条、尖端与脊线叠成；胸前一块中板，腰上一条腰封、腰侧打一个结；背后一个蝴蝶结、垂下两条长度不等的丝带；腰下是分片的裙摆，前面一片、两侧各一片外翻、后面一片；袖口与护腕齐全，肘部各有一片小鳍；腿上绑带、护胫、靴子有翻口、鞋尖与鞋跟；所有金属件只有细包边，没有厚焊缝。
+气质：横向张开的薄膜翼是最大特征，整套薄、轻、有风感，读起来像布与骨架而不是板甲；背后的蝴蝶结与丝带是第二个识别点。
 配色纪律：甲面蓝灰与布料深蓝是主色，包边用云白提亮，强调青只出现在膜缘与宝石上，其余部分不发光。
-材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能读出翼膜与锯齿袍摆。
+材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能读出薄膜翼与分片裙摆。
 ```
 
-**负向追加**：`heavy plate armor, rivet array, angel feather wings, cape, thick welding seam, glowing whole body, knight armor`
+**负向追加**：`heavy plate armor, rivet array, angel feather wings, cape, thick welding seam, glowing whole body, knight armor, feathered wings`
 
 **三格 caption（Layout 用）**
-- 正视 `Front view of a glider light armor on a featureless mannequin: translucent membrane wings spreading back from the shoulders with radiating ribs and one bright rim edge, hood with two tail bands of unequal length, chest plate above cloth below, sawtooth robe hem.`
-- 侧视 `Side view, facing left: the membrane reads as a thin sheet with a swept-back angle, the hood tails trail behind, the hem is shorter at the front.`
-- 背视 `Back view: the outer face of the membrane, the roots of the ribs, the hood knot, one side of the hem slightly shorter.`
+- 正视 `Front view of a glider light armor on a featureless mannequin: two whole sheet-like membrane wings spread sideways from the shoulders with short spars, a small claw at each membrane tip and one bright rim edge, hood with a crest and a long flap on each side of the head, layered shoulder plates, a chest centre plate, a waist sash with a knot, and a divided skirt.`
+- 侧视 `Side view, facing left: the membrane reads as a thin sheet, the hood flap hangs down the side of the head, the sash and the skirt layers stack, a small fin at the elbow.`
+- 背视 `Back view: the outer face of the membrane with its root, a bow knot with two ribbons of unequal length hanging from the back, the spine plate, the rear skirt panel.`
 
-**验收**：① 与钨钢并排能立刻分出轻/重；② 膜缘透光边在缩略图上可辨；③ 两条头巾尾带不等长。
+**验收**：① 与钨钢并排能立刻分出轻/重；② 膜是整片薄板、远端有小爪；③ 背后有蝴蝶结 + 两条不等长丝带；④ 裙摆是分片的。
 
 ---
 
@@ -616,33 +667,34 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 
 | 格 | 必须交代 |
 |---|---|
-| 正视（左） | 面甲两条眼缝（**缝里是黑洞，不发光**）、胸前焦黑烧伤区、肩前后各几根短刺 + 加强座、竖向排酸沟槽若干处连续 |
-| 侧视（中） | 肩刺前后分布、短披风的下垂与熔损毛边、沟槽深度 |
-| 背视（右） | 披风背面的烧熔缺口、肩刺背面、背部沟槽走向 |
+| 正视（左） | 面甲两条眼缝（黑洞、不发光）、头顶羽饰 + 束带、**上胸三根朝上的短刺**（一侧两根、另一侧一根，间距不等，**没有加强座**）、胸前焦黑烧伤区、竖向排酸沟槽若干处连续 |
+| 侧视（中） | 三根刺贴身的进深、**披风从肩垂到胯下**的轮廓、沟槽深度 |
+| 背视（右） | 披风整背 + 下摆一道镶边、三根刺的背面、背部沟槽走向 |
 
-- **体量与气质**：**带刺、带短披风**的重板甲 —— 比熔核套更脏更凶；粗野、破损、有熔痕
+- **体量与气质**：**带刺、披长披风**的重板甲 —— 比熔核套更脏更凶；粗野、破损、有熔痕
 - **配色纪律**：甲面热变色铁 + 暗部为主 · 硫金只做包边 · 披风暗红 · 强调橙**只做缝与孔**，宝石极小
-- **必画**：竖向排酸沟槽（槽底比甲面暗两档、多处连续）；肩刺**根部有加强座**、长短不等；胸前不规则烧伤区；披风下缘熔损缺口；两条黑洞式眼缝
-- **禁画**：漂亮完整的披风 · 等长对称的刺 · 眼缝透红光 · 干净无伤的甲面
+- **必画（`TubeHeavyArmorModel` 实为 15 件）**：**3 根短刺在躯干上**（2 根在一侧、1 根在另一侧，全部朝上、无锥度，尖靠贴图）；**披风 9×11.7 u，从肩线一直垂到胯下 0.74 格，下摆一道镶边**；**头顶羽饰 + 束带**；面甲两条黑眼缝；膝片 ×2 + 胫甲 ×2（**唯一的甲壳件**）；两颗铆钉（不对称）。**贴图层还要画**：偏方盔形、竖向排酸沟槽（槽底暗两档）、胸前不规则烧伤区、披风下摆的烧熔缺口、双线包边
+- **禁画**：漂亮完整的披风 · 每肩对称等长的刺 · 眼缝透红光 · 干净无伤的甲面 · 给刺画"加强座"（模型里没有这个件）
+- **模型实况与缺陷**：15 件里只有 2 片胫甲是真壳，躯干/头/腿的主面靠 `tube_heavy_layer_1/2.png`（占位 312/138 字节）。**两处 PartPose 叠错**：`plume` 被抬到头顶上方 7–13 u、`visor_slit_l/r` 被抬到头顶上方 3.6–4.4 u（不在眼睛位置）——三视图按"羽饰在头顶、眼缝在眼位"画，**这两处必须先修模型**（见 §8）
 - **剪影对照**：与熔核套并排时，它是"最脏"的那件
 
 ```text
 一张 Minecraft 模组护甲的三视图设定稿，画在三具无面部特征的哑光灰人台上，
 横向三格等距并排：左格为正视图，中格为侧视图（脸朝画面左），右格为背视图，三格是同一套护甲的同一设计，同一缩放，共用一条隐形水平基线，脚底落在同一条线上，正交投影，机位水平，没有透视缩短，纯色浅灰背景，棚拍均匀打光，主光来自左上，柔和环境补光，画面里没有任何文字、编号、字母、箭头、尺寸线、色卡、边框和水印，
-主体：一套在熔岩管道里干活的重板甲，最脏最凶的一套；面甲是平的、上面两条窄眼缝，缝里是纯黑没有光；肩甲前后各插几根短刺、每根都有自己的加强座，刺的长短明显不同；胸甲上有一大块不规则的焦黑烧伤痕迹；全身甲面有竖向的排酸沟槽，槽底比甲面暗两档、多处连续下来；背后一件短披风，下缘有几处被烧熔的缺口。
+主体：一套在熔岩管道里干活的重板甲，最脏最凶的一套；头盔顶上有一束被束带箍住的羽饰，面甲是平的、上面两条窄眼缝，缝里是纯黑没有光；上胸并排三根朝上的短刺，一侧两根、另一侧一根，长短与间距都不齐；胸甲上有一大块不规则的焦黑烧伤痕迹；全身甲面有竖向的排酸沟槽，槽底比甲面暗两档、多处连续下来；背后一件长披风，从肩线一直垂到胯下，下摆一道窄镶边、边缘有几处被烧熔的缺口。
 气质：粗野、破损、带刺，比同族其它套更脏更凶；体积压身，读起来是在极端环境里干过活的甲。
 配色纪律：热变色铁与暗部是主色，硫金只做包边，披风是暗红，强调橙只出现在缝隙与损坏处，宝石极小，眼缝完全不发光。
-材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能数出肩刺与披风缺口。
+材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能数出三根刺与披风镶边。
 ```
 
-**负向追加**：`clean new cape, symmetric equal spikes, glowing eyeslits, polished armor, knight armor, angel wings, pristine metal`
+**负向追加**：`clean new cape, symmetric equal spikes, spike sockets, glowing eyeslits, polished armor, knight armor, angel wings, short cape`
 
 **三格 caption（Layout 用）**
-- 正视 `Front view of a brutal tunnel plate armor on a featureless mannequin: flat faceplate with two black eyeslits, uneven short spikes with reinforced sockets on each pauldron, a large irregular scorched patch on the chest, vertical acid drainage grooves running down the plates.`
-- 侧视 `Side view, facing left: the front-to-back spread of the shoulder spikes, the short torn cape hanging with melted notches, the channel depth.`
-- 背视 `Back view: melted notches along the cape hem, the backs of the shoulder spikes, the drainage channels continuing down the back plates.`
+- 正视 `Front view of a brutal tunnel plate armor on a featureless mannequin: flat faceplate with two black eyeslits, a plume bound by a band on top of the head, three short upward spikes clustered across the upper chest with uneven spacing, a large irregular scorched patch, vertical acid drainage grooves running down the plates.`
+- 侧视 `Side view, facing left: the shallow depth of the three chest spikes, a long cape hanging from the shoulders down past the hips, the channel depth.`
+- 背视 `Back view: the full cape down the back with one narrow hem trim, the backs of the three spikes, the drainage channels continuing down the back plates.`
 
-**验收**：① 排酸沟槽可读；② 披风有熔损缺口；③ 比熔核套更脏；④ 眼缝是黑洞。
+**验收**：① 三根刺在**上胸**、间距不齐、没有加强座；② 披风长及胯下并有一道镶边；③ 排酸沟槽可读；④ 比熔核套更脏；⑤ 眼缝是黑洞。
 
 ---
 
@@ -658,10 +710,11 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 | 侧视（中） | 光环的厚度与离头距离、披肩前缘、腰垂与膝宝的层次、披肩内衬的黎明玫瑰色只露一道窄边 |
 | 背视（右） | 光环背面、披肩后的长度、腰垂背片、膝宝背面 |
 
-- **体量与气质**：**带披风、带头冠光环**的礼仪重甲 —— 金为主、结构为骨、光只做点缀；终局感来自"整"与"贵"
+- **体量与气质**：**带披肩、带双光环**的礼仪重甲 —— 金为主、结构为骨、光只做点缀；终局感来自"整"与"贵"
 - **配色纪律**：金四阶占绝大多数 · 黎明玫瑰做内衬与布 · 天青**只在光环与宝石** · 宝石红极小
-- **必画**：外环断开几处（对应八芒星的缺口）；内盘刻八芒；冠两角不等高；菱形胸宝 + 四爪 + 细金托；两护腕刻痕数不同；腰垂与膝宝各一颗更小的宝石；披肩内衬只在侧面露一道窄边
-- **禁画**：全身发光 · 三色平摊（需求案 R2 红线）· 青紫混用 · 变成天使或教会骑士
+- **必画（`PhosphorosArmorModel` 实为 20 件）**：**两层光环**（外层大、内层小，都是水平圆盘）；**冠两只尖角**，各自向外倾约 13°，左右不等高；肩甲 ×2（最宽处 ±11 u）；**肩披 ×2**（带前倾与小角度外翻）；**菱形胸宝 + 四金爪 + 细金托**；护腕 ×2（刻痕数不同）；腰垂 ×2 + 膝宝 ×2；胫甲 ×2（唯一的甲壳件）；3 颗不对称铆钉。**贴图层还要画**：偏方盔形、光环的断开缺口（几何是实心平板，"断"只能靠贴图 alpha 挖出来）、内盘八芒、披肩内衬的黎明玫瑰窄边
+- **禁画**：全身发光 · 三色平摊（需求案 R2 红线）· 青紫混用 · 变成天使或教会骑士 · 给光环加发光描边以外的粒子/光晕（模型没有特效层）
+- **模型实况与缺陷**：20 件里只有胫甲与腿根环是壳，胸/头主面靠 `phosphoros_layer_1/2.png`（占位 391/197 字节）。**光环与冠角全部悬空**（`PartPose` 叠错，被抬到头顶上方 9.5–14.4 u），且两层"环"几何上是**实心平板**（8×8 与 10×10，没有挖孔）——三视图按"光环在头后方、外环断几处、内盘八芒"画，**这两处必须先修模型/贴图**（见 §8）
 
 ```text
 一张 Minecraft 模组护甲的三视图设定稿，画在三具无面部特征的哑光灰人台上，
@@ -679,7 +732,7 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 - 侧视 `Side view, facing left: the halo thickness and its distance from the head, the front edge of the shoulder mantle, the layered tassets and knee gems, a thin dawn-rose lining visible at the mantle edge.`
 - 背视 `Back view: the reverse of the halo, the long mantle down the back, the rear tasset plates, the small gems behind the knees.`
 
-**验收**：① 金压倒性地占主导；② 天青只出现在光环/宝石；③ 光环断开处可数；④ 与熔管重甲并排能读出"终局"。
+**验收**：① 金压倒性地占主导；② 天青只出现在光环/宝石；③ 光环断开处可数、内盘八芒可见；④ 冠角外倾且不等高；⑤ 与熔管重甲并排能读出"终局"。
 
 ---
 
@@ -722,6 +775,8 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 **验收**：① 月牙刃 + 分叉鹿角两个识别点都在；② 月华线是断续的；③ 斧柄有木纹；④ 与火星巨剑并排时能读出"冷/静"对"热/躁"。
 
 > **待登记**：本卡的月华木 / 鹿角骨 / 月华青 / 梦眠紫四色尚未进需求案 §7A，正式开工前补一行登记。
+> **发光口径**：月华青是**高亮色**，不是自发光 —— 物品模型没有 emissive 通道（`moon_deer_axe.json` 是 `item/handheld` 平面图标），
+> 想真发光得另写渲染层，本期不做；同理，本文所有武器卡里的"发光"都按"画得很亮的色块"理解。
 
 ---
 
@@ -754,15 +809,16 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 #### B2. `portable_cooler` · 便携式冷却器 〔工具 · 冷却枪 · 不可堆叠〕
 
 - **三格**：主视（侧面轮廓，喷头朝右）/ 俯视 / 后视
-- **体量与气质**：**短枪管 + 侧挂小罐**的手持工具；冷、干净、工程感，工具感大于武器感
-- **必画**：侧面圆形压力表（指针指向一角）；半透明液位窗（内有液面线，与压力表**不在同一水平线**）；枪口三孔喷头；握把防滑纹
-- **禁画**：火焰色 · 整枪发光 · 科幻能量枪
+- **体量与气质**：**枪管长过罐体**的手持冷却枪（射流 12 格）；冷、干净、工程感，工具感大于武器感
+- **必画**：侧面圆形压力表（指针指向一角）；半透明液位窗（内有液面线，与压力表**不在同一水平线**）；枪口多孔喷头；握把防滑纹；**罐接口 / 换弹卡口**（潜行右键装罐处）
+- **禁画**：火焰色 · 整枪发光 · 科幻能量枪 · 把罐体做成枪身的大部头
+- **机制依据**：`PortableCoolerItem` 的 `RANGE = 12.0`（12 格持续射流）、`TANK_CAPACITY = 1000` mB、每 tick 耗 5 mB；并且它**有** `isBarVisible` / `getBarWidth` → **物品栏会显示燃料条**，所以本体上的液位窗要和那条读数对得上（同一个量，别画成两套）
 
 ```text
 一张 Minecraft 模组装备的三视图设定稿，
 横向三格等距并排：左格为主视图（侧面轮廓，喷头朝右），中格为俯视图，右格为后视图，三格是同一件器械的同一设计，同一缩放，共用一条隐形水平基线，正交投影，机位水平，没有透视缩短，纯色浅灰背景，棚拍均匀打光，主光来自左上，柔和环境补光，画面里没有任何文字、编号、字母、箭头、尺寸线、色卡、边框和水印，
-主体：一支手持高压冷却枪，枪身中段并排两只小罐、前段一根短枪管、枪口一个多孔喷头；侧面一只圆形压力表，指针指向一角；枪身下方一扇窄长的半透明液位窗，窗内有液面线，位置与压力表错开；握把上有几道防滑纹。
-气质：短枪管配侧挂小罐的手持工具，冷、干净、工程感强，比武器更像维修设备。
+主体：一支手持高压冷却枪，前段是一根明显伸展的枪管、枪口一个多孔喷头，中段并排两只小罐、罐底有换弹卡口；侧面一只圆形压力表，指针指向一角；枪身下方一扇窄长的半透明液位窗，窗内有液面线，位置与压力表错开；握把上有几道防滑纹。
+气质：枪管长过罐体的手持冷却枪，冷、干净、工程感强，比武器更像维修设备。
 配色纪律：钢是主色，抛光件提亮，压力表青只有一点，冷雾白只做液位与喷口附近的冷气，铜阀压暗，画面里没有任何暖色。
 材质与风格：方块化工业硬表面设计，哑光材质，金属面至少三阶明度，高光只留在左上缘，2D 平涂三阶赛璐璐上色，边缘干净锐利，缩到四分之一大小仍能看出表与液位窗。
 ```
@@ -770,9 +826,9 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 **负向追加**：`fire, flame, warm orange, sci-fi blaster, energy weapon, glowing whole gun, water splash, frost everywhere`
 
 **三格 caption（Layout 用）**
-- 主视 `Side view of a handheld high-pressure cooling gun, nozzle to the right: two small tanks mounted alongside the mid body, one round gauge with the needle at an angle, a narrow translucent level window set lower than the gauge, grip grooves.`
-- 俯视 `Top view: the twin tanks read as two circles, the short barrel on the centre line, the nozzle holes.`
-- 后视 `Rear view: the tank end caps, the grip end face, the hose sockets.`
+- 主视 `Side view of a handheld high-pressure cooling gun, nozzle to the right: a long nozzle section clearly longer than the tank section, two small tanks mounted alongside the mid body with a reload catch at their base, one round gauge with the needle at an angle, a narrow translucent level window set lower than the gauge, grip grooves.`
+- 俯视 `Top view: the twin tanks read as two circles, the long barrel on the centre line, the nozzle holes.`
+- 后视 `Rear view: the tank end caps and reload catch, the grip end face, the hose sockets.`
 
 ---
 
@@ -861,7 +917,7 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 | T1 | 启明星套（基准件）+ 融核巨剑（火星族基准） | 2 | 先定画风与光照，后面全靠它们当母版 |
 | T2 | 熔核套 + 星核炮 | 2 | 与 T1 同 seed 出，验证"同族不跑偏" |
 | T3 | 酸蚀矛 / 压力锤 / 雷羽弩 / 高压钻 | 4 | 四把 RARE，先用模板 25 步挑，再 50 步定 |
-| T4 | 硫火喷射器 / 云钩 | 2 | 小件，可与 T3 并行 |
+| T4 | 硫火喷射器 / 云钩 | 2 | 结构较简单，可与 T3 并行（喷火器是长喷管 + 后挂罐，别画成短铳） |
 | T5 | 钨钢 / 云行者 / 熔管重甲 | 3 | 三套甲的剪影必须一眼分开（§4.3 各卡的"剪影对照"） |
 | T6 | 梦眠月斧 + 护目镜 + 冷却器 | 3 | 附录 A / B，配色需回填需求案 §7A |
 
@@ -869,8 +925,78 @@ nsfw, worst quality, bad anatomy, watermark, jpeg artifact, text, letters, numbe
 
 ---
 
-*本文 v1.1 · 2026-11-24 · 覆盖火星 2 武器 + 熔核套、金星 6 武器 + 4 套甲、月球梦眠月斧、随身装备 2 件。
+## 8. 审计记录（v1.3）
+
+这一节回答一个问题：**凭什么相信前面的卡片？** 每条结论都能追到一个 `.java` 或 `.json` 的具体行号。
+
+### 8.1 怎么审的
+
+| 审什么 | 方法 | 产出 |
+|---|---|---|
+| 护甲几何 | 读五个 `*ArmorModel.java` 的全部 `addBox` 字面量（共 190 个），逐个换算到原版人形坐标系（y 越小越高、脚底 y=24） | 部件表 + 悬空判定 + 对称/不对称清单 |
+| 武器形态 | 读 10 个 `*Item.java` 与注册表，抄距离/伤害/冷却/燃料/耐久常量；用 `player.pick(...)` 之类判定"远程还是接触" | 机制事实表 |
+| 武器既有几何 | 解析 `models/item/*.json` 的 `elements`，取 `from`/`to` 求包围盒 | 六件的真实长度 |
+| 护甲贴图状态 | 读 PNG 头取尺寸 + 看字节数 | 哪些是占位 |
+| 数值 | `ModArmorMaterials` / `NMATiers` / `PressureDrillTier` 逐字段抄 | 护甲值与耐久 |
+
+### 8.2 这次改掉的错误（我 v1.0–v1.2 写错的）
+
+| # | 错在哪 | 依据 | 现在怎么写 |
+|---|---|---|---|
+| 1 | 硫火喷射器写成"罐与枪管对半的短器械" | `SulfurFlamethrowerItem.java:33` `RANGE = 4.5`；`item/handheld` 无几何 | 长喷管 + 后挂罐的长杆火器（v1.2 已修） |
+| 2 | 熔核套肩部写成"双翼状肩背鳍" | `MoltenCoreArmorModel`：`plate_pauldron_*` + `spike_a/b/c` ×2，**无任何翼件** | 每肩三根朝上短刺 + 卷边；并注明"刺是方柱、尖端靠贴图" |
+| 3 | 熔核套写成"只有装饰件、无主体甲壳" | 同文件 63 件里 **18 片是躯干/四肢主壳**（胸 10×10×7 等） | 18 壳 + 45 装饰，并给出眼窗（眉脊与下颌之间的开口） |
+| 4 | 熔核套"两条眼缝是几何" | 几何只有 `plate_visor_brow` 与 `plate_helm_chin`，中间是空白窗口 | 一整条眼窗，两道缝**画在窗里**（贴图） |
+| 5 | 熔管重甲"每肩前后各 3 根刺 + 加强座" | `TubeHeavyArmorModel`：`spike_1/2/3` 全挂 `body`、z ≈ −1…0.6（上胸），**没有 socket 件** | 上胸三根、一侧两根、无加强座；"短披风"其实是 11.7 u 长、垂到胯下 |
+| 6 | 云行者"头巾两条尾带" | `bow_knot` / `bow_loop_l/r` / `ribbon_back_l/r` 全挂 `body`，z ≈ 3.4–4.2（背后），两条长度 10 / 8 | 背后蝴蝶结 + 两条不等长丝带；头侧是 `hood_flap` 垂片 |
+| 7 | 云行者"放射状膜骨" | 膜是整块 18×13×1 薄板，`wing_spar1..4` 是四段短骨 + 远端 `wing_claw` | 整片薄膜 + 四段短膜骨 + 膜端小爪 |
+| 8 | 钨钢"毛领改密封领圈、无视羽饰与角" | 11 件装饰里 `plume` / `plume_band` / `horn_l/r` / `horn_back` / `fur_collar(_tip)` 都是真几何 | 四件全画；要删毛领先改模型 |
+| 9 | 云钩"钩头小、柄长" | `CloudHookItem.java:27` `RANGE = 24.0`，靠 24 格绳把玩家拽过去 | 短柄 + 一大圈绳（第二体量） |
+| 10 | 便携式冷却器"短枪管" | `PortableCoolerItem.java:56` `RANGE = 12.0`，且有 `isBarVisible` | 枪管长过罐体；液位窗要与物品栏燃料条一致 |
+| 11 | 需求案的 u 值当尺子 | 实测包围盒与需求案差 20%–70%（六件里五件） | §4.0 表格只认实测；提示词不写长度 |
+| 12 | 巨剑"刃口要有喷火开口" | 火弧从玩家 `origin` 沿视线打出（`MoltenCoreSwordItem.java:109`、`:128-134`） | 刃身不做开口，裂纹只是材质语言 |
+
+### 8.3 没修的模型缺陷（要程序侧改，文档改不了）
+
+| # | 缺陷 | 位置 | 后果 | 建议 |
+|---|---|---|---|---|
+| 1 | 钨钢 `plume` / `plume_band` 悬空（头顶上方 8.3–13 u） | `TungstenArmorModel.java:76`、`:79` | 盔缨与头不相连 | 去掉重复的 `PartPose.offset(0,-8,0)` 或把盒子 y 改回头部局部坐标 |
+| 2 | 熔管 `plume` 悬空 7–13 u、`visor_slit_l/r` 悬空 3.6–4.4 u | `TubeHeavyArmorModel.java:80`、`:86`、`:89` | 羽饰飘在头顶、眼缝不在眼睛处 | 同上 |
+| 3 | 启明星 `halo` / `halo_ring` / `crown_spike_l/r` 悬空 9.5–14.4 u | `PhosphorosArmorModel.java:92-95` | 光环与冠角浮在头顶上方 | 同上；另外两层"环"是实心平板，环感只能靠贴图 alpha |
+| 4 | 熔核套 11 件冠 + 眉条被 `showChest` 门控 | `MoltenCoreArmorModel.java:399-446` | **只戴头盔时整顶冠不显示** | 门控改 `showHead` |
+| 5 | 左右命名跨文件不统一（`_right` 挂 `left_arm` 等） | `MoltenCoreArmorModel.java:343-382` 等 | 靠名字对不齐几何 | 出图后按 §8.4 的校验对一遍，别靠名字 |
+
+> 这五条里 1–3 是同一个根因：生成器把"以头顶为 0"的坐标又套了一次 `PartPose(0,-8,0)`。
+> **在它们修好之前，三视图与游戏内表现会不一致** —— 三视图按"应该在哪"画，验收时以"修好后的模型"为准。
+
+### 8.4 防再犯的四条校验（每次出图/改模型都跑）
+
+1. **件数对齐**：卡片里"必画"的件数 = 模型 `addBox` 件数（熔核 63 / 钨钢 13 / 云行者 79 / 熔管 15 / 启明星 20）。
+2. **悬空检查**：任何 head 子件，把 `PartPose.offset` 与 `addBox` 的 y **只加一次**，看落点是否在 y −22…0 之间；超出就是叠错了。
+3. **门控检查**：每个带 `show*` 判定的件，确认它是在"只戴该部位时"也会亮的那个分支里。
+4. **贴图件清单**：模型没有壳的部位，必须在卡片的"贴图层还要画"里列出来，否则三视图会缺主面。
+
+### 8.5 复核用的入口
+
+| 想复核 | 打开 |
+|---|---|
+| 护甲部件与坐标 | `src/main/java/.../client/model/{MoltenCore,Tungsten,CloudWalker,TubeHeavy,Phosphoros}ArmorModel.java` |
+| 武器机制常量 | `src/main/java/.../{mars,venus,moon}/item/*.java` + 对应 `registry/ModItems.java` / `NMAItems.java` |
+| 武器既有几何与长度 | `assets/northstar_planet_addon/models/item/*.json` 的 `elements` |
+| 护甲贴图状态 | `assets/northstar_planet_addon/textures/models/armor/*.png`（尺寸 + 字节数） |
+
+---
+
+*本文 v1.3 · 2026-11-24 · 覆盖火星 2 武器 + 熔核套、金星 6 武器 + 4 套甲、月球梦眠月斧、随身装备 2 件。
 **v1.1 改动**：全部提示词删掉长度/宽度/百分比/比例倍数（原"比例"段改为"气质"段），卡片里"量化比例"改为
-"体量与气质"；保留版式硬指标、可数结构件与配色纪律 —— 前者管画面，后两者管身份。*
+"体量与气质"；保留版式硬指标、可数结构件与配色纪律 —— 前者管画面，后两者管身份。
+**v1.2 改动**：① 修正硫火喷射器的形态误判 —— 它先前被写成"罐与枪管对半的短器械"，
+那是照 16×16 图标横排构图读的；改为**长喷管 + 后挂燃料罐的长杆火器**，并补上点燃时长按代码
+`igniteForSeconds(3.0F)` 更正（需求案写的 8s 不成立）；② 新增 §4.0 —— 标出哪些武器已有 3D 模型
+（`elements` 非空）、哪些只有平面图标，后者才是"三视图即建模依据"。
+**v1.3 改动**：逐件回读全部源码与模型（190 个 `addBox` + 10 个物品类 + 6 个武器几何 + 5 套贴图）后，
+按 §8.2 改掉 12 处错误（肩部鳍片、眼缝几何、熔管刺位与披风长度、云行者丝带归属与膜骨、钨钢羽饰与角、
+云钩柄长、冷却器管长……），并按 §8.3 列出 5 条**文档改不了的模型缺陷**（三套头部装饰悬空、熔核冠门控错、
+左右命名不统一）。*
 *MOSS-Image 侧的参数与格式依据：官方 [USERGUIDE](https://github.com/OpenMOSS/MOSS-Image/blob/main/USERGUIDE.md)
 与 [ComfyUI 官方文档](https://github.com/comfy-org/docs/blob/main/zh/tutorials/image/moss-image/moss-image.mdx)。*
