@@ -39,6 +39,9 @@ public final class BossDamagePipeline {
     /** 酸蚀矛对护甲板 ×1.2（第 6.2 节）。 */
     private static final float ACID_SPEAR_PLATE_BONUS = 1.2F;
 
+    /** 破防期本体受伤倍率（设计案 2.3 节：受伤 ×1.5）。 */
+    private static final float EXPOSED_DAMAGE_MULTIPLIER = 1.5F;
+
     /**
      * @return 应当作用到本体生命值上的最终伤害；0 表示整次伤害被吸收
      */
@@ -61,7 +64,10 @@ public final class BossDamagePipeline {
         }
 
         // ------------------------------------------------ 3. 乘数
-        boolean hasPlate = boss.hasLivingPlate();
+        // 破防（水星 Boss 机制，设计案 2.3 节）：护甲板整体失效，全身伤害一致、本体 ×1.5。
+        // 金星三个 Boss 从不进入破防，这一支对它们恒为 false。
+        boolean exposed = boss.platesDisabled();
+        boolean hasPlate = boss.hasLivingPlate() && !exposed;
         float plateMultiplier = kind.plateMultiplier();
         if (kind == DamageKind.MELEE && attacker != null
                 && attacker.getMainHandItem().is(ModItems.ACIDIC_SPEAR.get())) {
@@ -82,10 +88,14 @@ public final class BossDamagePipeline {
             plateDamage = amount * plateMultiplier;
             coreDamage = amount * 0.10F * kind.coreMultiplier();
         } else {
-            // R5：本体只在窗口期全额，窗口外 5% 刮痧
+            // R5：本体只在窗口期 / 破防期全额，其余时间 5% 刮痧
             plateDamage = 0.0F;
-            float windowFactor = boss.isWindowOpen() ? 1.0F : 0.05F;
+            float windowFactor = (exposed || boss.isWindowOpen()) ? 1.0F : 0.05F;
             coreDamage = amount * kind.coreMultiplier() * windowFactor;
+            if (exposed) {
+                // 破防：受伤 ×1.5（不叠加倍率，重复触发只刷新时间）
+                coreDamage *= EXPOSED_DAMAGE_MULTIPLIER;
+            }
         }
 
         // ------------------------------------------------ 4. 单次上限 R3
@@ -94,7 +104,7 @@ public final class BossDamagePipeline {
         coreDamage = Math.min(coreDamage, cap);
 
         // ------------------------------------------------ 5. 每人滑动窗口 R4
-        String note = hasPlate ? "plate" : (boss.isWindowOpen() ? "window" : "closed");
+        String note = hasPlate ? "plate" : (exposed ? "exposed" : (boss.isWindowOpen() ? "window" : "closed"));
         if (player != null) {
             float requested = plateDamage + coreDamage;
             float allowed = boss.consumeDpsBudget(player.getUUID(), kind, requested);

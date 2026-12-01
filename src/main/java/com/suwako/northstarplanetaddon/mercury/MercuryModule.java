@@ -1,11 +1,18 @@
 package com.suwako.northstarplanetaddon.mercury;
 
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
+import com.suwako.northstarplanetaddon.mercury.boss.BlazingSunfishKingEntity;
+import com.suwako.northstarplanetaddon.mercury.boss.JanusEntity;
+import com.suwako.northstarplanetaddon.mercury.boss.MercuriusCloneEntity;
+import com.suwako.northstarplanetaddon.mercury.boss.MercuriusEntity;
+import com.suwako.northstarplanetaddon.mercury.boss.MercuryBossEvents;
 import com.suwako.northstarplanetaddon.mercury.client.MercuryClient;
+import com.suwako.northstarplanetaddon.mercury.command.MercuryBossCommand;
 import com.suwako.northstarplanetaddon.mercury.command.SolarStormCommand;
 import com.suwako.northstarplanetaddon.mercury.entity.BlazingSunfishEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.SunfishEntity;
 import com.suwako.northstarplanetaddon.mercury.network.SolarStormPayload;
+import com.suwako.northstarplanetaddon.mercury.registry.MNABlockEntities;
 import com.suwako.northstarplanetaddon.mercury.registry.MNABlocks;
 import com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes;
 import com.suwako.northstarplanetaddon.mercury.registry.MNAFeatures;
@@ -41,14 +48,16 @@ import org.slf4j.LoggerFactory;
 
 /**
  * 北极星水星附属（合并后的水星模块）—— 给 Create: Northstar — Redux 的水星加太阳风暴天气、
- * 水星沙与干涸海床群系，以及太阳鱼 / 炽烈太阳鱼与「沐浴阳光」效果。
+ * 水星沙与干涸海床群系，太阳鱼 / 炽烈太阳鱼与「沐浴阳光」效果，以及水星的三场 Boss 战：
+ * 墨丘利（主 Boss）、雅努斯（主 Boss）、灼阳鱼王（精英）。
  *
  * <p>合并进「北极星星球附属」后，本类不再是模组入口（入口是
- * {@link NorthstarPlanetAddon}），只由它调用 {@link #init(IEventBus)}。这里仍负责三件事：
+ * {@link NorthstarPlanetAddon}），只由它调用 {@link #init(IEventBus)}。这里仍负责四件事：
  * <ul>
- * <li>本模块的注册表与它自己的创造模式标签页，</li>
+ * <li>本模块的注册表（方块 / 方块实体 / 物品 / 实体 / 音效 / 群系特征 / 效果）与它自己的创造模式标签页，</li>
  * <li>在任何维度被创建之前运行的群系注入（{@code ServerAboutToStartEvent}），</li>
- * <li>风暴的服务端刻、{@code /solarstorm} 指令与那一个客户端方向的网络包。</li>
+ * <li>风暴的服务端刻、{@code /solarstorm} 与 {@code /mercuryboss} 指令、那一个客户端方向的网络包，</li>
+ * <li>水星 Boss 的世界侧事件（灼阳鱼王的太阳风暴刷新）。</li>
  * </ul>
  * 四个星球共享同一个注册命名空间 {@link NorthstarPlanetAddon#MODID}，模块之间用
  * {@link #MODULE} 区分创造模式标签页与语言键。</p>
@@ -76,6 +85,30 @@ public final class MercuryModule {
                 output.accept(MNAItems.SUNFISH_JAM.get());
                 output.accept(MNAItems.SUNFISH_SPAWN_EGG.get());
                 output.accept(MNAItems.BLAZING_SUNFISH_SPAWN_EGG.get());
+
+                // ------------------------------------------------ 水星 Boss：召唤 / 掉落
+                output.accept(MNAItems.MESSENGER_BELL.get());
+                output.accept(MNAItems.JANUS_KEY.get());
+                output.accept(MNAItems.CADUCEUS_CORE.get());
+                output.accept(MNAItems.MESSENGER_FEATHER.get());
+                output.accept(MNAItems.JANUS_MASK.get());
+                output.accept(MNAItems.JANUS_INSCRIPTION.get());
+                output.accept(MNAItems.CORONA_SCALE.get());
+
+                // ------------------------------------------------ 水星 Boss：工业战斗道具 / 方块
+                output.accept(MNAItems.TUNGSTEN_ANCHOR_PIN.get());
+                output.accept(MNAItems.TUNGSTEN_HEATER_PLATE.get());
+                output.accept(MNAItems.LIQUID_OXYGEN_BOMB.get());
+                output.accept(MNAItems.REFLECTION_MIRROR.get());
+                output.accept(MNAItems.MERCURIUS_ALTAR.get());
+                output.accept(MNAItems.JANUS_ALTAR.get());
+                output.accept(MNAItems.MESSENGER_ARENA_TILE.get());
+                output.accept(MNAItems.JANUS_TEMPLE_BRICK.get());
+
+                // ------------------------------------------------ 水星 Boss：刷怪蛋
+                output.accept(MNAItems.MERCURIUS_SPAWN_EGG.get());
+                output.accept(MNAItems.JANUS_SPAWN_EGG.get());
+                output.accept(MNAItems.BLAZING_SUNFISH_KING_SPAWN_EGG.get());
             })
             .build());
 
@@ -85,6 +118,7 @@ public final class MercuryModule {
     /** 由 {@link NorthstarPlanetAddon} 在模组构造期间调用一次。 */
     public static void init(IEventBus modEventBus) {
         MNABlocks.register(modEventBus);
+        MNABlockEntities.register(modEventBus);
         MNAItems.register(modEventBus);
         MNAEntityTypes.register(modEventBus);
         MNASounds.register(modEventBus);
@@ -102,12 +136,21 @@ public final class MercuryModule {
         // 太阳风暴：每服务器刻推进天气；指令手动触发；水星以外的维度完全不受影响。
         NeoForge.EVENT_BUS.addListener(SolarStormManager::onServerTick);
         NeoForge.EVENT_BUS.addListener(SolarStormCommand::onRegisterCommands);
+        NeoForge.EVENT_BUS.addListener(MercuryBossCommand::onRegisterCommands);
+
+        // 水星 Boss：灼阳鱼王只在太阳风暴期间现身（每次风暴最多 1 只）。
+        NeoForge.EVENT_BUS.addListener(MercuryBossEvents::onServerTick);
+
+        // 场地规则（设计案 2.2）：场地内禁传送逃课、不刷小怪 —— 只在场地里有活着的 Boss 时生效。
+        NeoForge.EVENT_BUS.addListener(com.suwako.northstarplanetaddon.mercury.boss.MercuryArenaGuard::onTeleport);
+        NeoForge.EVENT_BUS.addListener(com.suwako.northstarplanetaddon.mercury.boss.MercuryArenaGuard::onFinalizeSpawn);
 
         // 沐浴阳光：按玩家刻检查「水星地表 + 露天 + 白天」，满足即给予、不满足立即移除。
         NeoForge.EVENT_BUS.addListener(SunbathManager::onPlayerTick);
 
         // 一眼可查的一行日志：确认 mods/ 里加载的确实是这一份构建。
-        LOGGER.info("[mercury] 北极星水星附属 {} 已装载：太阳风暴、水星沙与干涸海床（northstar:mercury）。",
+        LOGGER.info("[mercury] 北极星水星附属 {} 已装载：太阳风暴、水星沙与干涸海床（northstar:mercury）、"
+                        + "水星三 Boss（墨丘利 / 雅努斯 / 灼阳鱼王）。",
                 ModList.get().getModContainerById(NorthstarPlanetAddon.MODID)
                         .map(container -> container.getModInfo().getVersion().toString())
                         .orElse("unknown"));
@@ -124,16 +167,22 @@ public final class MercuryModule {
                 SolarStormPayload.TYPE, SolarStormPayload.STREAM_CODEC, SolarStormPayload::handleOnClient);
     }
 
-    /** 太阳鱼与炽烈太阳鱼的属性。 */
+    /** 太阳鱼、炽烈太阳鱼与水星三个 Boss 的属性。 */
     private static void registerEntityAttributes(EntityAttributeCreationEvent event) {
         event.put(MNAEntityTypes.SUNFISH.get(), SunfishEntity.createAttributes().build());
         event.put(MNAEntityTypes.BLAZING_SUNFISH.get(), BlazingSunfishEntity.createAttributes().build());
+        event.put(MNAEntityTypes.MERCURIUS.get(), MercuriusEntity.createAttributes().build());
+        event.put(MNAEntityTypes.MERCURIUS_CLONE.get(), MercuriusCloneEntity.createAttributes().build());
+        event.put(MNAEntityTypes.JANUS.get(), JanusEntity.createAttributes().build());
+        event.put(MNAEntityTypes.BLAZING_SUNFISH_KING.get(), BlazingSunfishKingEntity.createAttributes().build());
     }
 
     /**
      * Both fish spawn in open sky rather than on the ground, so they use an unrestricted placement
      * type with a rule of their own: two blocks of air to appear in. A spawn egg or a spawner bypasses
      * the rule, exactly like vanilla.
+     *
+     * <p>灼阳鱼王不注册自然刷新 —— 它只由 {@link MercuryBossEvents} 在太阳风暴里生成。</p>
      */
     private static void registerSpawnPlacements(RegisterSpawnPlacementsEvent event) {
         event.register(

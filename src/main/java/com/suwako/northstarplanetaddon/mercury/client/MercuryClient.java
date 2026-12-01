@@ -3,6 +3,11 @@ package com.suwako.northstarplanetaddon.mercury.client;
 import com.suwako.northstarplanetaddon.mercury.client.model.BlazingSunfishModel;
 import com.suwako.northstarplanetaddon.mercury.client.model.SunfishModel;
 import com.suwako.northstarplanetaddon.mercury.client.renderer.BlazingSunfishRenderer;
+import com.suwako.northstarplanetaddon.mercury.client.renderer.JanusRenderer;
+import com.suwako.northstarplanetaddon.mercury.client.renderer.MercuriusCloneRenderer;
+import com.suwako.northstarplanetaddon.mercury.client.renderer.MercuriusRenderer;
+import com.suwako.northstarplanetaddon.mercury.client.renderer.PlaceholderBossRenderer;
+import com.suwako.northstarplanetaddon.mercury.client.renderer.SunfishKingRenderer;
 import com.suwako.northstarplanetaddon.mercury.client.renderer.SunfishRenderer;
 import com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes;
 import com.suwako.northstarplanetaddon.mercury.registry.MNASounds;
@@ -106,6 +111,18 @@ public final class MercuryClient {
                 context -> new ThrownItemRenderer<>(context, 2.0F, true));
         event.registerEntityRenderer(MNAEntityTypes.SUNFISH.get(), SunfishRenderer::new);
         event.registerEntityRenderer(MNAEntityTypes.BLAZING_SUNFISH.get(), BlazingSunfishRenderer::new);
+
+        // ------------------------------------------------------------------ 水星 Boss
+        // 墨丘利：GeckoLib 模型 / 贴图 / 10 段动画（子类渲染器把 2 倍尺度缩回 3.2 格）
+        event.registerEntityRenderer(MNAEntityTypes.MERCURIUS.get(), MercuriusRenderer::new);
+        event.registerEntityRenderer(MNAEntityTypes.MERCURIUS_CLONE.get(), MercuriusCloneRenderer::new);
+        // 雅努斯：双面石像（破防换贴图，夜间翻 180° 露出夜面）
+        event.registerEntityRenderer(MNAEntityTypes.JANUS.get(), JanusRenderer::new);
+        event.registerEntityRenderer(MNAEntityTypes.BLAZING_SUNFISH_KING.get(), SunfishKingRenderer::new);
+        event.registerEntityRenderer(MNAEntityTypes.MESSENGER_BEACON.get(),
+                context -> new ThrownItemRenderer<>(context, 1.2F, true));
+        event.registerEntityRenderer(MNAEntityTypes.LIQUID_OXYGEN_BOMB.get(),
+                context -> new ThrownItemRenderer<>(context, 1.0F, false));
     }
 
     /** The two sky fish skeletons, each rendered against its own 64x64 sheet. */

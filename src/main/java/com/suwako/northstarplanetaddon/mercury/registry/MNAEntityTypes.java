@@ -1,7 +1,13 @@
 package com.suwako.northstarplanetaddon.mercury.registry;
 
 import com.suwako.northstarplanetaddon.mercury.MercuryModule;
+import com.suwako.northstarplanetaddon.mercury.boss.BlazingSunfishKingEntity;
+import com.suwako.northstarplanetaddon.mercury.boss.JanusEntity;
+import com.suwako.northstarplanetaddon.mercury.boss.MercuriusCloneEntity;
+import com.suwako.northstarplanetaddon.mercury.boss.MercuriusEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.BlazingSunfishEntity;
+import com.suwako.northstarplanetaddon.mercury.entity.CoolantBombEntity;
+import com.suwako.northstarplanetaddon.mercury.entity.MessengerBeaconEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.MeteorEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.SunfishEntity;
 import net.minecraft.core.registries.Registries;
@@ -49,6 +55,73 @@ public final class MNAEntityTypes {
                     .clientTrackingRange(12)
                     .updateInterval(2)
                     .build("blazing_sunfish"));
+
+    // ------------------------------------------------------------------ 水星 Boss
+    /**
+     * 墨丘利：细长金属躯体，1.6 × 3.2，眼睛高度 2.4（设计案 3.1）。
+     * MONSTER 而不是 CREATURE —— 他不会自然消失（persistenceRequired），但分类会决定音效组与敌对逻辑。
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<MercuriusEntity>> MERCURIUS =
+            ENTITY_TYPES.register("mercurius", () -> EntityType.Builder
+                    .<MercuriusEntity>of(MercuriusEntity::new, MobCategory.MONSTER)
+                    .sized(1.6F, 3.2F)
+                    .eyeHeight(2.4F)
+                    .fireImmune()
+                    .clientTrackingRange(16)
+                    .updateInterval(2)
+                    .build("mercurius"));
+
+    /** 双蛇分身 / 残影：与真身同尺寸，玩家在战场上分不出来 —— 这正是它的作用。 */
+    public static final DeferredHolder<EntityType<?>, EntityType<MercuriusCloneEntity>> MERCURIUS_CLONE =
+            ENTITY_TYPES.register("mercurius_clone", () -> EntityType.Builder
+                    .<MercuriusCloneEntity>of(MercuriusCloneEntity::new, MobCategory.MONSTER)
+                    .sized(1.6F, 3.2F)
+                    .eyeHeight(2.4F)
+                    .fireImmune()
+                    .clientTrackingRange(16)
+                    .updateInterval(2)
+                    .build("mercurius_clone"));
+
+    /** 雅努斯：4 米高的双面石像，2.2 × 4.0，眼睛高度 3.2（设计案 4.1）。 */
+    public static final DeferredHolder<EntityType<?>, EntityType<JanusEntity>> JANUS =
+            ENTITY_TYPES.register("janus", () -> EntityType.Builder
+                    .<JanusEntity>of(JanusEntity::new, MobCategory.MONSTER)
+                    .sized(2.2F, 4.0F)
+                    .eyeHeight(3.2F)
+                    .fireImmune()
+                    .clientTrackingRange(16)
+                    .updateInterval(2)
+                    .build("janus"));
+
+    /** 灼阳鱼王：放大 1.8 倍的炽烈太阳鱼（2.8 × 2.4），风暴期间的空中遭遇。 */
+    public static final DeferredHolder<EntityType<?>, EntityType<BlazingSunfishKingEntity>> BLAZING_SUNFISH_KING =
+            ENTITY_TYPES.register("blazing_sunfish_king", () -> EntityType.Builder
+                    .<BlazingSunfishKingEntity>of(BlazingSunfishKingEntity::new, MobCategory.CREATURE)
+                    .sized(2.8F, 2.4F)
+                    .eyeHeight(1.2F)
+                    .fireImmune()
+                    .clientTrackingRange(16)
+                    .updateInterval(2)
+                    .build("blazing_sunfish_king"));
+
+    // ------------------------------------------------------------------ 水星 Boss：投掷物
+    /** 墨丘利的信标：落地生成 3×3 迟缓区。 */
+    public static final DeferredHolder<EntityType<?>, EntityType<MessengerBeaconEntity>> MESSENGER_BEACON =
+            ENTITY_TYPES.register("messenger_beacon", () -> EntityType.Builder
+                    .<MessengerBeaconEntity>of(MessengerBeaconEntity::new, MobCategory.MISC)
+                    .sized(0.4F, 0.4F)
+                    .clientTrackingRange(10)
+                    .updateInterval(2)
+                    .build("messenger_beacon"));
+
+    /** 液氧冷却弹：落点生成液氧霜。 */
+    public static final DeferredHolder<EntityType<?>, EntityType<CoolantBombEntity>> LIQUID_OXYGEN_BOMB =
+            ENTITY_TYPES.register("liquid_oxygen_bomb", () -> EntityType.Builder
+                    .<CoolantBombEntity>of(CoolantBombEntity::new, MobCategory.MISC)
+                    .sized(0.4F, 0.4F)
+                    .clientTrackingRange(10)
+                    .updateInterval(2)
+                    .build("liquid_oxygen_bomb"));
 
     private MNAEntityTypes() {
     }

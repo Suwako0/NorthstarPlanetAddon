@@ -1,6 +1,6 @@
-﻿{
+{
     "replace":  false,
     "values":  [
-
+                   "northstar_planet_addon:boss_skill"
                ]
 }

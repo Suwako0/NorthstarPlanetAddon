@@ -27,6 +27,14 @@ public final class MNADamageTypes {
     /** High-energy ray fired by 炽烈太阳鱼. */
     public static final ResourceKey<DamageType> SUNFISH_BEAM = key("sunfish_beam");
 
+    /**
+     * 水星 Boss 的技能伤害（冲刺 / 信标 / 缠绕 / 日冕 / 冰刺 / 陨石）。
+     *
+     * <p>挂在 {@code #northstar_planet_addon:boss_mechanic} 伤害类型标签上，
+     * 因此玩家受到的这一路伤害仍按「Boss 机制伤害」处理（不吃普通伤害的分类偏差）。</p>
+     */
+    public static final ResourceKey<DamageType> BOSS_SKILL = key("boss_skill");
+
     private MNADamageTypes() {
     }
 

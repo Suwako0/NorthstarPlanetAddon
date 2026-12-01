@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    " N ",
+    "NIN",
+    " S "
+  ],
+  "key": {
+    "N": {
+      "item": "northstar:tungsten_ingot"
+    },
+    "I": {
+      "item": "northstar_planet_addon:janus_inscription"
+    },
+    "S": {
+      "item": "northstar_planet_addon:sulfur_crystal"
+    }
+  },
+  "result": {
+    "id": "northstar_planet_addon:janus_key",
+    "count": 1
+  }
+}

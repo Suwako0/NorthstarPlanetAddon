@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "lit=false": { "model": "northstar_planet_addon:block/tungsten_heater_plate_off" },
+    "lit=true": { "model": "northstar_planet_addon:block/tungsten_heater_plate_on" }
+  }
+}

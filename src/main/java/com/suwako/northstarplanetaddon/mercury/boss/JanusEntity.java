@@ -1,0 +1,672 @@
+package com.suwako.northstarplanetaddon.mercury.boss;
+
+import com.suwako.northstarplanetaddon.mercury.registry.MNASounds;
+import com.suwako.northstarplanetaddon.mercury.world.SolarStormManager;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 雅努斯 Janus —— 水星主 Boss，罗马门神 / 双面神（设计案第 4 章）。
+ *
+ * <p>「两张脸分别朝向白昼与黑夜」：白天是熔金色的昼面（护甲 12、日冕光环 / 太阳风暴 / 陨石雨），
+ * 夜晚是粉蓝色的夜面（护甲 10、冻结领域 / 冰刺 / 视野剥夺）。血量共用一条，形态随世界时间切换，
+ * 切换时 1.5 秒无敌并清空自身负面状态。</p>
+ *
+ * <h2>破防 = 温度错配</h2>
+ * 这是全案最「水星」的一处：热梯度 2.0 的星球上，<b>温度本身就是武器</b>。
+ * <ul>
+ *   <li>昼面（火）周围 5 格出现冷源（冰 / 液氧冷却弹打出的液氧霜 / 北极星液态氧）→ 破防 15 秒；</li>
+ *   <li>夜面（冰）周围 5 格出现热源（岩浆 / 被点着的钨加热板）→ 破防 15 秒；</li>
+ *   <li>昼夜交替前后各 15 秒 → 自然窗口破防（不用道具也能打，但要等）。</li>
+ * </ul>
+ *
+ * <p>破防期间护甲归零、受伤 ×1.5（管线处理）、击退抗性 1.0 → 0.3（{@link #knockback} 手动实现）。</p>
+ */
+public class JanusEntity extends MercuryBossEntity implements GeoEntity {
+
+    // ------------------------------------------------------------------ 动画（GeckoLib）
+    private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
+    private static final RawAnimation ANIM_FORM_SWITCH =
+            RawAnimation.begin().then("form_switch", Animation.LoopType.PLAY_ONCE);
+    private static final RawAnimation ANIM_CORONA =
+            RawAnimation.begin().then("corona", Animation.LoopType.PLAY_ONCE);
+    private static final RawAnimation ANIM_METEOR =
+            RawAnimation.begin().then("meteor", Animation.LoopType.PLAY_ONCE);
+    private static final RawAnimation ANIM_FREEZE =
+            RawAnimation.begin().then("freeze_field", Animation.LoopType.PLAY_ONCE);
+    private static final RawAnimation ANIM_ICE_SPIKE =
+            RawAnimation.begin().then("ice_spike", Animation.LoopType.PLAY_ONCE);
+    private static final RawAnimation ANIM_BLINK =
+            RawAnimation.begin().then("blink", Animation.LoopType.PLAY_ONCE);
+    private static final RawAnimation ANIM_DEATH =
+            RawAnimation.begin().then("death", Animation.LoopType.HOLD_ON_LAST_FRAME);
+
+    private static final int ACTION_NONE = 0;
+    static final int ACTION_FORM_SWITCH = 1;
+    static final int ACTION_CORONA = 2;
+    static final int ACTION_METEOR = 3;
+    static final int ACTION_FREEZE = 4;
+    static final int ACTION_ICE_SPIKE = 5;
+    static final int ACTION_BLINK = 6;
+
+    private static final EntityDataAccessor<Integer> DATA_ACTION =
+            SynchedEntityData.defineId(JanusEntity.class, EntityDataSerializers.INT);
+
+    private final AnimatableInstanceCache animatableCache = GeckoLibUtil.createInstanceCache(this);
+    private int actionTicks;
+
+    /** 破防时长：15 秒（设计案 2.3 节）。 */
+    public static final int EXPOSED_TICKS = 300;
+
+    /** 形态转换的 1.5 秒无敌演出。 */
+    private static final int FORM_SWITCH_TICKS = 30;
+
+    private static final double DAY_ARMOR = 12.0D;
+    private static final double NIGHT_ARMOR = 10.0D;
+
+    /** 昼夜自然的破防窗口：交替点前后各 15 秒。 */
+    private static final long NATURAL_WINDOW_TICKS = 300L;
+
+    private static final EntityDataAccessor<Boolean> DATA_DAY_FORM =
+            SynchedEntityData.defineId(JanusEntity.class, EntityDataSerializers.BOOLEAN);
+
+    private boolean dayForm = true;
+    private int formSwitchTicks;
+
+    public JanusEntity(EntityType<? extends JanusEntity> type, Level level) {
+        super(type, level, 2, 120.0F, BossEvent.BossBarColor.PURPLE);
+        this.xpReward = 320;
+    }
+
+    /** 设计案 4.1：480 血 / 护甲 12（昼）10（夜）/ 移速 0.25 / 击退抗性 1.0。 */
+    public static AttributeSupplier.Builder createAttributes() {
+        return Monster.createMonsterAttributes()
+                .add(Attributes.MAX_HEALTH, 480.0D)
+                .add(Attributes.ATTACK_DAMAGE, 8.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.25D)
+                .add(Attributes.FOLLOW_RANGE, 32.0D)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
+                .add(Attributes.ARMOR, DAY_ARMOR);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder builder) {
+        super.defineSynchedData(builder);
+        builder.define(DATA_DAY_FORM, true);
+        builder.define(DATA_ACTION, ACTION_NONE);
+    }
+
+    // ================================================================== GeckoLib 动画接线
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return this.animatableCache;
+    }
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new AnimationController<>(this, "main", 4, this::mainController));
+    }
+
+    /** 优先级：死亡 &gt; 一次性招式 &gt; 待机。雅努斯不走路，所以没有 walk / run。 */
+    private PlayState mainController(AnimationState<JanusEntity> state) {
+        if (this.isDeadOrDying()) {
+            state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_DEATH);
+            return PlayState.CONTINUE;
+        }
+        RawAnimation action = switch (this.entityData.get(DATA_ACTION)) {
+            case ACTION_FORM_SWITCH -> ANIM_FORM_SWITCH;
+            case ACTION_CORONA -> ANIM_CORONA;
+            case ACTION_METEOR -> ANIM_METEOR;
+            case ACTION_FREEZE -> ANIM_FREEZE;
+            case ACTION_ICE_SPIKE -> ANIM_ICE_SPIKE;
+            case ACTION_BLINK -> ANIM_BLINK;
+            default -> null;
+        };
+        state.getController().setAnimationSpeed(1.0D)
+                .setAnimation(action != null ? action : ANIM_IDLE);
+        return PlayState.CONTINUE;
+    }
+
+    /** 触发一次性动作（只走服务端，实体数据自动同步到客户端）。 */
+    void playAction(int action, int ticks) {
+        if (!this.level().isClientSide) {
+            this.entityData.set(DATA_ACTION, action);
+            this.actionTicks = ticks;
+        }
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!this.level().isClientSide && this.actionTicks > 0) {
+            if (--this.actionTicks == 0) {
+                this.entityData.set(DATA_ACTION, ACTION_NONE);
+            }
+        }
+    }
+
+    /** 客户端可读的形态（渲染器用它决定是否把 180° 翻过来，露出夜面）。 */
+    public boolean isDayFormSynced() {
+        return this.entityData.get(DATA_DAY_FORM);
+    }
+
+    @Override
+    protected void registerGoals() {
+        this.goalSelector.addGoal(2, new FieldGoal(this));
+        this.goalSelector.addGoal(3, new BurstGoal(this));
+        this.goalSelector.addGoal(4, new ShadowGoal(this));
+        this.goalSelector.addGoal(5, new StormGoal(this));
+        this.goalSelector.addGoal(6, new BlinkGoal(this));
+        this.goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 32.0F));
+        // 目标选择器：没有它，SkillGoal 永远拿不到 getTarget()，六个技能一个都不会放
+        this.targetSelector.addGoal(1, new net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal(this));
+        this.targetSelector.addGoal(2, new net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal<>(
+                this, Player.class, true));
+    }
+
+    // ================================================================== 形态
+    public boolean isDayForm() {
+        return this.dayForm;
+    }
+
+    /** 面板 / 调试用的形态名。 */
+    public String formName() {
+        return this.dayForm ? "day" : "night";
+    }
+
+    private void switchForm(boolean day) {
+        this.formSwitchTicks = FORM_SWITCH_TICKS;
+        this.dayForm = day;
+        this.entityData.set(DATA_DAY_FORM, day);
+        this.removeAllEffects();
+        if (this.level() instanceof ServerLevel server) {
+            server.playSound(null, this.blockPosition(), MNASounds.JANUS_SWITCH.get(), SoundSource.HOSTILE, 1.4F,
+                    day ? 1.35F : 0.75F);
+            // 双层音效：昼面高音 + 夜面低音
+            server.playSound(null, this.blockPosition(),
+                    day ? SoundEvents.BEACON_ACTIVATE : SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 1.0F, 1.0F);
+            server.sendParticles(day ? ParticleTypes.FLAME : ParticleTypes.SNOWFLAKE,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(),
+                    64, this.getBbWidth() * 0.6D, this.getBbHeight() * 0.4D, this.getBbWidth() * 0.6D, 0.12D);
+        }
+        // 每次昼夜交替都是一次自然破防窗口
+        this.expose(EXPOSED_TICKS);
+        this.playAction(ACTION_FORM_SWITCH, 30);
+    }
+
+    @Override
+    public boolean isDamageImmune() {
+        return super.isDamageImmune() || this.formSwitchTicks > 0;
+    }
+
+    // ================================================================== tick
+    @Override
+    protected void tickBossAi() {
+        // 入场第一件事：把形态对齐到当前世界时间（不走「切换」演出，避免一召唤就无敌 + 破防）
+        if (this.tickCount == 1) {
+            this.dayForm = this.level().isDay();
+            this.entityData.set(DATA_DAY_FORM, this.dayForm);
+        }
+        this.tickSkillCooldowns();
+        this.tickLeash();
+        if (this.formSwitchTicks > 0) {
+            this.formSwitchTicks--;
+        }
+
+        // 每 5 秒校准一次世界时间（防 /time set day 刷窗口，设计案 4.8 节）
+        if (this.tickCount % 100 == 0) {
+            boolean day = this.level().isDay();
+            if (day != this.dayForm) {
+                this.switchForm(day);
+            }
+        }
+
+        // 温度错配 + 自然窗口，每 20 tick 判一次
+        if (this.tickCount % 20 == 0 && this.formSwitchTicks == 0) {
+            this.checkTemperatureExpose();
+            this.checkNaturalWindow();
+        }
+
+        // 护甲档位：常态翻倍，破防期归零
+        if (this.tickCount % 20 == 0) {
+            var armor = this.getAttribute(Attributes.ARMOR);
+            if (armor != null) {
+                double base = this.dayForm ? DAY_ARMOR : NIGHT_ARMOR;
+                double target = this.isExposed() ? 0.0D : base * 2.0D;
+                if (Math.abs(armor.getBaseValue() - target) > 1.0E-4D) {
+                    armor.setBaseValue(target);
+                }
+            }
+        }
+
+        if (this.isExposed() && this.level() instanceof ServerLevel server && this.tickCount % 4 == 0) {
+            server.sendParticles(ParticleTypes.CRIT,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(),
+                    6, this.getBbWidth() * 0.5D, this.getBbHeight() * 0.3D, this.getBbWidth() * 0.5D, 0.05D);
+        }
+    }
+
+    /** 温度错配：昼面遇冷 / 夜面遇热 → 破防 15 秒。 */
+    private void checkTemperatureExpose() {
+        boolean cold = TemperatureField.hasColdSource(this.level(), this.position(), TemperatureField.DEFAULT_RADIUS);
+        boolean hot = TemperatureField.hasHeatSource(this.level(), this.position(), TemperatureField.DEFAULT_RADIUS);
+        if (this.dayForm && cold) {
+            this.expose(EXPOSED_TICKS);
+        } else if (!this.dayForm && hot) {
+            this.expose(EXPOSED_TICKS);
+        }
+    }
+
+    /** 昼夜交替点前后各 15 秒：自然破防窗口（不用道具）。 */
+    private void checkNaturalWindow() {
+        long time = Math.floorMod(this.level().getDayTime(), 24000L);
+        long nearest = Math.min(
+                Math.min(circularDistance(time, 0L), circularDistance(time, 13000L)),
+                circularDistance(time, 23000L));
+        if (nearest <= NATURAL_WINDOW_TICKS) {
+            this.expose(EXPOSED_TICKS);
+        }
+    }
+
+    private static long circularDistance(long a, long b) {
+        long delta = Math.floorMod(a - b, 24000L);
+        return Math.min(delta, 24000L - delta);
+    }
+
+    @Override
+    protected void onExposed(int ticks) {
+        if (this.level() instanceof ServerLevel server) {
+            server.playSound(null, this.blockPosition(), MNASounds.JANUS_CRACK.get(), SoundSource.HOSTILE, 1.2F,
+                    this.dayForm ? 1.4F : 0.7F);
+            server.playSound(null, this.blockPosition(), SoundEvents.GLASS_BREAK, SoundSource.HOSTILE, 0.8F, 0.6F);
+        }
+    }
+
+    /**
+     * 破防期间击退抗性 1.0 → 0.3：常态下这套方法什么都不做（完全免疫），
+     * 破防时按 0.3 系数把冲量交给物理系统，玩家终于能把他推离技能中心。
+     */
+    @Override
+    public void knockback(double strength, double x, double z) {
+        if (!this.isExposed()) {
+            return;
+        }
+        Vec3 motion = this.getDeltaMovement();
+        this.setDeltaMovement(motion.x + x * strength * 0.3D, motion.y, motion.z + z * strength * 0.3D);
+        this.hasImpulse = true;
+    }
+
+    // ================================================================== 存档
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("MercuryDayForm", this.dayForm);
+        tag.putInt("MercuryFormSwitch", this.formSwitchTicks);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        this.dayForm = !tag.contains("MercuryDayForm") || tag.getBoolean("MercuryDayForm");
+        this.formSwitchTicks = tag.getInt("MercuryFormSwitch");
+    }
+
+    // ================================================================== 音效
+    @Override
+    protected net.minecraft.sounds.SoundEvent getAmbientSound() {
+        return MNASounds.JANUS_APPEAR.get();
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getHurtSound(net.minecraft.world.damagesource.DamageSource source) {
+        return MNASounds.JANUS_CRACK.get();
+    }
+
+    @Override
+    protected net.minecraft.sounds.SoundEvent getDeathSound() {
+        return MNASounds.JANUS_DEATH.get();
+    }
+
+    // ================================================================== 技能：范围场
+    /**
+     * 范围场（昼面「日冕光环」/ 夜面「冻结领域」）。
+     *
+     * <p>昼面：半径 6、每 2 秒 6 点，持续 8 秒；
+     * 夜面：半径 8、缓慢 IV（8 秒），每 3 秒 2 点。</p>
+     */
+    private static final class FieldGoal extends SkillGoal {
+
+        private static final DustParticleOptions CORONA_DUST =
+                new DustParticleOptions(new Vector3f(1.0F, 0.66F, 0.18F), 1.2F);
+        private static final DustParticleOptions FROST_DUST =
+                new DustParticleOptions(new Vector3f(0.55F, 0.78F, 1.0F), 1.0F);
+
+        private final JanusEntity janus;
+
+        FieldGoal(JanusEntity boss) {
+            super(boss, "field", 400, 20, 160);
+            this.janus = boss;
+        }
+
+        @Override
+        protected int cooldownTicks() {
+            return this.janus.isDayForm() ? 400 : 360;
+        }
+
+        @Override
+        protected boolean canStart(LivingEntity target) {
+            double distance = this.janus.distanceTo(target);
+            return this.janus.isDayForm() ? distance <= 8.0D : distance <= 10.0D;
+        }
+
+        @Override
+        protected void onWindup(LivingEntity target, int elapsed) {
+            if (this.janus.level() instanceof ServerLevel server) {
+                server.playSound(null, this.janus.blockPosition(), MNASounds.JANUS_CAST.get(),
+                        SoundSource.HOSTILE, 1.0F, this.janus.isDayForm() ? 1.2F : 0.8F);
+            }
+        }
+
+        @Override
+        protected void cast(LivingEntity target) {
+            // 场是持续型技能，真正的结算在 onCastTick 里
+            this.janus.playAction(this.janus.isDayForm() ? ACTION_CORONA : ACTION_FREEZE,
+                    this.janus.isDayForm() ? 24 : 28);
+        }
+
+        @Override
+        protected void onCastTick(LivingEntity target, int elapsed) {
+            if (!(this.janus.level() instanceof ServerLevel server)) {
+                return;
+            }
+            boolean day = this.janus.isDayForm();
+            double radius = day ? 6.0D : 8.0D;
+            if (elapsed % 4 == 0) {
+                for (int i = 0; i < 20; i++) {
+                    double angle = Math.PI * 2.0D * i / 20.0D + elapsed * 0.08D;
+                    server.sendParticles(day ? CORONA_DUST : FROST_DUST,
+                            this.janus.getX() + Math.cos(angle) * radius,
+                            this.janus.getY() + 0.2D,
+                            this.janus.getZ() + Math.sin(angle) * radius,
+                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                }
+            }
+            if (day) {
+                if (elapsed % 40 == 0) {
+                    for (Player player : this.janus.nearbyPlayers(radius)) {
+                        this.janus.hurtWithSkill(player, 6.0F);
+                    }
+                }
+            } else {
+                if (elapsed % 40 == 0) {
+                    for (Player player : this.janus.nearbyPlayers(radius)) {
+                        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 3, false, true));
+                    }
+                }
+                if (elapsed % 60 == 0) {
+                    for (Player player : this.janus.nearbyPlayers(radius)) {
+                        this.janus.hurtWithSkill(player, 2.0F);
+                    }
+                }
+            }
+        }
+    }
+
+    // ================================================================== 技能：爆发
+    /**
+     * 爆发技能（昼面「陨石雨」/ 夜面「冰刺」）。
+     *
+     * <p>昼面：1.5 秒预警圈 → 5 颗 {@code MeteorEntity}（复用太阳风暴那套陨石）；
+     * 夜面：0.8 秒前摇 → 地面升起 4 道冰刺，命中击退 + 脆弱 5 秒。</p>
+     */
+    private static final class BurstGoal extends SkillGoal {
+
+        private static final DustParticleOptions WARNING_DUST =
+                new DustParticleOptions(new Vector3f(1.0F, 0.2F, 0.12F), 1.0F);
+
+        private final JanusEntity janus;
+        private final List<Vec3> meteorTargets = new ArrayList<>();
+
+        BurstGoal(JanusEntity boss) {
+            super(boss, "burst", 360, 30, 0);
+            this.janus = boss;
+        }
+
+        @Override
+        protected int windupTicks() {
+            return this.janus.isDayForm() ? 30 : 16;
+        }
+
+        @Override
+        protected int cooldownTicks() {
+            return this.janus.isDayForm() ? 360 : 240;
+        }
+
+        @Override
+        protected boolean canStart(LivingEntity target) {
+            double distance = this.janus.distanceTo(target);
+            return this.janus.isDayForm() ? distance > 10.0D : distance <= 6.0D;
+        }
+
+        @Override
+        protected void onWindup(LivingEntity target, int elapsed) {
+            if (!this.janus.isDayForm()) {
+                return;
+            }
+            if (elapsed == 1) {
+                // 选点一次，预警圈随之固定（玩家看到的圈就是落点）
+                this.meteorTargets.clear();
+                int count = Math.min(9, 5 + Math.max(0, this.janus.nearbyPlayers(48.0D).size() - 1));
+                for (int i = 0; i < count; i++) {
+                    double angle = this.janus.getRandom().nextDouble() * Math.PI * 2.0D;
+                    double radius = 2.0D + this.janus.getRandom().nextDouble() * 6.0D;
+                    this.meteorTargets.add(new Vec3(target.getX() + Math.cos(angle) * radius,
+                            target.getY(), target.getZ() + Math.sin(angle) * radius));
+                }
+            }
+            if (this.janus.level() instanceof ServerLevel server && elapsed % 3 == 0) {
+                for (Vec3 point : this.meteorTargets) {
+                    for (int i = 0; i < 12; i++) {
+                        double angle = Math.PI * 2.0D * i / 12.0D;
+                        server.sendParticles(WARNING_DUST,
+                                point.x + Math.cos(angle) * 1.6D, point.y + 0.1D, point.z + Math.sin(angle) * 1.6D,
+                                1, 0.0D, 0.0D, 0.0D, 0.0D);
+                    }
+                }
+            }
+        }
+
+        @Override
+        protected void cast(LivingEntity target) {
+            if (!(this.janus.level() instanceof ServerLevel server)) {
+                return;
+            }
+            this.janus.playAction(this.janus.isDayForm() ? ACTION_METEOR : ACTION_ICE_SPIKE,
+                    this.janus.isDayForm() ? 32 : 18);
+            if (this.janus.isDayForm()) {
+                for (Vec3 point : this.meteorTargets) {
+                    SolarStormManager.dropMeteor(server, point.x, point.z);
+                }
+                server.playSound(null, this.janus.blockPosition(), MNASounds.JANUS_CAST.get(),
+                        SoundSource.HOSTILE, 1.3F, 0.7F);
+                return;
+            }
+            // 夜面：4 道冰刺沿着 Boss → 玩家方向依次升起
+            Vec3 dir = new Vec3(target.getX() - this.janus.getX(), 0.0D, target.getZ() - this.janus.getZ());
+            if (dir.lengthSqr() < 1.0E-4D) {
+                return;
+            }
+            Vec3 unit = dir.normalize();
+            for (int i = 1; i <= 4; i++) {
+                Vec3 point = this.janus.position().add(unit.scale(i * 1.6D));
+                server.sendParticles(ParticleTypes.SNOWFLAKE, point.x, point.y + 0.6D, point.z,
+                        18, 0.35D, 0.6D, 0.35D, 0.05D);
+                for (Player player : this.janus.level().getEntitiesOfClass(Player.class,
+                        this.janus.getBoundingBox().move(point.subtract(this.janus.position())).inflate(1.5D),
+                        player -> player.isAlive() && !player.isCreative() && !player.isSpectator())) {
+                    this.janus.hurtWithSkill(player, 10.0F);
+                    player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 0, false, true));
+                    Vec3 push = unit.scale(1.2D);
+                    player.push(push.x, 0.3D, push.z);
+                    player.hurtMarked = true;
+                }
+            }
+            server.playSound(null, this.janus.blockPosition(), SoundEvents.GLASS_BREAK, SoundSource.HOSTILE, 1.2F, 0.9F);
+        }
+    }
+
+    // ================================================================== 技能：闪现
+    /** 短距闪现（通用）：距离 &gt; 12 时向玩家方向瞬移 8 格，P3 冷却减半。 */
+    private static final class BlinkGoal extends SkillGoal {
+
+        private final JanusEntity janus;
+
+        BlinkGoal(JanusEntity boss) {
+            super(boss, "blink", 240, 0, 0);
+            this.janus = boss;
+        }
+
+        @Override
+        protected int cooldownTicks() {
+            return this.janus.getPhase() >= 3 ? 120 : 240;
+        }
+
+        @Override
+        protected boolean canStart(LivingEntity target) {
+            return this.janus.distanceTo(target) > 12.0D;
+        }
+
+        @Override
+        protected void cast(LivingEntity target) {
+            this.janus.playAction(ACTION_BLINK, 10);
+            Vec3 delta = target.position().subtract(this.janus.position());
+            Vec3 flat = new Vec3(delta.x, 0.0D, delta.z);
+            if (flat.lengthSqr() < 1.0E-4D) {
+                return;
+            }
+            Vec3 unit = flat.normalize();
+            Vec3 destination = this.janus.position().add(unit.scale(8.0D));
+            // 落点不能被方块塞住：一格一格退，最多退到脚下
+            for (int i = 0; i < 8; i++) {
+                if (!this.janus.level().getBlockState(net.minecraft.core.BlockPos.containing(destination)).isSuffocating(
+                        this.janus.level(), net.minecraft.core.BlockPos.containing(destination))) {
+                    break;
+                }
+                destination = destination.subtract(unit);
+            }
+            this.janus.level().playSound(null, this.janus.blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
+                    SoundSource.HOSTILE, 1.0F, 0.8F);
+            this.janus.teleportTo(destination.x, destination.y, destination.z);
+            if (this.janus.level() instanceof ServerLevel server) {
+                server.sendParticles(ParticleTypes.PORTAL, destination.x, destination.y + 1.5D, destination.z,
+                        40, 0.5D, 1.0D, 0.5D, 0.25D);
+            }
+        }
+    }
+
+    // ================================================================== 技能：视野剥夺
+    /** 视野剥夺（夜面）：给附近玩家失明 4 秒，自身隐形 4 秒。 */
+    private static final class ShadowGoal extends SkillGoal {
+
+        private final JanusEntity janus;
+
+        ShadowGoal(JanusEntity boss) {
+            super(boss, "shadow", 600, 0, 0);
+            this.janus = boss;
+        }
+
+        @Override
+        protected boolean canStart(LivingEntity target) {
+            return !this.janus.isDayForm() && this.janus.distanceTo(target) <= 24.0D;
+        }
+
+        @Override
+        protected void cast(LivingEntity target) {
+            this.janus.playAction(ACTION_FREEZE, 28);
+            for (Player player : this.janus.nearbyPlayers(24.0D)) {
+                player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 80, 0, false, true));
+            }
+            this.janus.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 80, 0, false, false));
+            this.janus.level().playSound(null, this.janus.blockPosition(), MNASounds.JANUS_SWITCH.get(),
+                    SoundSource.HOSTILE, 0.9F, 0.6F);
+        }
+    }
+
+    // ================================================================== 技能：召唤太阳风暴
+    /** 召唤太阳风暴（昼面）：直接调用 {@link SolarStormManager}，露天区域进入风暴 12 秒。 */
+    private static final class StormGoal extends SkillGoal {
+
+        private final JanusEntity janus;
+
+        StormGoal(JanusEntity boss) {
+            super(boss, "storm", 900, 40, 0);
+            this.janus = boss;
+        }
+
+        @Override
+        protected boolean canStart(LivingEntity target) {
+            return this.janus.isDayForm() && this.janus.level() instanceof ServerLevel;
+        }
+
+        @Override
+        protected void onWindup(LivingEntity target, int elapsed) {
+            if (this.janus.level() instanceof ServerLevel server && elapsed % 4 == 0) {
+                server.sendParticles(ParticleTypes.FLAME,
+                        this.janus.getX(), this.janus.getY() + 2.2D, this.janus.getZ(),
+                        20, 1.0D, 0.2D, 1.0D, 0.05D);
+            }
+        }
+
+        @Override
+        protected void cast(LivingEntity target) {
+            if (this.janus.level() instanceof ServerLevel server) {
+                this.janus.playAction(ACTION_CORONA, 24);
+                SolarStormManager.start(server.getServer(), 240);
+                server.getServer().getPlayerList().broadcastSystemMessage(
+                        Component.translatable("message.northstar_planet_addon.janus.storm")
+                                .withStyle(ChatFormatting.GOLD), false);
+            }
+        }
+    }
+
+    @Override
+    public String debugLines() {
+        return super.debugLines() + " form=" + this.formName() + " switch=" + this.formSwitchTicks
+                + " exposed=" + this.getExposedTicks();
+    }
+}

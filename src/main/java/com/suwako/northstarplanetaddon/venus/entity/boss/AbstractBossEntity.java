@@ -61,6 +61,18 @@ public abstract class AbstractBossEntity extends Monster {
             SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_OVERLOAD =
             SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.INT);
+    /**
+     * 破防（exposed）剩余 tick —— 水星 Boss 的核心机制（见水星 Boss 设计案 2.3 节）。
+     *
+     * <p>破防不是「弱点部位」：全身命中判定始终一致，只有状态被打开时护甲板才失效、
+     * 本体受伤 ×1.5。状态放在基类里，是因为它属于伤害管线（{@code BossDamagePipeline}）
+     * 的一等公民；金星的三个 Boss 从不调用 {@link #expose(int)}，因此行为完全不变。</p>
+     */
+    private static final EntityDataAccessor<Integer> DATA_EXPOSED =
+            SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.INT);
+    /** 硬直剩余 tick —— 期间不能移动、不能出招（墨丘利撞墙 / 撞钨锚钉）。 */
+    private static final EntityDataAccessor<Integer> DATA_STUN =
+            SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.INT);
 
     /** 单次结算每人每类伤害的滑动窗口容量（128 足够覆盖 20 tick 内的极高射速）。 */
     private static final int DPS_WINDOW_CAPACITY = 128;
@@ -77,6 +89,10 @@ public abstract class AbstractBossEntity extends Monster {
     private int overloadTicks;
     private long lastOverloadTick = Long.MIN_VALUE;
     private int windowTicks;
+    /** 破防剩余 tick（护甲板失效、受伤 ×1.5）。 */
+    private int exposedTicks;
+    /** 硬直剩余 tick（不动、不出招）。 */
+    private int stunTicks;
     private int transitionTicks;
     private int bossBarTicks;
     private int scalingTicks;
@@ -115,6 +131,8 @@ public abstract class AbstractBossEntity extends Monster {
         builder.define(DATA_PHASE, 1);
         builder.define(DATA_WINDOW, false);
         builder.define(DATA_OVERLOAD, 0);
+        builder.define(DATA_EXPOSED, 0);
+        builder.define(DATA_STUN, 0);
     }
 
     @Override
@@ -129,6 +147,7 @@ public abstract class AbstractBossEntity extends Monster {
         tag.putInt("PhosphorosOverloadTicks", this.overloadTicks);
         tag.putInt("PhosphorosWindowTicks", this.windowTicks);
         tag.putLong("PhosphorosLastOverload", this.lastOverloadTick);
+        tag.putInt("MercuryExposedTicks", this.exposedTicks);
     }
 
     @Override
@@ -145,6 +164,7 @@ public abstract class AbstractBossEntity extends Monster {
         this.windowTicks = tag.getInt("PhosphorosWindowTicks");
         long last = tag.getLong("PhosphorosLastOverload");
         this.lastOverloadTick = tag.contains("PhosphorosLastOverload") ? last : Long.MIN_VALUE;
+        this.exposedTicks = tag.getInt("MercuryExposedTicks");
     }
 
     // ================================================================== tick
@@ -166,6 +186,12 @@ public abstract class AbstractBossEntity extends Monster {
         if (this.windowTicks > 0) {
             this.windowTicks--;
         }
+        if (this.exposedTicks > 0) {
+            this.exposedTicks--;
+        }
+        if (this.stunTicks > 0) {
+            this.stunTicks--;
+        }
 
         int phase = this.getPhase();
         if (phase != this.lastPhase) {
@@ -178,6 +204,8 @@ public abstract class AbstractBossEntity extends Monster {
         this.entityData.set(DATA_PHASE, phase);
         this.entityData.set(DATA_WINDOW, this.windowTicks > 0);
         this.entityData.set(DATA_OVERLOAD, this.overloadTicks);
+        this.entityData.set(DATA_EXPOSED, this.exposedTicks);
+        this.entityData.set(DATA_STUN, this.stunTicks);
 
         if (--this.bossBarTicks <= 0) {
             this.bossBarTicks = 20;
@@ -201,6 +229,14 @@ public abstract class AbstractBossEntity extends Monster {
         this.emitWindowMarkers();
         if (this.transitionTicks > 0) {
             this.getNavigation().stop();
+            return;
+        }
+        if (this.stunTicks > 0) {
+            // 硬直：站着不动、不出招。这是墨丘利撞墙 / 撞钨锚钉之后唯一的输出窗口，
+            // 所以必须真的停住 —— 不能只靠 AI 目标的 MOVE 标志，否则惯性会把他推出去。
+            this.getNavigation().stop();
+            net.minecraft.world.phys.Vec3 motion = this.getDeltaMovement();
+            this.setDeltaMovement(0.0D, Math.min(motion.y, 0.0D), 0.0D);
             return;
         }
         this.tickBossAi();
@@ -392,6 +428,75 @@ public abstract class AbstractBossEntity extends Monster {
 
     public void openWindow(int ticks) {
         this.windowTicks = Math.max(this.windowTicks, ticks);
+    }
+
+    // ================================================================== 破防 / 硬直（水星 Boss 机制）
+    /**
+     * 打开破防状态。重复触发只刷新剩余时间，不叠倍率（设计案 2.3 节）。
+     *
+     * <p>破防由环境（昼夜交替、温度错配）或工业战斗道具（钨锚钉、液氧冷却弹、钨加热板、
+     * 反射镜）打开，与「打中某个部位」无关：全身命中判定始终一致。</p>
+     */
+    public void expose(int ticks) {
+        if (ticks <= 0) {
+            return;
+        }
+        boolean wasExposed = this.isExposed();
+        this.exposedTicks = Math.max(this.exposedTicks, ticks);
+        if (!wasExposed && this.level() instanceof ServerLevel serverLevel) {
+            serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.55D, this.getZ(),
+                    40, this.getBbWidth() * 0.6D, this.getBbHeight() * 0.35D, this.getBbWidth() * 0.6D, 0.35D);
+            serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.55D, this.getZ(),
+                    16, this.getBbWidth() * 0.4D, this.getBbHeight() * 0.3D, this.getBbWidth() * 0.4D, 0.12D);
+            this.onExposed(ticks);
+        }
+    }
+
+    /** 破防刚被打开时的一次性回调（子类接音效 / 状态切换）。 */
+    protected void onExposed(int ticks) {
+    }
+
+    public boolean isExposed() {
+        return this.exposedTicks > 0;
+    }
+
+    public int getExposedTicks() {
+        return this.exposedTicks;
+    }
+
+    /**
+     * 客户端可读的破防状态（走同步位）。
+     *
+     * <p>{@link #getExposedTicks()} 返回的是本端字段 —— 服务端每 tick 写，客户端只有同步值。
+     * 渲染器要按状态换贴图时必须用这个。</p>
+     */
+    public boolean isExposedSynced() {
+        return this.entityData.get(DATA_EXPOSED) > 0;
+    }
+
+    /** 进入硬直：期间不移动、不出招。与破防是两个独立状态，可同时存在。 */
+    public void stun(int ticks) {
+        if (ticks <= 0) {
+            return;
+        }
+        this.stunTicks = Math.max(this.stunTicks, ticks);
+        this.getNavigation().stop();
+        this.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+    }
+
+    public boolean isStunned() {
+        return this.stunTicks > 0;
+    }
+
+    public int getStunTicks() {
+        return this.stunTicks;
+    }
+
+    /** 破防期间护甲板视为不存在：伤害管线据此把伤害全部打进本体。 */
+    public boolean platesDisabled() {
+        return this.isExposed() && this.exposedTicks > 0;
     }
 
     public int getTransitionTicks() {

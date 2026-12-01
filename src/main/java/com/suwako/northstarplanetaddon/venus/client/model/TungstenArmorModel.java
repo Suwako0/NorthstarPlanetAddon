@@ -18,16 +18,7 @@ import net.minecraft.world.item.ArmorItem;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Tungsten pressure suit - full 3D deco set rebuilt from the reference sheet (73 cubes).
- *
- * <p>Helmet: dome, steel visor frame with dark glass, forehead gauge, twin horns, plume,
- * fur ruff, ear ports. Chest: blue plates, steel name plate, leather harness, segmented belt,
- * three-layer pauldrons with brass studs, back feed pipes. Limbs: segmented plates, dark joint
- * bands, brass studs, boots.</p>
- *
- * <p>Texture: {@code textures/models/armor/tungsten_armor.png} (256x256).</p>
- */
+/** Tungsten pressure suit deco set (73 cubes). */
 public class TungstenArmorModel extends HumanoidModel<LivingEntity> implements ArmorDecoModel {
 
     private static final String[] HEAD_PARTS = {
@@ -89,24 +80,39 @@ public class TungstenArmorModel extends HumanoidModel<LivingEntity> implements A
             "hip_r",
             "hip_l"
     };
-    private static final String[] ARM_PARTS = {
+    private static final String[] ARM_LEFT_PARTS = {
             "arm_r_upper",
             "arm_r_elbow",
             "arm_r_fore",
             "arm_r_hand"
     };
-    private static final String[] LEG_PARTS = {
+    private static final String[] ARM_RIGHT_PARTS = {
+            "arm_l_upper",
+            "arm_l_elbow",
+            "arm_l_fore",
+            "arm_l_hand"
+    };
+    private static final String[] LEG_LEFT_PARTS = {
             "leg_r_thigh",
             "leg_r_knee",
             "leg_r_shin",
             "leg_r_boot",
             "leg_r_stud"
     };
+    private static final String[] LEG_RIGHT_PARTS = {
+            "leg_l_thigh",
+            "leg_l_knee",
+            "leg_l_shin",
+            "leg_l_boot",
+            "leg_l_stud"
+    };
 
     private final List<ModelPart> headParts = new ArrayList<>();
     private final List<ModelPart> bodyParts = new ArrayList<>();
-    private final List<ModelPart> armParts = new ArrayList<>();
-    private final List<ModelPart> legParts = new ArrayList<>();
+    private final List<ModelPart> armLeftParts = new ArrayList<>();
+    private final List<ModelPart> armRightParts = new ArrayList<>();
+    private final List<ModelPart> legLeftParts = new ArrayList<>();
+    private final List<ModelPart> legRightParts = new ArrayList<>();
 
     private boolean showHead = true;
     private boolean showBody = true;
@@ -117,15 +123,20 @@ public class TungstenArmorModel extends HumanoidModel<LivingEntity> implements A
         super(root);
         collect(root.getChild("head"), HEAD_PARTS, this.headParts);
         collect(root.getChild("body"), BODY_PARTS, this.bodyParts);
-        collect(root.getChild("right_arm"), ARM_PARTS, this.armParts);
-        collect(root.getChild("left_arm"), ARM_PARTS, this.armParts);
-        collect(root.getChild("right_leg"), LEG_PARTS, this.legParts);
-        collect(root.getChild("left_leg"), LEG_PARTS, this.legParts);
+        collect(root.getChild("left_arm"), ARM_LEFT_PARTS, this.armLeftParts);
+        collect(root.getChild("right_arm"), ARM_RIGHT_PARTS, this.armRightParts);
+        collect(root.getChild("left_leg"), LEG_LEFT_PARTS, this.legLeftParts);
+        collect(root.getChild("right_leg"), LEG_RIGHT_PARTS, this.legRightParts);
     }
 
     private static void collect(ModelPart bone, String[] names, List<ModelPart> into) {
         for (String name : names) {
-            into.add(bone.getChild(name));
+            try {
+                into.add(bone.getChild(name));
+            } catch (RuntimeException ignored) {
+                // The part lives on another bone (or was renamed): skip it instead of
+                // letting the whole armour render layer fail to bake.
+            }
         }
     }
 
@@ -451,12 +462,12 @@ public class TungstenArmorModel extends HumanoidModel<LivingEntity> implements A
             renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.body, this.bodyParts);
         }
         if (this.showArms) {
-            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.rightArm, this.armParts);
-            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.leftArm, this.armParts);
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.leftArm, this.armLeftParts);
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.rightArm, this.armRightParts);
         }
         if (this.showLegs) {
-            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.rightLeg, this.legParts);
-            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.leftLeg, this.legParts);
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.leftLeg, this.legLeftParts);
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.rightLeg, this.legRightParts);
         }
     }
 

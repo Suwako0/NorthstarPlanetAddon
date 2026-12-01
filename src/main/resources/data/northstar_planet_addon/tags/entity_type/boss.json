@@ -1,8 +1,11 @@
 {
   "values":  [
-                   "northstar_planet_addon:nephele",
-                   "northstar_planet_addon:hephaestus",
-                   "northstar_planet_addon:aphrodite",
-                   "northstar_planet_addon:ares"
-               ]
+                  "northstar_planet_addon:nephele",
+                  "northstar_planet_addon:hephaestus",
+                  "northstar_planet_addon:aphrodite",
+                  "northstar_planet_addon:ares",
+                  "northstar_planet_addon:mercurius",
+                  "northstar_planet_addon:janus",
+                  "northstar_planet_addon:blazing_sunfish_king"
+              ]
 }

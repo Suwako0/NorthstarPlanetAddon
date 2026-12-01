@@ -18,16 +18,7 @@ import net.minecraft.world.item.ArmorItem;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Cloud Walker light suit - full 3D deco set rebuilt from the reference sheet (75 cubes).
- *
- * <p>Helmet: dome, steel visor frame with dark glass, forehead gauge, twin horns, plume,
- * fur ruff, ear ports. Chest: blue plates, steel name plate, leather harness, segmented belt,
- * three-layer pauldrons with brass studs, back feed pipes. Limbs: segmented plates, dark joint
- * bands, brass studs, boots.</p>
- *
- * <p>Texture: {@code textures/models/armor/cloud_walker_armor.png} (256x256).</p>
- */
+/** Cloud Walker light suit deco set (75 cubes). */
 public class CloudWalkerArmorModel extends HumanoidModel<LivingEntity> implements ArmorDecoModel {
 
     private static final String[] HEAD_PARTS = {
@@ -95,22 +86,35 @@ public class CloudWalkerArmorModel extends HumanoidModel<LivingEntity> implement
             "wing_r_claw",
             "wing_l_claw"
     };
-    private static final String[] ARM_PARTS = {
+    private static final String[] ARM_LEFT_PARTS = {
             "arm_r_bracer",
             "arm_r_trim",
             "arm_r_fin"
     };
-    private static final String[] LEG_PARTS = {
+    private static final String[] ARM_RIGHT_PARTS = {
+            "arm_l_bracer",
+            "arm_l_trim",
+            "arm_l_fin"
+    };
+    private static final String[] LEG_LEFT_PARTS = {
             "leg_r_greave",
             "leg_r_trim",
             "leg_r_fin",
             "leg_r_boot"
     };
+    private static final String[] LEG_RIGHT_PARTS = {
+            "leg_l_greave",
+            "leg_l_trim",
+            "leg_l_fin",
+            "leg_l_boot"
+    };
 
     private final List<ModelPart> headParts = new ArrayList<>();
     private final List<ModelPart> bodyParts = new ArrayList<>();
-    private final List<ModelPart> armParts = new ArrayList<>();
-    private final List<ModelPart> legParts = new ArrayList<>();
+    private final List<ModelPart> armLeftParts = new ArrayList<>();
+    private final List<ModelPart> armRightParts = new ArrayList<>();
+    private final List<ModelPart> legLeftParts = new ArrayList<>();
+    private final List<ModelPart> legRightParts = new ArrayList<>();
 
     private boolean showHead = true;
     private boolean showBody = true;
@@ -121,15 +125,20 @@ public class CloudWalkerArmorModel extends HumanoidModel<LivingEntity> implement
         super(root);
         collect(root.getChild("head"), HEAD_PARTS, this.headParts);
         collect(root.getChild("body"), BODY_PARTS, this.bodyParts);
-        collect(root.getChild("right_arm"), ARM_PARTS, this.armParts);
-        collect(root.getChild("left_arm"), ARM_PARTS, this.armParts);
-        collect(root.getChild("right_leg"), LEG_PARTS, this.legParts);
-        collect(root.getChild("left_leg"), LEG_PARTS, this.legParts);
+        collect(root.getChild("left_arm"), ARM_LEFT_PARTS, this.armLeftParts);
+        collect(root.getChild("right_arm"), ARM_RIGHT_PARTS, this.armRightParts);
+        collect(root.getChild("left_leg"), LEG_LEFT_PARTS, this.legLeftParts);
+        collect(root.getChild("right_leg"), LEG_RIGHT_PARTS, this.legRightParts);
     }
 
     private static void collect(ModelPart bone, String[] names, List<ModelPart> into) {
         for (String name : names) {
-            into.add(bone.getChild(name));
+            try {
+                into.add(bone.getChild(name));
+            } catch (RuntimeException ignored) {
+                // The part lives on another bone (or was renamed): skip it instead of
+                // letting the whole armour render layer fail to bake.
+            }
         }
     }
 
@@ -463,12 +472,12 @@ public class CloudWalkerArmorModel extends HumanoidModel<LivingEntity> implement
             renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.body, this.bodyParts);
         }
         if (this.showArms) {
-            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.rightArm, this.armParts);
-            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.leftArm, this.armParts);
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.leftArm, this.armLeftParts);
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.rightArm, this.armRightParts);
         }
         if (this.showLegs) {
-            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.rightLeg, this.legParts);
-            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.leftLeg, this.legParts);
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.leftLeg, this.legLeftParts);
+            renderBone(poseStack, buffer, packedLight, packedOverlay, color, this.rightLeg, this.legRightParts);
         }
     }
 
