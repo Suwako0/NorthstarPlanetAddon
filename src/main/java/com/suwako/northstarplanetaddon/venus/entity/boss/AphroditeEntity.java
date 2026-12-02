@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.venus.entity.boss;
 
+import com.suwako.northstarplanetaddon.venus.fx.SkillFx;
 import com.suwako.northstarplanetaddon.venus.combat.WeakPoint;
 import com.suwako.northstarplanetaddon.venus.registry.ModEffects;
 import com.suwako.northstarplanetaddon.venus.registry.ModEntities;
@@ -286,7 +287,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             this.openWindow(120);
             this.playAction(ACTION_PHASE, 30);
             if (this.level() instanceof ServerLevel serverLevel) {
-                serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER,
+                SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION_EMITTER,
                         this.getX(), this.getY() + 4.0D, this.getZ(), 3, 2.0D, 2.0D, 2.0D, 0.0D);
                 serverLevel.playSound(null, this.blockPosition(), SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE,
                         3.0F, 0.7F);
@@ -305,7 +306,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         this.entityData.set(DATA_COCOONED, true);
         this.entityData.set(DATA_COCOON_HP, COCOON_HEALTH);
         if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.CLOUD, this.getX(), this.getY() + 2.0D, this.getZ(),
+            SkillFx.broadcast(serverLevel, ParticleTypes.CLOUD, this.getX(), this.getY() + 2.0D, this.getZ(),
                     60, 2.0D, 2.0D, 2.0D, 0.02D);
             serverLevel.playSound(null, this.blockPosition(), SoundEvents.SLIME_BLOCK_PLACE, SoundSource.HOSTILE,
                     2.0F, 0.5F);
@@ -342,7 +343,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         this.acidLevel = 0.0D;
         this.playAction(ACTION_COCOON_BREAK, 40);
         if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER,
+            SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION_EMITTER,
                     this.getX(), this.getY() + 2.0D, this.getZ(), 2, 1.5D, 1.5D, 1.5D, 0.0D);
             serverLevel.playSound(null, this.blockPosition(), SoundEvents.GLASS_BREAK, SoundSource.HOSTILE,
                     2.0F, 0.6F);
@@ -441,7 +442,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
                     player.addEffect(new MobEffectInstance(ModEffects.CORROSION, 100, 1));
                 }
             }
-            serverLevel.sendParticles(ParticleTypes.SQUID_INK, this.getX(), this.acidBaseY + this.acidLevel,
+            SkillFx.broadcast(serverLevel, ParticleTypes.SQUID_INK, this.getX(), this.acidBaseY + this.acidLevel,
                     this.getZ(), 30, 10.0D, 0.2D, 10.0D, 0.0D);
         }
         if (this.cocoonTicks >= COCOON_MAX_TICKS) {
@@ -462,7 +463,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         for (Player player : serverLevel.getEntitiesOfClass(Player.class, area, Player::isAlive)) {
             player.hurt(serverLevel.damageSources().magic(), 999.0F);
         }
-        serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY() + 5.0D, this.getZ(),
+        SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY() + 5.0D, this.getZ(),
                 20, 10.0D, 4.0D, 10.0D, 0.0D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 5.0F, 0.4F);
@@ -503,8 +504,8 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         double wx = this.getX() + localX * cos + localZ * sin;
         double wz = this.getZ() - localX * sin + localZ * cos;
         double wy = this.getY() + localY;
-        serverLevel.sendParticles(ParticleTypes.CRIT, wx, wy, wz, 26, 0.7D, 0.7D, 0.7D, 0.28D);
-        serverLevel.sendParticles(ParticleTypes.END_ROD, wx, wy, wz, 12, 0.45D, 0.45D, 0.45D, 0.06D);
+        SkillFx.broadcast(serverLevel, ParticleTypes.CRIT, wx, wy, wz, 26, 0.7D, 0.7D, 0.7D, 0.28D);
+        SkillFx.broadcast(serverLevel, ParticleTypes.END_ROD, wx, wy, wz, 12, 0.45D, 0.45D, 0.45D, 0.06D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.GLASS_BREAK, SoundSource.HOSTILE, 1.6F, 0.8F);
     }
 
@@ -528,7 +529,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         };
         this.playAction(action, animTicks);
         if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.SNEEZE, this.getX(), this.getY() + 2.0D, this.getZ(),
+            SkillFx.broadcast(serverLevel, ParticleTypes.SNEEZE, this.getX(), this.getY() + 2.0D, this.getZ(),
                     12, 1.0D, 1.0D, 1.0D, 0.02D);
         }
     }
@@ -558,8 +559,18 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             victim.hurt(serverLevel.damageSources().mobAttack(this), ACID_WAVE_DAMAGE);
             victim.addEffect(new MobEffectInstance(ModEffects.CORROSION, ACID_WAVE_CORROSION * 20, 2));
         }
-        serverLevel.sendParticles(ParticleTypes.SQUID_INK, this.getX() + look.x, this.getY() + 1.0D,
-                this.getZ() + look.z, 40, 4.0D, 0.6D, 4.0D, 0.0D);
+        // 酸浪（2026-11 特效加强）：沿朝向推进的扇形波，10 tick 内从 0 推到 ACID_WAVE_REACH。
+        // 原来是在 Boss 前方原地炸一团、32 格分发 —— 玩家要么看不到，要么看不出"浪"的方向。
+        Vec3 waveDir = this.getLookAngle();
+        double dirX = waveDir.x;
+        double dirZ = waveDir.z;
+        if (dirX == 0.0D && dirZ == 0.0D) {
+            dirX = 1.0D; // 竖直朝向时退化到 +X，避免 atan2(0,0)
+        }
+        SkillFx.waveArc(serverLevel, ParticleTypes.SQUID_INK, this.getX(), this.getY() + 0.8D, this.getZ(),
+                ACID_WAVE_REACH, dirX, dirZ, 110.0D, 10, 9);
+        SkillFx.waveArc(serverLevel, ParticleTypes.SNEEZE, this.getX(), this.getY() + 1.1D, this.getZ(),
+                ACID_WAVE_REACH * 0.9D, dirX, dirZ, 90.0D, 10, 5);
     }
 
     private boolean isInFront(LivingEntity entity, double reach) {
@@ -575,7 +586,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         for (int shot = 0; shot < ACID_NEEDLE_SHOTS; shot++) {
             target.hurt(serverLevel.damageSources().mobAttack(this), ACID_NEEDLE_DAMAGE);
         }
-        serverLevel.sendParticles(ParticleTypes.SNEEZE, target.getX(), target.getY() + 1.0D, target.getZ(),
+        SkillFx.broadcast(serverLevel, ParticleTypes.SNEEZE, target.getX(), target.getY() + 1.0D, target.getZ(),
                 20, 0.4D, 0.6D, 0.4D, 0.05D);
         serverLevel.playSound(null, target.blockPosition(), SoundEvents.ARROW_HIT, SoundSource.HOSTILE,
                 1.0F, 1.4F);
@@ -599,7 +610,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         for (int radius = 2; radius <= (int) FIRE_RING_RADIUS; radius += 2) {
             for (int i = 0; i < 24; i++) {
                 double angle = i * Math.PI / 12.0D;
-                serverLevel.sendParticles(ParticleTypes.FLAME,
+                SkillFx.broadcast(serverLevel, ParticleTypes.FLAME,
                         this.getX() + Math.cos(angle) * radius, this.getY() + 0.5D,
                         this.getZ() + Math.sin(angle) * radius, 1, 0.0D, 0.0D, 0.0D, 0.0D);
             }
@@ -617,7 +628,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             victim.hurt(serverLevel.damageSources().mobAttack(this), SHOCKWAVE_DAMAGE);
             victim.push(0.0D, 1.2D, 0.0D);
         }
-        serverLevel.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY() + 1.0D, this.getZ(),
+        SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION, this.getX(), this.getY() + 1.0D, this.getZ(),
                 30, SHOCKWAVE_RADIUS * 0.6D, 0.5D, SHOCKWAVE_RADIUS * 0.6D, 0.0D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 3.5F, 0.5F);

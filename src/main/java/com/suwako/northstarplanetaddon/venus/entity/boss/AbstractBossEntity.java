@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.venus.entity.boss;
 
+import com.suwako.northstarplanetaddon.venus.fx.SkillFx;
 import com.suwako.northstarplanetaddon.venus.combat.AntiCheeseHandler;
 import com.suwako.northstarplanetaddon.venus.combat.DamageKind;
 import com.suwako.northstarplanetaddon.venus.combat.DamageTrace;
@@ -266,13 +267,13 @@ public abstract class AbstractBossEntity extends Monster {
         net.minecraft.core.particles.SimpleParticleType particle = this.windowParticleType();
         for (int i = 0; i < 12; i++) {
             double a = phase + i * (Math.PI / 6.0D);
-            serverLevel.sendParticles(particle,
+            SkillFx.broadcast(serverLevel, particle,
                     this.getX() + Math.cos(a) * outer, base, this.getZ() + Math.sin(a) * outer,
                     1, 0.0D, 0.02D, 0.0D, 0.0D);
         }
         for (int i = 0; i < 6; i++) {
             double a = -phase * 1.7D + i * (Math.PI / 3.0D);
-            serverLevel.sendParticles(particle,
+            SkillFx.broadcast(serverLevel, particle,
                     this.getX() + Math.cos(a) * 0.8D, base + 0.25D, this.getZ() + Math.sin(a) * 0.8D,
                     1, 0.0D, 0.03D, 0.0D, 0.0D);
         }
@@ -310,12 +311,12 @@ public abstract class AbstractBossEntity extends Monster {
             double cy = this.getY() + local.y;
             double cz = this.getZ() - local.x * sin + local.z * cos;
             // 中心
-            serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
+            SkillFx.broadcast(serverLevel, net.minecraft.core.particles.ParticleTypes.END_ROD,
                     cx, cy, cz, 1, 0.04D, 0.04D, 0.04D, 0.0D);
             // 环绕 4 点：形成一个在转的小圈
             for (int k = 0; k < 4; k++) {
                 double a = phase + k * (Math.PI / 2.0D);
-                serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
+                SkillFx.broadcast(serverLevel, net.minecraft.core.particles.ParticleTypes.END_ROD,
                         cx + Math.cos(a) * 0.26D, cy + Math.sin(a) * 0.26D * 0.5D, cz + Math.sin(a) * 0.26D,
                         1, 0.0D, 0.01D, 0.0D, 0.0D);
             }
@@ -327,7 +328,7 @@ public abstract class AbstractBossEntity extends Monster {
         this.transitionTicks = 30;
         this.openWindow(to == 3 ? 200 : 100);
         if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
+            SkillFx.broadcast(serverLevel, net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
                     this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(), 1, 0.0D, 0.0D, 0.0D, 0.0D);
         }
     }
@@ -444,10 +445,10 @@ public abstract class AbstractBossEntity extends Monster {
         boolean wasExposed = this.isExposed();
         this.exposedTicks = Math.max(this.exposedTicks, ticks);
         if (!wasExposed && this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT,
+            SkillFx.broadcast(serverLevel, net.minecraft.core.particles.ParticleTypes.CRIT,
                     this.getX(), this.getY() + this.getBbHeight() * 0.55D, this.getZ(),
                     40, this.getBbWidth() * 0.6D, this.getBbHeight() * 0.35D, this.getBbWidth() * 0.6D, 0.35D);
-            serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
+            SkillFx.broadcast(serverLevel, net.minecraft.core.particles.ParticleTypes.END_ROD,
                     this.getX(), this.getY() + this.getBbHeight() * 0.55D, this.getZ(),
                     16, this.getBbWidth() * 0.4D, this.getBbHeight() * 0.3D, this.getBbWidth() * 0.4D, 0.12D);
             this.onExposed(ticks);
@@ -586,9 +587,9 @@ public abstract class AbstractBossEntity extends Monster {
             this.addOverloadPoints(gain);
             // 命中反馈：弱点位置炸一簇粒子 + 给攻击者打一行动作条，玩家才知道「打对了」
             if (this.level() instanceof net.minecraft.server.level.ServerLevel serverLevel) {
-                serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.CRIT,
+                SkillFx.broadcast(serverLevel, net.minecraft.core.particles.ParticleTypes.CRIT,
                         world.x, world.y, world.z, 20, 0.45D, 0.45D, 0.45D, 0.25D);
-                serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.END_ROD,
+                SkillFx.broadcast(serverLevel, net.minecraft.core.particles.ParticleTypes.END_ROD,
                         world.x, world.y, world.z, 8, 0.2D, 0.2D, 0.2D, 0.05D);
                 if (attacker instanceof net.minecraft.server.level.ServerPlayer player) {
                     player.displayClientMessage(net.minecraft.network.chat.Component.literal(
@@ -772,7 +773,7 @@ public abstract class AbstractBossEntity extends Monster {
     public void die(DamageSource source) {
         this.bossEvent.removeAllPlayers();
         if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
+            SkillFx.broadcast(serverLevel, net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
                     this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(), 4, 1.5D, 1.0D, 1.5D, 0.0D);
         }
         super.die(source);

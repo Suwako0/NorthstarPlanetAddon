@@ -85,6 +85,9 @@ public final class VenusModule {
         NeoForge.EVENT_BUS.register(PlayerEvents.class);
         NeoForge.EVENT_BUS.register(PhosphorosCommands.class);
         NeoForge.EVENT_BUS.addListener(TaczCompat::onServerStarted);
+        // 技能特效分发层的服务端排程（多 tick 持续发射）
+        NeoForge.EVENT_BUS.addListener(com.suwako.northstarplanetaddon.venus.fx.SkillFx::onServerTick);
+        NeoForge.EVENT_BUS.addListener(com.suwako.northstarplanetaddon.venus.fx.SkillFx::onServerStopped);
 
         LOGGER.info("[venus] 北极星金星附属：护甲板 / 弱点 / 弹道伤害管线已装载（反枪械宪章 R1–R5）");
         LOGGER.info("[venus] 气动压力机器体系已移除：仅保留维度、群系、结构、护甲、武器、工具与 Boss");

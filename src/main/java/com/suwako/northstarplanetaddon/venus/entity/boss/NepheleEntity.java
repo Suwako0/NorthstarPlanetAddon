@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.venus.entity.boss;
 
+import com.suwako.northstarplanetaddon.venus.fx.SkillFx;
 import com.suwako.northstarplanetaddon.venus.combat.WeakPoint;
 import com.suwako.northstarplanetaddon.venus.registry.ModEntities;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
@@ -189,9 +190,9 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         // 单块冰晶甲片碎裂：受击后仰 + 对应 plate 骨抖动（动画里四块一起抖，视觉上够用）
         this.playAction(ACTION_PLATE, 12);
         if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.SNOWFLAKE, this.getX(), this.getY() + 3.6D, this.getZ(),
+            SkillFx.broadcast(serverLevel, ParticleTypes.SNOWFLAKE, this.getX(), this.getY() + 3.6D, this.getZ(),
                     26, 2.4D, 0.8D, 2.4D, 0.06D);
-            serverLevel.sendParticles(ParticleTypes.ITEM_SNOWBALL, this.getX(), this.getY() + 3.6D, this.getZ(),
+            SkillFx.broadcast(serverLevel, ParticleTypes.ITEM_SNOWBALL, this.getX(), this.getY() + 3.6D, this.getZ(),
                     14, 2.0D, 0.6D, 2.0D, 0.12D);
             serverLevel.playSound(null, this.blockPosition(), SoundEvents.GLASS_BREAK, SoundSource.HOSTILE,
                     2.2F, 0.7F);
@@ -273,7 +274,7 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         this.playAction(move == 1 ? ACTION_DIVE : ACTION_BOMB, ticks);
         if (this.level() instanceof ServerLevel serverLevel) {
             // 前摇提示：白烟 / 云团（同时也是弱点暴露的视觉提示）
-            serverLevel.sendParticles(ParticleTypes.CLOUD, this.getX(), this.getY() + 2.0D, this.getZ(),
+            SkillFx.broadcast(serverLevel, ParticleTypes.CLOUD, this.getX(), this.getY() + 2.0D, this.getZ(),
                     12, 1.5D, 0.6D, 1.5D, 0.02D);
             serverLevel.playSound(null, this.blockPosition(), SoundEvents.PHANTOM_AMBIENT, SoundSource.HOSTILE,
                     2.0F, 0.7F);
@@ -301,10 +302,16 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         for (LivingEntity victim : victims) {
             victim.hurt(serverLevel.damageSources().mobAttack(this), CLOUD_BOMB_DAMAGE);
         }
-        serverLevel.sendParticles(ParticleTypes.EXPLOSION, center.x, center.y, center.z,
+        // 云爆弹（2026-11 特效加强）：命中瞬间炸点 + 14 tick 内扩散的云团 + 冰晶碎屑。
+        // 原来只有单帧 4+30 颗、32 格分发，空中交战时地面上的人看不到落点。
+        SkillFx.ring(serverLevel, ParticleTypes.CLOUD, center.x, center.y + 0.1D, center.z,
+                CLOUD_BOMB_RADIUS * 0.9D, 40, 0.05D);
+        SkillFx.burst(serverLevel, ParticleTypes.CLOUD, center.x, center.y, center.z,
+                CLOUD_BOMB_RADIUS * 1.4D, 0.9D, 200, 14);
+        SkillFx.burst(serverLevel, ParticleTypes.SNOWFLAKE, center.x, center.y + 0.2D, center.z,
+                CLOUD_BOMB_RADIUS, 0.6D, 60, 14);
+        SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION, center.x, center.y, center.z,
                 4, 1.0D, 0.5D, 1.0D, 0.0D);
-        serverLevel.sendParticles(ParticleTypes.CLOUD, center.x, center.y, center.z,
-                30, 2.5D, 0.8D, 2.5D, 0.1D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.HOSTILE,
                 3.0F, 0.8F);
     }
@@ -338,7 +345,7 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
             victim.hurt(serverLevel.damageSources().mobAttack(this), DIVE_DAMAGE);
         }
         this.setPos(end.x, end.y, end.z);
-        serverLevel.sendParticles(ParticleTypes.CLOUD, end.x, end.y, end.z, 40, 2.0D, 2.0D, 2.0D, 0.2D);
+        SkillFx.broadcast(serverLevel, ParticleTypes.CLOUD, end.x, end.y, end.z, 40, 2.0D, 2.0D, 2.0D, 0.2D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.PHANTOM_SWOOP, SoundSource.HOSTILE,
                 3.0F, 0.6F);
     }
@@ -359,7 +366,7 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
                     this.getZ() + Math.sin(angle) * 3.0D, this.random.nextFloat() * 360.0F, 0.0F);
             serverLevel.addFreshEntity(ray);
         }
-        serverLevel.sendParticles(ParticleTypes.CLOUD, this.getX(), this.getY(), this.getZ(),
+        SkillFx.broadcast(serverLevel, ParticleTypes.CLOUD, this.getX(), this.getY(), this.getZ(),
                 24, 3.0D, 1.0D, 3.0D, 0.05D);
     }
 

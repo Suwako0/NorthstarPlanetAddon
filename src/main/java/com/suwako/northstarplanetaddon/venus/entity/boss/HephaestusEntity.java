@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.venus.entity.boss;
 
+import com.suwako.northstarplanetaddon.venus.fx.SkillFx;
 import com.suwako.northstarplanetaddon.venus.combat.WeakPoint;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
 import net.minecraft.core.BlockPos;
@@ -480,7 +481,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         if (this.level() instanceof ServerLevel serverLevel) {
             serverLevel.playSound(null, this.blockPosition(), SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE,
                     2.5F, this.windupMove == 3 ? 1.4F : 0.6F);
-            serverLevel.sendParticles(ParticleTypes.LAVA, this.getX(), this.getY() + 3.0D, this.getZ(),
+            SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, this.getX(), this.getY() + 3.0D, this.getZ(),
                     14, 1.2D, 1.0D, 1.2D, 0.0D);
         }
         // 蒸汽前摇：4 个喷口冒白烟（玩家必须在这 2s 内把喷口压住）
@@ -561,8 +562,8 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         Vec3 fist = this.fistCenter(leftArm);
         AABB area = this.fistBounds(leftArm).expandTowards(forward.scale(2.2D)).inflate(0.35D);
         this.damageVictims(area, FIST_DAMAGE, 0.7D);
-        serverLevel.sendParticles(ParticleTypes.EXPLOSION, fist.x, fist.y, fist.z, 3, 0.8D, 0.6D, 0.8D, 0.0D);
-        serverLevel.sendParticles(ParticleTypes.LAVA, fist.x, fist.y, fist.z, 12, 0.7D, 0.5D, 0.7D, 0.0D);
+        SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION, fist.x, fist.y, fist.z, 3, 0.8D, 0.6D, 0.8D, 0.0D);
+        SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, fist.x, fist.y, fist.z, 12, 0.7D, 0.5D, 0.7D, 0.0D);
         serverLevel.playSound(null, BlockPos.containing(fist), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 2.0F, 0.7F);
     }
@@ -579,7 +580,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             victim.hurt(serverLevel.damageSources().mobAttack(this), SLAG_DAMAGE);
             victim.igniteForSeconds(SLAG_FIRE_TICKS / 20.0F);
         }
-        serverLevel.sendParticles(ParticleTypes.LAVA, center.x, center.y + 0.4D, center.z,
+        SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, center.x, center.y + 0.4D, center.z,
                 25, 1.5D, 0.4D, 1.5D, 0.0D);
         serverLevel.playSound(null, BlockPos.containing(center), SoundEvents.LAVA_POP, SoundSource.HOSTILE,
                 1.6F, 0.8F);
@@ -599,8 +600,16 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             victim.hurt(serverLevel.damageSources().mobAttack(this), STOMP_DAMAGE);
             victim.push(0.0D, 0.6D, 0.0D);
         }
-        serverLevel.sendParticles(ParticleTypes.CLOUD, this.getX(), this.getY() + 0.2D, this.getZ(),
-                60, STOMP_RADIUS, 0.3D, STOMP_RADIUS, 0.05D);
+        // 地震踏（2026-11 特效加强）：
+        //   ① 贴地一圈扬尘，给出「半径有多远」；② 12 tick 内持续向外扩散的尘浪；③ 少量熔岩飞溅点出热度。
+        // 原来是单帧 60 颗、且走 32 格分发 —— 玩家站在 30 格外时什么都看不到。
+        double stompX = this.getX();
+        double stompY = this.getY() + 0.15D;
+        double stompZ = this.getZ();
+        SkillFx.ring(serverLevel, ParticleTypes.CLOUD, stompX, stompY, stompZ, STOMP_RADIUS * 0.85D, 48, 0.03D);
+        SkillFx.burst(serverLevel, ParticleTypes.CLOUD, stompX, stompY, stompZ, STOMP_RADIUS, 0.35D, 180, 12);
+        SkillFx.burst(serverLevel, ParticleTypes.LAVA, stompX, stompY, stompZ, STOMP_RADIUS * 0.55D, 0.25D, 36, 12);
+        SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION, stompX, stompY, stompZ, 3, 1.2D, 0.3D, 1.2D, 0.0D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 3.0F, 0.4F);
     }
@@ -632,13 +641,13 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                 victim.hurt(serverLevel.damageSources().mobAttack(this), STEAM_DAMAGE);
                 victim.push(0.0D, 0.8D, 0.0D);
             }
-            serverLevel.sendParticles(ParticleTypes.CLOUD, ventPos.getX() + 0.5D, ventPos.getY() + 1.0D,
+            SkillFx.broadcast(serverLevel, ParticleTypes.CLOUD, ventPos.getX() + 0.5D, ventPos.getY() + 1.0D,
                     ventPos.getZ() + 0.5D, 20, 0.3D, 3.0D, 0.3D, 0.05D);
             serverLevel.playSound(null, ventPos, SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 1.2F, 1.2F);
         }
         if (sealed > 0) {
             this.openWindow(STEAM_SEAL_WINDOW);
-            serverLevel.sendParticles(ParticleTypes.CRIT, this.getX(), this.getY() + 4.0D, this.getZ(),
+            SkillFx.broadcast(serverLevel, ParticleTypes.CRIT, this.getX(), this.getY() + 4.0D, this.getZ(),
                     20, 1.5D, 1.0D, 1.5D, 0.1D);
             serverLevel.playSound(null, this.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.HOSTILE,
                     1.0F, 0.6F);
@@ -658,7 +667,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             victim.hurt(serverLevel.damageSources().mobAttack(this), BURST_DAMAGE);
             victim.push(0.0D, 1.0D, 0.0D);
         }
-        serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY() + 4.0D,
+        SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY() + 4.0D,
                 this.getZ(), 6, BURST_RADIUS * 0.5D, 2.0D, BURST_RADIUS * 0.5D, 0.0D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 4.0F, 0.5F);
@@ -683,7 +692,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                 player.igniteForSeconds(2.0F);
             }
         }
-        serverLevel.sendParticles(ParticleTypes.SMALL_FLAME, this.getX(), this.getY() + 2.0D, this.getZ(),
+        SkillFx.broadcast(serverLevel, ParticleTypes.SMALL_FLAME, this.getX(), this.getY() + 2.0D, this.getZ(),
                 20, 6.0D, 2.0D, 6.0D, 0.01D);
     }
 
@@ -692,7 +701,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             return;
         }
         for (int[] vent : VENTS) {
-            serverLevel.sendParticles(particle, this.getX() + vent[0], this.getY() + 0.5D, this.getZ() + vent[1],
+            SkillFx.broadcast(serverLevel, particle, this.getX() + vent[0], this.getY() + 0.5D, this.getZ() + vent[1],
                     count, 0.2D, 0.8D, 0.2D, 0.02D);
         }
     }
@@ -761,9 +770,9 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         }
         double[] local = PLATE_DEBRIS[plate];
         Vec3 world = this.localToWorld(local[0], local[1], local[2]);
-        serverLevel.sendParticles(ParticleTypes.LAVA, world.x, world.y, world.z, 12, 0.6D, 0.6D, 0.6D, 0.02D);
-        serverLevel.sendParticles(ParticleTypes.LARGE_SMOKE, world.x, world.y, world.z, 14, 0.5D, 0.5D, 0.5D, 0.02D);
-        serverLevel.sendParticles(ParticleTypes.CRIT, world.x, world.y, world.z, 18, 0.7D, 0.7D, 0.7D, 0.3D);
+        SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, world.x, world.y, world.z, 12, 0.6D, 0.6D, 0.6D, 0.02D);
+        SkillFx.broadcast(serverLevel, ParticleTypes.LARGE_SMOKE, world.x, world.y, world.z, 14, 0.5D, 0.5D, 0.5D, 0.02D);
+        SkillFx.broadcast(serverLevel, ParticleTypes.CRIT, world.x, world.y, world.z, 18, 0.7D, 0.7D, 0.7D, 0.3D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.ANVIL_BREAK, SoundSource.HOSTILE, 2.0F, 0.55F);
     }
 
