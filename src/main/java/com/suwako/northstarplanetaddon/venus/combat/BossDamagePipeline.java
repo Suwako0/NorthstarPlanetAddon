@@ -4,6 +4,7 @@ import com.suwako.northstarplanetaddon.venus.config.PhosphorosConfig;
 import com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity;
 import com.suwako.northstarplanetaddon.venus.item.BallisticCalibratorItem;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -50,6 +51,15 @@ public final class BossDamagePipeline {
         LivingEntity attacker = source.getEntity() instanceof LivingEntity living ? living : null;
         Player player = attacker instanceof Player p ? p : null;
 
+        // ------------------------------------------------ 0. 处决类伤害（/kill、bosskill 一类指令）
+        // LivingEntity#kill() = hurt(genericKill, Float.MAX_VALUE)：genericKill 没有任何实体来源，
+        // 分类器会把它判成 ENVIRONMENT，然后在第 2 步被整条丢弃 → 事件被取消 → /kill 杀不死 Boss。
+        // 处决伤害必须原样放行：不判无敌 / 过渡、不算环境免疫、不限单次上限、不吃 DPS 窗口与固定减伤。
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            boss.setLastTrace(new DamageTrace(kind, amount, 0.0F, amount, "execute"));
+            return amount;
+        }
+
         // ------------------------------------------------ 1. 相位切换 / 无敌
         if (boss.isDamageImmune()) {
             boss.onImmuneHit(source, amount);
@@ -66,8 +76,9 @@ public final class BossDamagePipeline {
         // ------------------------------------------------ 3. 乘数
         // 破防（水星 Boss 机制，设计案 2.3 节）：护甲板整体失效，全身伤害一致、本体 ×1.5。
         // 金星三个 Boss 从不进入破防，这一支对它们恒为 false。
+        boolean plates = boss.usesArmorPlates();
         boolean exposed = boss.platesDisabled();
-        boolean hasPlate = boss.hasLivingPlate() && !exposed;
+        boolean hasPlate = plates && boss.hasLivingPlate() && !exposed;
         float plateMultiplier = kind.plateMultiplier();
         if (kind == DamageKind.MELEE && attacker != null
                 && attacker.getMainHandItem().is(ModItems.ACIDIC_SPEAR.get())) {
@@ -83,15 +94,21 @@ public final class BossDamagePipeline {
 
         float plateDamage;
         float coreDamage;
+        // 无护甲板 Boss（水星三只）：全身命中判定一致 —— 不再区分近战/弹道/爆炸的分类本体倍率，
+        // 一律按原始伤害结算；分类只保留在「每人 DPS 窗口」与「单次上限」上。
+        float coreMultiplier = plates ? kind.coreMultiplier() : 1.0F;
         if (hasPlate) {
             // R1：护甲板未破时，本体只吃 10% × 本体乘数
             plateDamage = amount * plateMultiplier;
-            coreDamage = amount * 0.10F * kind.coreMultiplier();
+            coreDamage = amount * 0.10F * coreMultiplier;
         } else {
             // R5：本体只在窗口期 / 破防期全额，其余时间 5% 刮痧
+            //     —— 但这条只对「有护甲板体系的 Boss」成立。水星 Boss 没有护甲板
+            //     （usesArmorPlates() == false），全身命中判定一致，永远吃全额；
+            //     破防期仍然额外 ×1.5。
             plateDamage = 0.0F;
-            float windowFactor = (exposed || boss.isWindowOpen()) ? 1.0F : 0.05F;
-            coreDamage = amount * kind.coreMultiplier() * windowFactor;
+            float windowFactor = !plates || exposed || boss.isWindowOpen() ? 1.0F : 0.05F;
+            coreDamage = amount * coreMultiplier * windowFactor;
             if (exposed) {
                 // 破防：受伤 ×1.5（不叠加倍率，重复触发只刷新时间）
                 coreDamage *= EXPOSED_DAMAGE_MULTIPLIER;

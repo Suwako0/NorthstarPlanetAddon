@@ -165,6 +165,10 @@ public class BlazingSunfishKingEntity extends BlazingSunfishEntity {
     // ================================================================== 伤害
     @Override
     public boolean hurt(DamageSource source, float amount) {
+        // 处决类伤害（/kill → genericKill）原样放行：×1.5 会把 Float.MAX_VALUE 乘成 Infinity
+        if (source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return super.hurt(source, amount);
+        }
         // 破防：受伤 ×1.5（护甲由属性承载，破防期由这里补足「护甲归零」的体感）
         if (this.exposedTicks > 0) {
             amount *= 1.5F;

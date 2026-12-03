@@ -180,11 +180,81 @@ public final class NorthstarPlanetAddonGameTests {
         }
     }
 
+    /**
+     * 水星 Boss 不使用护甲板体系（设计案：全身命中判定一致，只有破防才是输出窗口）。
+     *
+     * <p>守三件事：</p>
+     * <ol>
+     *   <li>{@code usesArmorPlates() == false} 且板数为 0 —— 伤害管线才会走「无板 = 全额」分支，
+     *       否则会掉进金星那套「无板只剩 5% 刮痧」；</li>
+     *   <li>墨丘利撞锚钉仍然是「硬直 + 破防」这套入口，破防倍率照旧 ×1.5；</li>
+     *   <li>雅努斯破防期护甲归零（它没有护甲板，原版护甲就是唯一常驻减伤）。</li>
+     * </ol>
+     */
+    @GameTest(template = "hephaestus_arena", timeoutTicks = 120)
+    public static void mercuryBossesHaveNoArmorPlates(GameTestHelper helper) {
+        var mercurius = helper.spawn(
+                com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes.MERCURIUS.get(),
+                new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 8.5D));
+        var janus = helper.spawn(
+                com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes.JANUS.get(),
+                new net.minecraft.world.phys.Vec3(14.5D, 3.0D, 8.5D));
+
+        for (var boss : new com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity[]{mercurius, janus}) {
+            helper.assertTrue(!boss.usesArmorPlates(), boss.getType() + " 不应使用护甲板体系");
+            helper.assertTrue(boss.getPlateCount() == 0, boss.getType() + " 护甲板数应为 0，实际=" + boss.getPlateCount());
+            helper.assertTrue(!boss.hasLivingPlate(), boss.getType() + " 不应有存活护甲板");
+            helper.assertTrue(boss.getTotalPlateHp() == 0.0F, boss.getType() + " 护甲板总血量应为 0");
+        }
+
+        // 墨丘利：撞锚钉 = 硬直 2 秒 + 破防 2 秒（入口没被移除）
+        mercurius.onDashImpact(true);
+        helper.assertTrue(mercurius.getExposedTicks() > 0, "撞锚钉必须进入破防");
+        helper.assertTrue(mercurius.isStunned(), "撞锚钉必须硬直");
+
+        // 雅努斯：破防期护甲归零（护甲档位在 aiStep 里每 20 tick 校准）
+        janus.expose(200);
+        helper.runAfterDelay(25L, () -> {
+            var armor = janus.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+            helper.assertTrue(armor != null && armor.getBaseValue() <= 1.0E-4D,
+                    "雅努斯破防期护甲必须归零，实际=" + (armor == null ? "null" : armor.getBaseValue()));
+            helper.succeed();
+        });
+    }
+
     /*
      * 注：原本想在这里用 helper.makeMockServerPlayerInLevel() 验证「巨像会主动锁定附近的玩家」，
      * 但这套整合里的 Create 会在添加假玩家时发送 create:sync_edge_group 自定义包，无连接直接抛异常，
      * 与测试目标无关。锁定逻辑（getEntitiesOfClass(Player.class, 48 格) + setTarget）改由人工在游戏内确认。
      */
+
+    /**
+     * 回归：处决类伤害必须能杀死 Boss。
+     *
+     * <p>{@code /kill}、{@code bosskill} 一类的指令走 {@code LivingEntity#kill()} =
+     * {@code hurt(genericKill, Float.MAX_VALUE)}。{@code genericKill} 没有实体来源，曾被打包成
+     * {@code ENVIRONMENT} 在 {@code BossDamagePipeline} 第 2 步整条丢弃（事件 setCanceled），
+     * 于是「指令显示成功、Boss 一点血都不掉」。这里直接调 kill() 守住这条路径。</p>
+     */
+    @GameTest(template = "hephaestus_arena", timeoutTicks = 100)
+    public static void executeDamageKillsBoss(GameTestHelper helper) {
+        var janus = helper.spawn(
+                com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes.JANUS.get(),
+                new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 8.5D));
+        var mercurius = helper.spawn(
+                com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes.MERCURIUS.get(),
+                new net.minecraft.world.phys.Vec3(14.5D, 3.0D, 8.5D));
+
+        helper.runAfterDelay(2L, () -> {
+            janus.kill();
+            mercurius.kill();
+            helper.assertTrue(janus.isDeadOrDying() || janus.isRemoved(),
+                    "LivingEntity#kill() 必须能处决雅努斯（/kill、bosskill 走的就是这条路径）");
+            helper.assertTrue(mercurius.isDeadOrDying() || mercurius.isRemoved(),
+                    "LivingEntity#kill() 必须能处决墨丘利");
+            helper.succeed();
+        });
+    }
 
     private NorthstarPlanetAddonGameTests() {
     }

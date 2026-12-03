@@ -130,7 +130,7 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
     private long stolenExpiry;
 
     public MercuriusEntity(EntityType<? extends MercuriusEntity> type, Level level) {
-        super(type, level, 2, 40.0F, BossEvent.BossBarColor.YELLOW);
+        super(type, level, 0, 0.0F, BossEvent.BossBarColor.YELLOW);
         this.xpReward = 260;
     }
 

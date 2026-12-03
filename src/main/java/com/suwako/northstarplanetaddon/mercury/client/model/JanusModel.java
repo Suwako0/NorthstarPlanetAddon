@@ -12,17 +12,19 @@ import software.bernie.geckolib.model.GeoModel;
  *
  * <h2>三张同 UV 的贴图，按状态切换</h2>
  * <ul>
- *   <li>{@code janus.png} —— 昼面：<b>整只模型（含肩甲、手臂、冠、基座）火焰橙</b>，只有背面那张脸是冰蓝的</li>
- *   <li>{@code janus_night.png} —— 夜面：<b>整只模型（含基座、肩甲、冠、手臂）全部冰蓝</b>，
- *       只有背面那张脸保持火焰橙 —— 与昼面的颜色分布正好相反</li>
- *   <li>{@code janus_exposed.png} —— 破防：灰烬金 + 石壳冷裂 + 白热缝隙（两种形态共用）</li>
+ *   <li>{@code janus.png} —— 昼面：暖白金分块装甲 + 铜金饰边与铆钉 + 熔金日轮核心（橙 / 亮黄），
+ *       灰蓝机械核心与深色枪杆作暗部</li>
+ *   <li>{@code janus_night.png} —— 夜面：同一套分块换成冷调 —— 霜蓝装甲、深海军蓝核心、
+ *       冰银饰边、冰青（#8FE3FF）光缝与月青日轮，轮廓与昼夜一致只换配色</li>
+ *   <li>{@code janus_exposed.png} —— 破防：灰烬石壳 + 烧蚀铜金 + 白热缝隙（两种形态共用）</li>
  * </ul>
  *
  * <p>三张图共用一套 UV，换图不会破坏任何映射。切换依据是实体同步位：
  * {@link JanusEntity#isDayFormSynced()} 与 {@link JanusEntity#isExposedSynced()}。</p>
  *
- * <p>模型：{@code geo/entity/janus.geo.json} —— 13 根骨骼 / 282 个方块，建模按 2 倍尺度（约 129 单位高），
- * 渲染时 ×0.5 缩回设计案的 4.0 格。</p>
+ * <p>模型：{@code geo/entity/janus.geo.json} —— 机械日轮神像（白金装甲 + 金饰 + 熔金核心 + 头顶光环 +
+ * 右手长枪 + 左手金链 + 浮空石座），37 根骨骼 / 278 个方块，按 2 倍尺度建（约 131 单位高），
+ * 渲染时 ×0.5 缩回设计案的 4.1 格。昼夜只换贴图，几何只有一套。</p>
  */
 public class JanusModel extends GeoModel<JanusEntity> {
 

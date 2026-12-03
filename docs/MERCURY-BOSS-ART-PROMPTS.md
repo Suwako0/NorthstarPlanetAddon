@@ -166,7 +166,94 @@ clean line art, readable layered armor, high detail, no background
 
 ---
 
-## 3. 雅努斯 Janus（主 Boss）
+## 3. 雅努斯 Janus（Minecraft 风格 · 现行）
+
+> 与墨丘利同一套「方块风」写法：**只写外形要点和比例，不追求写实细节**，出的图能直接照着搭方块。
+> 详细机械设定（可选，用于更精细的一版）见 `JANUS-MECH-CONCEPT-PROMPTS.md`。
+
+### 3.1 形象要点
+
+- 水星双 Boss：**宽肩窄腰的方块机甲**，悬浮在圆盘上，头顶一圈大光环；
+- 形体像「**被压扁加宽的搬运机**」：肩极宽、腰收、腿粗短，没有任何曲面；
+- 胸口一枚**发光圆核**（太阳纹），是全身唯一的大面积亮点；
+- 右手竖握**长矛**，左前臂挂**环刃**（纯外观，不参与判定）；
+- 主色昼夜两套：**昼 = 米白 + 金 + 橙**，**夜 = 冷白 + 银 + 冰蓝**，发光部件不超过 10%。
+
+| 部件 | 造型要求 |
+|---|---|
+| 头 | 小方碑，无五官，只有一条横向发光眼缝；顶部悬浮一个大光环（直径约肩宽 0.8） |
+| 肩 | 两块**超大方形肩甲**，向外扩到肩宽约 2.2 格，带金色顶盖与两条通气发光口 |
+| 躯干 | 方块胸腔 + 分段腹甲，正中一枚发光圆核（半径约 0.5 格） |
+| 手臂 | 粗短机械臂：大臂方块 + 方肘 + 小臂方块 + 三指方手；右握长矛 |
+| 腿 | 粗短机械腿：大腿方块 + 膝盖方块 + 小腿方块；站姿略外八 |
+| 脚 | 宽脚掌 + 三根方爪，脚底离地半格（悬浮） |
+| 底座 | 金属圆盘：一圈方环 + 12 个小方喷口 + 中央一格宽能量柱 |
+| 武器 | 右手长矛（细长方杆 + 亮色方尖）；左臂环刃（一圈方块拼的圆环） |
+
+### 3.2 三视图
+
+**中文正片**
+
+```text
+[基础块，身高改成 4.0 格、肩宽 2.2 格] +
+角色三视图设定稿：正面、侧面、背面并排，同一比例、同一站姿，正交投影，纯浅灰背景，不画环境；
+角色是一台 Minecraft 方块风的机械裁判体：身高 4 格，肩极宽（2.2 格）、腰收窄、腿粗短；
+头部是小方碑，只有一条横向发光眼缝，头顶悬浮一个直径约 1.2 格的光环，光环中央一颗发光球；
+两块超大方形肩甲向两侧外扩，肩甲顶部有金色薄板与两条发光通气口；
+方形胸腔正中一枚发光圆核（太阳辐纹），胸腔下方分段腹甲；
+粗短机械臂，方肘、方手三指，右手竖握一根细长矛，矛尖朝下；
+左前臂外侧挂一个方块拼成的圆环刃；
+粗短机械腿，膝盖方块突出，脚是宽脚掌加三根方爪，悬空半格；
+脚下是一个金属圆盘：一圈方块环、12 个方喷口、中央一格宽能量柱；
+配色：米白（#E6DFCE）约 50%、冷灰（#55565C）约 30%、金（#C08A45）约 12%、橙色发光（#FF8A1E）不超过 8%；
+右侧附一条 4 格身高标尺，下方附色板条：主色 #E6DFCE、次色 #55565C、边饰 #C08A45、能量 #FF8A1E；
+线条清晰、方块感强、结构可读、无背景
+```
+
+**English tag 版**
+
+```text
+character turnaround sheet, orthographic front view, side view, back view side by side,
+same scale, same stance, plain light grey background, no perspective distortion,
+blocky Minecraft-style mechanical arbiter, 4 blocks tall, very wide shoulders (2.2 blocks), narrow waist,
+short thick legs, small monolith head with a single glowing horizontal eye slit,
+large thin halo ring floating above the head with a glowing orb at its center,
+two oversized square shoulder pauldrons with gold top plates and glowing vents,
+square chest with a glowing circular sunburst core, segmented ab plates,
+short thick mechanical arms with blocky elbows and three-finger hands,
+right hand holding a vertical long spear, left forearm carrying a blocky ring blade,
+wide clawed feet with three blocky toes, floating half a block above a metal disc,
+metal disc base with a ring of blocks, twelve small square thrusters and a central energy column,
+warm ivory #E6DFCE 50%, cool grey #55565C 30%, gold #C08A45 12%, orange emissive #FF8A1E under 8%,
+height ruler labelled 4 blocks on the right, color swatch strip below,
+clean blocky shapes, readable silhouette, no background
+```
+
+### 3.3 昼夜两副配色（同一几何，只换颜色）
+
+| 状态 | 装甲 | 骨架 | 边饰 | 发光 |
+|---|---|---|---|---|
+| 昼面 | `#E6DFCE` 米白 | `#55565C` 冷灰 | `#C08A45` 金 | `#FF8A1E` 橙 |
+| 夜面 | `#DCE6F0` 冷白 | `#3E4A57` 深蓝灰 | `#9FB3C4` 银 | `#7FE3E0` 冰蓝 |
+| 破防 | `#7B7466` 灰烬 | `#1A1A1A` 近黑 | `#6B5A2A` 暗金 | `#FFF0B0` 白热 |
+
+追加词：昼面加 `warm orange energy`，夜面加 `ice cyan energy, frost vapor`，破防加 `cracked armor, white-hot seams`。
+
+### 3.4 一句话版
+
+```text
+three-view blocky Minecraft mech turnaround, 4 blocks tall, very wide square pauldrons, narrow waist,
+small monolith head with one glowing eye slit and a halo ring above, glowing sunburst chest core,
+short thick limbs, wide clawed feet, metal disc base with thrusters, long spear and blocky ring blade,
+ivory + grey + gold with orange emissive seams, orthographic, plain grey background
+```
+
+---
+## 3-旧. 雅努斯 Janus（石雕双面神，已作废）
+
+> **已作废（v4）**：本节的石雕双面神像方向被否掉，机械风重制版见
+> [`JANUS-MECH-CONCEPT-PROMPTS.md`](JANUS-MECH-CONCEPT-PROMPTS.md)。
+> 下面的旧提示词仅留档，不要再用。
 
 ### 3.1 形象要点
 

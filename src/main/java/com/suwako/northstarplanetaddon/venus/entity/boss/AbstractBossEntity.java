@@ -357,6 +357,16 @@ public abstract class AbstractBossEntity extends Monster {
         return this.getTotalPlateHp() > 1.0E-4F;
     }
 
+    /**
+     * 这只 Boss 是否使用护甲板体系。
+     *
+     * <p>金星三 Boss = true；水星三 Boss 一律 false（设计案：不要护甲板，全身命中判定一致，
+     * 只有破防状态才是输出窗口）。伤害管线用这个开关决定「无板时全额」还是「无板时 5% 刮痧」。</p>
+     */
+    public boolean usesArmorPlates() {
+        return this.plateHp.length > 0;
+    }
+
     public float getTotalPlateHp() {
         float total = 0.0F;
         for (float hp : this.plateHp) {

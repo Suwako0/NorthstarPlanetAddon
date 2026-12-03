@@ -75,6 +75,26 @@ for tex in project.get("textures", []):
     written.append((name, os.path.getsize(path)))
 print("textures ->", written)
 
+# ---------------- 发光遮罩归一化 ----------------
+# GeckoLib 的 AutoGlowingTexture 按 `<贴图>_glowmask.png` 的 alpha 裁剪自发光层。
+# Blockbench 导出的遮罩是「不透明黑底」，alpha 全 255 → 裁剪失效 → 整个模型被当成发光层重绘，
+# 开光影时 emissive bloom 会把画面糊白。这里强制：亮像素 alpha=255，其余 alpha=0 且 RGB=0。
+try:
+    from PIL import Image
+
+    for name, _size in written:
+        if not name.endswith("_glowmask"):
+            continue
+        path = os.path.join(TEX_DIR, name + ".png")
+        image = Image.open(path).convert("RGBA")
+        source = image.get_flattened_data() if hasattr(image, "get_flattened_data") else image.getdata()
+        pixels = [(r, g, b, 255) if max(r, g, b) > 32 else (0, 0, 0, 0) for r, g, b, _a in source]
+        image.putdata(pixels)
+        image.save(path)
+        print("   glowmask alpha normalised ->", name)
+except ImportError:
+    print("   [WARN] Pillow 不可用，发光遮罩未归一化（会导致光影下暴亮）")
+
 # ---------------- 修正 geo identifier ----------------
 with open(GEO, encoding="utf-8") as fh:
     geo = json.load(fh)

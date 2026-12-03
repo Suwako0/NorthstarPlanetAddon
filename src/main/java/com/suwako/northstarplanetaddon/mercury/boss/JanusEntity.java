@@ -109,7 +109,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
     private int formSwitchTicks;
 
     public JanusEntity(EntityType<? extends JanusEntity> type, Level level) {
-        super(type, level, 2, 120.0F, BossEvent.BossBarColor.PURPLE);
+        super(type, level, 0, 0.0F, BossEvent.BossBarColor.PURPLE);
         this.xpReward = 320;
     }
 
@@ -262,12 +262,13 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             this.checkNaturalWindow();
         }
 
-        // 护甲档位：常态翻倍，破防期归零
+        // 护甲档位：设计案 12（昼）/ 10（夜），破防期归零。雅努斯没有护甲板，
+        // 这层原版护甲就是他唯一的常驻减伤。
         if (this.tickCount % 20 == 0) {
             var armor = this.getAttribute(Attributes.ARMOR);
             if (armor != null) {
                 double base = this.dayForm ? DAY_ARMOR : NIGHT_ARMOR;
-                double target = this.isExposed() ? 0.0D : base * 2.0D;
+                double target = this.isExposed() ? 0.0D : base;
                 if (Math.abs(armor.getBaseValue() - target) > 1.0E-4D) {
                     armor.setBaseValue(target);
                 }
