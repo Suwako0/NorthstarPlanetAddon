@@ -11,7 +11,9 @@ import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleEndpointSide
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleError;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteSavedData;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.RocketLoadingPlatformRegistry;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState;
+import com.suwako.northstarplanetaddon.industry.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
@@ -103,7 +105,8 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
                     "", BlockPos.ZERO, "", BlockPos.ZERO,
                     IndustryConfig.defaultDwellTicks(), 0L, IndustryConfig.reservePercent(),
                     0, 0, 0, "", false, false, -1, ShuttleEndpointSide.UNKNOWN.ordinal(),
-                    0, 0, "", "");
+                    0, 0, "", "",
+                    false, ShuttleStatusPayload.NO_LOADING_PLATFORM, BlockPos.ZERO, false, false);
         }
 
         ShuttleRuntime runtime = ShuttleTickHandler.runtimeOf(route.routeId());
@@ -129,6 +132,17 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
             rocketPresent = runtime.rocketId != null;
         }
 
+        GlobalPos platformPos = route.loadingPlatformPos();
+        int platformDirection = ShuttleStatusPayload.NO_LOADING_PLATFORM;
+        if (platformPos != null && platformPos.dimension().equals(level.dimension())) {
+            for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
+                if (worldPosition.relative(direction).equals(platformPos.pos())) {
+                    platformDirection = direction.ordinal();
+                    break;
+                }
+            }
+        }
+
         return new ShuttleStatusPayload(worldPosition, ShuttleStatusPayload.KIND_CONTROLLER,
                 true, route.enabled(), route.redstonePowered(), route.state(), route.error(),
                 dimA, posA, dimB, posB,
@@ -139,7 +153,11 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
                 runtime == null || runtime.fuel == null ? "" : runtime.fuel.toString(),
                 rocketPresent, route.rocketIdentity() != null, rocketStatus,
                 route.currentEndpoint().ordinal(),
-                0, 0, "", "");
+                0, 0, "", "",
+                platformPos != null, platformDirection,
+                platformPos == null ? BlockPos.ZERO : platformPos.pos(),
+                runtime != null && runtime.loadingRequired,
+                runtime != null && runtime.loadingComplete);
     }
 
     /** 把快照推给所有打开了本控制器界面的玩家（每 10 tick 一次，代价可忽略）。 */
@@ -162,9 +180,53 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
         ShuttleRouteSavedData data = ShuttleRouteSavedData.get(serverLevel.getServer());
         ShuttleRouteData route = ensureRoute(data);
         updateRedstoneState(route, data);
+        detectLoadingPlatform(serverLevel, route, data);
 
         if (serverLevel.getGameTime() % 10L == 0L) {
             sendStatusToViewers();
+        }
+    }
+
+    /**
+     * 检测相邻的火箭装卸平台并写进航线数据（需求 §1）。
+     *
+     * <p>一个控制器只绑一个平台：找到第一台相邻平台就绑定并停止扫描；
+     * 相邻平台都被拆掉时清空绑定，状态机随即回到原始逻辑（需求 §2）。</p>
+     */
+    private void detectLoadingPlatform(ServerLevel serverLevel, ShuttleRouteData route, ShuttleRouteSavedData data) {
+        GlobalPos here = GlobalPos.of(level.dimension(), worldPosition);
+
+        // 已绑定：确认那台平台仍然相邻（方块还在），否则解除。
+        GlobalPos bound = route.loadingPlatformPos();
+        if (bound != null) {
+            if (bound.dimension().equals(level.dimension()) && level.isLoaded(bound.pos())
+                    && level.getBlockState(bound.pos()).is(ModBlocks.ROCKET_LOADING_PLATFORM.get())) {
+                return;
+            }
+            route.setLoadingPlatformPos(null);
+            data.markDirty();
+        }
+
+        // 找第一个相邻装卸平台。
+        for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
+            BlockPos neighbor = worldPosition.relative(direction);
+            if (!level.isLoaded(neighbor)) {
+                continue;
+            }
+            if (level.getBlockState(neighbor).is(ModBlocks.ROCKET_LOADING_PLATFORM.get())) {
+                GlobalPos platformPos = GlobalPos.of(level.dimension(), neighbor);
+                RocketLoadingPlatformRegistry registry = RocketLoadingPlatformRegistry.get(serverLevel.getServer());
+                // 认领：平台被别的控制器占用、或本控制器已经绑了另一台平台时都不成立（一个控制器只绑一个）。
+                if (!registry.claim(platformPos, here)) {
+                    continue;
+                }
+                route.setLoadingPlatformPos(platformPos);
+                data.markDirty();
+                IndustryModule.LOGGER.info("[industry] 航线 {} 绑定火箭装卸平台 {} @ {}（{} 方向）",
+                        route.routeId(), platformPos.dimension().location(),
+                        platformPos.pos(), direction.getName());
+                return;
+            }
         }
     }
 

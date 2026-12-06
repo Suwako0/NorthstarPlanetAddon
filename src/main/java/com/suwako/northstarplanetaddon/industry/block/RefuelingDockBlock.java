@@ -2,6 +2,7 @@ package com.suwako.northstarplanetaddon.industry.block;
 
 import com.mojang.serialization.MapCodec;
 import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEntity;
+import com.suwako.northstarplanetaddon.industry.machine.UiMachine;
 import com.suwako.northstarplanetaddon.industry.menu.RefuelingDockMenu;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.RefuelingDockRegistry;
@@ -15,10 +16,12 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -40,10 +43,11 @@ import org.jetbrains.annotations.Nullable;
  * <p>整块为实心立方体：自动航线的目的地是“接口坐标的绝对坐标着陆”，
  * 火箭会落在接口正上方，因此它同时充当着陆平台。</p>
  *
- * <p>右键打开界面（别名、缓存燃料、端点归属、火箭识别状态）。
+ * <p>右键（与其余工业元件统一，不再有长按）：手持非扳手 = 打开界面（别名、缓存燃料、
+ * 端点归属、火箭识别状态），手持扳手 = 旋转 / 潜行拆除。
  * <b>端点绑定不在方块上右键完成</b>，而是在自动航线控制器的界面里直接选择本接口。</p>
  */
-public class RefuelingDockBlock extends BaseEntityBlock {
+public class RefuelingDockBlock extends BaseEntityBlock implements UiMachine {
 
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
     public static final MapCodec<RefuelingDockBlock> CODEC = simpleCodec(RefuelingDockBlock::new);
@@ -74,24 +78,21 @@ public class RefuelingDockBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
-                                               BlockHitResult hitResult) {
-        if (level.isClientSide()) {
-            return InteractionResult.SUCCESS;
-        }
-        if (!(level.getBlockEntity(pos) instanceof RefuelingDockBlockEntity dock)) {
-            return InteractionResult.PASS;
-        }
-        if (!(player instanceof ServerPlayer serverPlayer)) {
-            return InteractionResult.CONSUME;
-        }
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                              Player player, InteractionHand hand, BlockHitResult hitResult) {
+        return UiMachine.handleUseItemOn(this, stack, state, level, pos, player);
+    }
 
+    @Override
+    public void openUi(ServerPlayer player, BlockPos pos) {
+        if (!(player.level().getBlockEntity(pos) instanceof RefuelingDockBlockEntity dock)) {
+            return;
+        }
         MenuProvider provider = new SimpleMenuProvider(
                 (containerId, inventory, p) -> new RefuelingDockMenu(containerId, inventory, pos),
                 Component.translatable("block.northstar_planet_addon.refueling_dock"));
-        serverPlayer.openMenu(provider, buffer -> buffer.writeBlockPos(pos));
-        dock.sendStatus(serverPlayer);
-        return InteractionResult.CONSUME;
+        player.openMenu(provider, buffer -> buffer.writeBlockPos(pos));
+        dock.sendStatus(player);
     }
 
     @Override

@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8.5",
+  "compatibilityLevel": "JAVA_21",
+  "package": "com.suwako.northstarplanetaddon.industry.mixin",
+  "mixins": [
+    "NorthstarOxygenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

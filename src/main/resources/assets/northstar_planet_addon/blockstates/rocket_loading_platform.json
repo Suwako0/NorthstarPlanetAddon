@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "northstar_planet_addon:block/rocket_loading_platform" },
+    "facing=east": { "model": "northstar_planet_addon:block/rocket_loading_platform", "y": 90 },
+    "facing=south": { "model": "northstar_planet_addon:block/rocket_loading_platform", "y": 180 },
+    "facing=west": { "model": "northstar_planet_addon:block/rocket_loading_platform", "y": 270 }
+  }
+}

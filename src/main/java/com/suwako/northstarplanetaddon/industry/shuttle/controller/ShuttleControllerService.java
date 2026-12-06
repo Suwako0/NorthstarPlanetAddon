@@ -3,10 +3,12 @@ package com.suwako.northstarplanetaddon.industry.shuttle.controller;
 import com.lightning.northstar.contraption.rocket.RocketContraptionEntity;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEntity;
+import com.suwako.northstarplanetaddon.industry.blockentity.RocketLoadingPlatformBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.ShuttleControllerBlockEntity;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
 import com.suwako.northstarplanetaddon.industry.network.ShuttleActionPayload;
 import com.suwako.northstarplanetaddon.industry.network.ShuttleBindOptionsPayload;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.LoadingPlatformMode;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.RefuelingDockRegistry;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleEndpointSide;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleError;
@@ -81,6 +83,8 @@ public final class ShuttleControllerService {
             handleControllerAction(player, controller, payload);
         } else if (blockEntity instanceof RefuelingDockBlockEntity dock) {
             handleDockAction(player, dock, payload);
+        } else if (blockEntity instanceof RocketLoadingPlatformBlockEntity platform) {
+            handleLoadingPlatformAction(player, platform, payload);
         }
     }
 
@@ -367,6 +371,34 @@ public final class ShuttleControllerService {
         message(player, "gui.northstar_planet_addon.shuttle.msg.retried");
         controller.sendStatusToViewers();
         sendOptions(player, controller, route);
+    }
+
+    // ------------------------------------------------------------------ 装卸平台动作
+
+    /**
+     * 火箭装卸平台的界面操作：切模式 / 调等待时长 / 请求刷新。
+     *
+     * <p>平台与控制器一样是"玩家在界面上配置"的元件，所有改动都在服务端落到方块实体，
+     * 客户端只发请求。</p>
+     */
+    private static void handleLoadingPlatformAction(ServerPlayer player, RocketLoadingPlatformBlockEntity platform,
+                                                    ShuttleActionPayload payload) {
+        switch (payload.action()) {
+            case ShuttleActionPayload.ACTION_REQUEST_STATUS,
+                 ShuttleActionPayload.ACTION_LOADING_PLATFORM_REQUEST_STATUS -> {
+                platform.sendStatus(player);
+                return;
+            }
+            case ShuttleActionPayload.ACTION_LOADING_PLATFORM_TOGGLE_MODE -> platform.toggleMode();
+            case ShuttleActionPayload.ACTION_LOADING_PLATFORM_SET_MODE ->
+                    platform.setMode(LoadingPlatformMode.byOrdinal(payload.value()));
+            case ShuttleActionPayload.ACTION_LOADING_PLATFORM_ADJUST_WAIT ->
+                    platform.adjustWaitSeconds(payload.value());
+            default -> {
+                return;
+            }
+        }
+        platform.sendStatus(player);
     }
 
     // ------------------------------------------------------------------ 加注接口动作

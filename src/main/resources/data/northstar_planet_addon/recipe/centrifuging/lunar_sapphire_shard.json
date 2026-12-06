@@ -1,0 +1,17 @@
+{
+  "type": "northstar_planet_addon:centrifuging",
+  "input": {
+    "item": "northstar:lunar_sapphire_shard"
+  },
+  "input_count": 1,
+  "fluid_output": {
+    "id": "northstar_planet_addon:lunar_extract",
+    "amount": 250
+  },
+  "item_output": {
+    "id": "northstar_planet_addon:lunar_silicate_residue",
+    "count": 1
+  },
+  "processing_time": 300,
+  "requires_vacuum": true
+}

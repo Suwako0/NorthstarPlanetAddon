@@ -1,0 +1,40 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "T": {
+      "item": "northstar:titanium_ingot"
+    },
+    "S": {
+      "item": "create:shaft"
+    },
+    "G": {
+      "item": "create:large_cogwheel"
+    },
+    "B": {
+      "item": "create:brass_casing"
+    },
+    "M": {
+      "item": "create:precision_mechanism"
+    },
+    "F": {
+      "item": "create:fluid_pipe"
+    },
+    "I": {
+      "item": "create:iron_sheet"
+    }
+  },
+  "pattern": [
+    " T T ",
+    " S G ",
+    "B M F",
+    "  S  ",
+    "  I  "
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:titanium_centrifuge"
+  },
+  "show_notification": false
+}

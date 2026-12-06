@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "northstar_planet_addon:cosmic_alloy_helmet",
+    "northstar_planet_addon:cosmic_alloy_chestplate",
+    "northstar_planet_addon:cosmic_alloy_leggings",
+    "northstar_planet_addon:cosmic_alloy_boots"
+  ]
+}

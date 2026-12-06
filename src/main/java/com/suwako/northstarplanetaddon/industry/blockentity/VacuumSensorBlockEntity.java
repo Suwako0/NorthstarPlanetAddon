@@ -1,0 +1,208 @@
+package com.suwako.northstarplanetaddon.industry.blockentity;
+
+import com.suwako.northstarplanetaddon.industry.block.VacuumSensorBlock;
+import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
+import com.suwako.northstarplanetaddon.industry.vacuum.LocalVacuumIndex;
+import com.suwako.northstarplanetaddon.industry.vacuum.VacuumApi;
+import com.suwako.northstarplanetaddon.industry.vacuum.VacuumScan;
+import com.suwako.northstarplanetaddon.industry.vacuum.VacuumStatus;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+
+/**
+ * 真空传感器方块实体。
+ *
+ * <p>纯只读的检测设备：不接动力、不登记真空区域。它做两件事：</p>
+ * <ol>
+ *   <li>把「所在格子是否真空」写回 {@link VacuumSensorBlock#POWERED} 并主动推红石更新
+ *       （需求 3.1.2：状态变化时主动更新红石信号）；</li>
+ *   <li>顺便把「探头前方空间的密闭/体积」算出来存进 {@code status} / {@code spaceSize}，
+ *       给玩家在装真空装置之前试气密用。</li>
+ * </ol>
+ *
+ * <p>刷新时机：每 10 tick 一次；另外 {@link LocalVacuumIndex#revision()} 变化（有装置 publish/withdraw）
+ * 或邻块变化（{@link #requestImmediateCheck()}）时立刻补一次。</p>
+ */
+public class VacuumSensorBlockEntity extends BlockEntity {
+
+    /** 常规轮询间隔（tick）。 */
+    private static final int CHECK_INTERVAL_TICKS = 10;
+    /** 试气密扫描的容量上限（取最高档位的 125 格）。 */
+    private static final int DIAGNOSTIC_CAPACITY = 125;
+
+    private VacuumStatus status = VacuumStatus.OFF;
+    private boolean vacuum;
+    private int spaceSize;
+    private int tickCounter;
+    private long lastRevision = Long.MIN_VALUE;
+    private boolean checkRequested = true;
+
+    public VacuumSensorBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.VACUUM_SENSOR.get(), pos, state);
+    }
+
+    /** 服务端每 tick 调用（由方块 ticker 转发）。 */
+    public void serverTick() {
+        if (level == null || level.isClientSide()) {
+            return;
+        }
+        tickCounter++;
+        long revision = LocalVacuumIndex.revision();
+        boolean due = tickCounter >= CHECK_INTERVAL_TICKS;
+        if (!due && !checkRequested && revision == lastRevision) {
+            return;
+        }
+        if (due) {
+            tickCounter = 0;
+        }
+        checkRequested = false;
+        lastRevision = revision;
+        checkVacuum();
+    }
+
+    /** 邻块变化 / 被放置时要求下一 tick 立刻复核一次。 */
+    public void requestImmediateCheck() {
+        checkRequested = true;
+    }
+
+    private void checkVacuum() {
+        Level level = this.level;
+        if (level == null) {
+            return;
+        }
+        // 传感器自己是实心方块，永远不在真空区域里（真空区域只包含空气格）。
+        // 要测的是它「探头前方」那格：贴合面的反面；前方被堵时退化为检查其余五个邻格。
+        BlockPos probe = probePos();
+        boolean nowVacuum = VacuumApi.isVacuum(level, probe);
+        if (com.suwako.northstarplanetaddon.industry.config.IndustryConfig.debugVacuumScan()) {
+            com.suwako.northstarplanetaddon.industry.IndustryModule.LOGGER.info(
+                    "[industry] vacuum sensor {} probe={} block={} vacuum={} powered={}",
+                    worldPosition, probe, level.getBlockState(probe).getBlock(), nowVacuum,
+                    getBlockState().getValue(VacuumSensorBlock.POWERED));
+        }
+        if (nowVacuum != vacuum) {
+            vacuum = nowVacuum;
+            setChanged();
+        }
+
+        BlockState state = getBlockState();
+        if (state.hasProperty(VacuumSensorBlock.POWERED)
+                && state.getValue(VacuumSensorBlock.POWERED) != nowVacuum) {
+            Direction facing = state.getValue(VacuumSensorBlock.FACING);
+            // 和拉杆一样用 UPDATE_ALL 走一遍邻居通知；再显式通知自己四周，
+            // 让贴着传感器的红石线/红石灯立刻拿到新信号。
+            level.setBlock(worldPosition, state.setValue(VacuumSensorBlock.POWERED, nowVacuum),
+                    Block.UPDATE_ALL);
+            Block block = state.getBlock();
+            level.updateNeighborsAt(worldPosition, block);
+            level.updateNeighborsAt(worldPosition.relative(facing), block);
+            setChanged();
+        }
+
+        refreshDiagnostics(level);
+    }
+
+    /**
+     * 传感器「探头前方」那一格。
+     *
+     * <p>传感器自己是实心方块，永远不会落在真空区域里（真空区域只登记空气格），
+     * 所以判定不能用自己的位置 —— 这是上一版完全不出红石的根因。
+     * 前方 = 贴合面的反面（它插在墙上，探头朝房间）。前方不是空气时退化为
+     * 「任一处于真空的邻格」，避免传感器被埋住就彻底失效。</p>
+     */
+    public BlockPos probePos() {
+        BlockState state = getBlockState();
+        if (!state.hasProperty(VacuumSensorBlock.FACING)) {
+            return worldPosition;
+        }
+        Direction facing = state.getValue(VacuumSensorBlock.FACING);
+        BlockPos front = worldPosition.relative(facing.getOpposite());
+        if (level == null) {
+            return front;
+        }
+        if (level.getBlockState(front).isAir()) {
+            return front;
+        }
+        for (Direction direction : Direction.values()) {
+            if (direction == facing) {
+                continue;
+            }
+            BlockPos neighbour = worldPosition.relative(direction);
+            if (level.getBlockState(neighbour).isAir() && VacuumApi.isVacuum(level, neighbour)) {
+                return neighbour;
+            }
+        }
+        return front;
+    }
+
+    /** 试气密：扫探头前方（贴合面的反面）那一格。 */
+    private void refreshDiagnostics(Level level) {
+        BlockState state = getBlockState();
+        if (!state.hasProperty(VacuumSensorBlock.FACING)) {
+            return;
+        }
+        BlockPos front = probePos();
+        VacuumScan.Result result = VacuumScan.scan(level, front, DIAGNOSTIC_CAPACITY);
+
+        VacuumStatus newStatus;
+        if (vacuum) {
+            newStatus = VacuumStatus.WORKING;
+        } else if (result.unloaded()) {
+            newStatus = VacuumStatus.OFF;
+        } else if (result.tooLarge()) {
+            newStatus = VacuumStatus.TOO_LARGE;
+        } else if (!result.sealed()) {
+            newStatus = VacuumStatus.NOT_SEALED;
+        } else {
+            newStatus = VacuumStatus.OFF;
+        }
+        int newSize = result.unloaded() ? spaceSize : result.size();
+        if (newStatus != status || newSize != spaceSize) {
+            status = newStatus;
+            spaceSize = newSize;
+            setChanged();
+        }
+    }
+
+    public VacuumStatus status() {
+        return status;
+    }
+
+    public boolean isVacuum() {
+        return vacuum;
+    }
+
+    public int spaceSize() {
+        return spaceSize;
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.putInt("Status", status.ordinal());
+        tag.putBoolean("Vacuum", vacuum);
+        tag.putInt("SpaceSize", spaceSize);
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        if (tag.contains("Status")) {
+            VacuumStatus[] values = VacuumStatus.values();
+            int ordinal = tag.getInt("Status");
+            status = ordinal >= 0 && ordinal < values.length ? values[ordinal] : VacuumStatus.OFF;
+        }
+        if (tag.contains("Vacuum")) {
+            vacuum = tag.getBoolean("Vacuum");
+        }
+        if (tag.contains("SpaceSize")) {
+            spaceSize = tag.getInt("SpaceSize");
+        }
+    }
+}

@@ -46,11 +46,41 @@ public record ShuttleStatusPayload(
         int bufferCapacity,
         String bufferFluid,
         /** 加注接口别名（控制器界面用不到时为空串）。 */
-        String alias
+        String alias,
+        /** 本控制器是否已经绑定了火箭装卸平台。 */
+        boolean loadingPlatformBound,
+        /** 绑定平台相对控制器的方向序号（-1 = 没有平台，见 {@link #loadingPlatformSideKey}）。 */
+        int loadingPlatformDirection,
+        /** 绑定平台的绝对坐标（界面显示用；没有时为 {@code BlockPos.ZERO}）。 */
+        BlockPos loadingPlatformPos,
+        /** 本程是否必须等装卸完成（绑了平台、且当前是始发站）。 */
+        boolean loadingRequired,
+        /** 装卸平台是否已经返回「装卸完成」结果。 */
+        boolean loadingDone
 ) implements CustomPacketPayload {
 
     public static final int KIND_CONTROLLER = 0;
     public static final int KIND_DOCK = 1;
+
+    /** 没有绑定装卸平台时的方向序号。 */
+    public static final int NO_LOADING_PLATFORM = -1;
+
+    /**
+     * 绑定平台相对控制器的方位<b>语言键</b>（界面显示「北 / 上 / 东 …」）。
+     *
+     * <p>刻意不用 {@code Direction#getName()}：那个返回 {@code "north"} 这种序列化名，
+     * 中文界面里会显示成英文。</p>
+     *
+     * @return 语言键；没有平台时是空串
+     */
+    public String loadingPlatformSideKey() {
+        if (loadingPlatformDirection < 0
+                || loadingPlatformDirection >= net.minecraft.core.Direction.values().length) {
+            return "";
+        }
+        net.minecraft.core.Direction direction = net.minecraft.core.Direction.values()[loadingPlatformDirection];
+        return "gui.northstar_planet_addon.direction." + direction.getName();
+    }
 
     public static final Type<ShuttleStatusPayload> TYPE = new Type<>(IndustryModule.id("shuttle_status"));
 
@@ -89,6 +119,11 @@ public record ShuttleStatusPayload(
         buf.writeVarInt(Math.max(0, payload.bufferCapacity));
         buf.writeUtf(payload.bufferFluid);
         buf.writeUtf(payload.alias, 64);
+        buf.writeBoolean(payload.loadingPlatformBound);
+        buf.writeByte(payload.loadingPlatformDirection);
+        buf.writeBlockPos(payload.loadingPlatformPos);
+        buf.writeBoolean(payload.loadingRequired);
+        buf.writeBoolean(payload.loadingDone);
     }
 
     private static ShuttleStatusPayload read(RegistryFriendlyByteBuf buf) {
@@ -118,10 +153,17 @@ public record ShuttleStatusPayload(
         int bufferCapacity = buf.readVarInt();
         String bufferFluid = buf.readUtf();
         String alias = buf.readUtf(64);
+        boolean loadingPlatformBound = buf.readBoolean();
+        int loadingPlatformDirection = buf.readByte();
+        BlockPos loadingPlatformPos = buf.readBlockPos();
+        boolean loadingRequired = buf.readBoolean();
+        boolean loadingDone = buf.readBoolean();
         return new ShuttleStatusPayload(pos, kind, routeExists, enabled, redstonePowered, state, error,
                 dimA, posA, dimB, posB,
                 dwellTicks, remainingDwell, reservePercent, currentMb, targetMb, requiredMb, fuelId,
-                rocketPresent, rocketBound, rocketStatus, side, bufferMb, bufferCapacity, bufferFluid, alias);
+                rocketPresent, rocketBound, rocketStatus, side, bufferMb, bufferCapacity, bufferFluid, alias,
+                loadingPlatformBound, loadingPlatformDirection, loadingPlatformPos,
+                loadingRequired, loadingDone);
     }
 
     private static <T> String ordinalName(T[] values, int ordinal) {

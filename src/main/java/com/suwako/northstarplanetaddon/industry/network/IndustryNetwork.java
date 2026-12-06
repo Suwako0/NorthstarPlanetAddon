@@ -24,6 +24,12 @@ public final class IndustryNetwork {
         registrar.playToClient(ShuttleBindOptionsPayload.TYPE, ShuttleBindOptionsPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> ShuttleBindOptionsCache.accept(payload)));
 
+        // 火箭装卸平台的界面快照（绑定 / 模式 / 等待时长 / 进度）。
+        registrar.playToClient(RocketLoadingPlatformStatusPayload.TYPE, RocketLoadingPlatformStatusPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> RocketLoadingPlatformStatusCache.accept(payload)));
+
+        // 工业原件的右键交互在方块自己的 useItemOn 里完成（扳手交给 Create 的扳手物品），
+        // 不再需要客户端长按判定与 C2S 交互包。
         registrar.playToServer(ShuttleActionPayload.TYPE, ShuttleActionPayload.STREAM_CODEC,
                 (payload, context) -> context.enqueueWork(() -> {
                     if (context.player() instanceof ServerPlayer player) {

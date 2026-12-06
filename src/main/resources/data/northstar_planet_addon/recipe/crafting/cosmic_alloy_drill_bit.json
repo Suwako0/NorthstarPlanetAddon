@@ -1,0 +1,34 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "northstar_planet_addon:cosmic_alloy_ingot"
+    },
+    {
+      "item": "northstar_planet_addon:cosmic_alloy_ingot"
+    },
+    {
+      "item": "northstar_planet_addon:cosmic_alloy_nugget"
+    },
+    {
+      "item": "northstar_planet_addon:cosmic_alloy_nugget"
+    },
+    {
+      "item": "northstar_planet_addon:cosmic_alloy_nugget"
+    },
+    {
+      "item": "northstar_planet_addon:cosmic_alloy_nugget"
+    },
+    {
+      "item": "create:shaft"
+    },
+    {
+      "item": "create:cogwheel"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:cosmic_alloy_drill_bit"
+  }
+}

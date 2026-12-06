@@ -1,11 +1,16 @@
 package com.suwako.northstarplanetaddon.industry;
 
 import com.mojang.logging.LogUtils;
+import com.suwako.northstarplanetaddon.industry.alloy.ModAlloyMaterials;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.registry.ModArmPoints;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlocks;
+import com.suwako.northstarplanetaddon.industry.registry.ModFluidTypes;
+import com.suwako.northstarplanetaddon.industry.registry.ModFluids;
 import com.suwako.northstarplanetaddon.industry.registry.ModItems;
 import com.suwako.northstarplanetaddon.industry.registry.ModMenus;
+import com.suwako.northstarplanetaddon.industry.registry.ModRecipes;
 import com.suwako.northstarplanetaddon.industry.registry.ModTabs;
 import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleTickHandler;
 import net.minecraft.resources.ResourceLocation;
@@ -18,11 +23,11 @@ import org.slf4j.Logger;
 /**
  * 北极星星球附属 - 工业 / Northstar Planet Addon - Industry。
  *
- * <p>本模块提供「自动往返火箭」工业线：</p>
+ * <p>本模块提供两条工业线：</p>
  * <ul>
- *   <li>{@code refueling_dock}（火箭加注接口）—— 停靠检测 + 燃料缓存与转移，两端各放一个；</li>
- *   <li>{@code shuttle_controller}（自动航线控制器）—— A↔B 航线配置与状态显示；</li>
- *   <li>服务端航线数据、状态机、Northstar 火箭适配层（见 {@code industry.shuttle}）。</li>
+ *   <li><b>自动往返火箭</b>：{@code refueling_dock}（火箭加注接口）+ {@code shuttle_controller}
+ *       （自动航线控制器）+ 服务端航线数据 / 状态机 / Northstar 适配层（{@code industry.shuttle}）；</li>
+ *   <li><b>真空与加工</b>：真空装置 / 真空传感器 / 钛离心机 / 纯净集矿器，宇宙合金材料与装备。</li>
  * </ul>
  *
  * <p>核心约束（与 {@code northstar_auto_shuttle_technical_spec.md} 一致）：</p>
@@ -51,11 +56,19 @@ public final class IndustryModule {
     /** 由 {@link com.suwako.northstarplanetaddon.NorthstarPlanetAddon} 在模组构造期间调用一次。 */
     public static void init(IEventBus modBus, ModContainer container) {
         // ---------------------------------------------------------- 注册表
+        // 顺序按依赖方向：流体类型 → 流体 → 方块 → 护甲材质 → 物品 → 方块实体 → 菜单 → 配方 → 页签。
+        ModFluidTypes.FLUID_TYPES.register(modBus);
+        ModFluids.FLUIDS.register(modBus);
         ModBlocks.BLOCKS.register(modBus);
+        ModAlloyMaterials.ARMOR_MATERIALS.register(modBus);
         ModItems.ITEMS.register(modBus);
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modBus);
         ModMenus.MENUS.register(modBus);
+        ModRecipes.RECIPE_TYPES.register(modBus);
+        ModRecipes.RECIPE_SERIALIZER.register(modBus);
         ModTabs.CREATIVE_TABS.register(modBus);
+        // Create 的内建注册表（机械动力臂交互点类型）：纯净集矿器要能被动力臂绑定（PLAN §4.5）。
+        ModArmPoints.register(modBus);
 
         // ---------------------------------------------------------- 配置
         // 服务端配置：航线数据与燃料转移只发生在服务端，客户端不需要读这些值。
@@ -66,7 +79,7 @@ public final class IndustryModule {
         // 航线状态机：每 tick 轻量推进、每 dockDetectionIntervalTicks 做一次停靠扫描。
         NeoForge.EVENT_BUS.register(ShuttleTickHandler.class);
 
-        LOGGER.info("[industry] 自动往返火箭工业线已装载：火箭加注接口 + 自动航线控制器");
+        LOGGER.info("[industry] 工业线已装载：自动往返火箭 + 真空/加工线");
     }
 
     public static ResourceLocation id(String path) {

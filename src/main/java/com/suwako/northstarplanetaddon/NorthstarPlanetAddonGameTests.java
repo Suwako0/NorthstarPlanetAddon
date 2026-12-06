@@ -256,6 +256,225 @@ public final class NorthstarPlanetAddonGameTests {
         });
     }
 
+    /**
+     * 火箭装卸平台 ↔ 自动航线控制器：相邻放置自动绑定、只绑一个、拆掉后解除。
+     *
+     * <p>防的是这几条需求回归：</p>
+     * <ol>
+     *   <li>平台放在控制器相邻方块 → 控制器自动绑定（不需要任何右键/界面操作）；</li>
+     *   <li>一个控制器只绑一个平台（第二台相邻平台不会顶掉第一台）；</li>
+     *   <li>平台被拆 → 绑定解除，控制器回到原始流程。</li>
+     * </ol>
+     *
+     * <p>不在这里测物品搬运：那需要一艘组装好的 Northstar 火箭（与 Create contraption 实体），
+     * 无头环境里不稳定；搬运逻辑由 {@code RocketLoadingService} 的逐格实现覆盖，
+     * 游戏内用真实火箭验收。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 40)
+    public static void loadingPlatformBindsToController(GameTestHelper helper) {
+        var controllerPos = new net.minecraft.core.BlockPos(3, 1, 3);
+        var platformPos = new net.minecraft.core.BlockPos(4, 1, 3);
+
+        helper.setBlock(controllerPos, com.suwako.northstarplanetaddon.industry.registry.ModBlocks.SHUTTLE_CONTROLLER.get());
+        helper.setBlock(platformPos, com.suwako.northstarplanetaddon.industry.registry.ModBlocks.ROCKET_LOADING_PLATFORM.get());
+
+        helper.runAfterDelay(3L, () -> {
+            var level = helper.getLevel();
+            var controller = (com.suwako.northstarplanetaddon.industry.blockentity.ShuttleControllerBlockEntity)
+                    helper.getBlockEntity(controllerPos);
+            var platform = (com.suwako.northstarplanetaddon.industry.blockentity.RocketLoadingPlatformBlockEntity)
+                    helper.getBlockEntity(platformPos);
+            var route = controller.route(
+                    com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteSavedData.get(level.getServer()));
+
+            helper.assertTrue(route.hasLoadingPlatform(),
+                    "相邻放置的装卸平台必须被控制器自动绑定");
+            helper.assertTrue(route.loadingPlatformPos().pos().equals(helper.absolutePos(platformPos)),
+                    "绑定的平台坐标必须就是相邻那一台，实际=" + route.loadingPlatformPos().pos());
+            // 平台 UI 的「被绑定」由登记表决定；平台自身的 tick 也会把 controllerPos 缓存起来。
+            var registry = com.suwako.northstarplanetaddon.industry.shuttle.data.RocketLoadingPlatformRegistry
+                    .get(level.getServer());
+            var absolutePlatform = helper.absolutePos(platformPos);
+            var absoluteController = helper.absolutePos(controllerPos);
+            var platformGlobal = net.minecraft.core.GlobalPos.of(level.dimension(), absolutePlatform);
+
+            helper.assertTrue(registry.isBound(platformGlobal),
+                    "登记表里平台必须处于「被绑定」状态，platformAbs=" + absolutePlatform);
+            var boundController = registry.controllerOf(platformGlobal);
+            helper.assertTrue(boundController != null && boundController.pos().equals(absoluteController),
+                    "登记表里平台的控制器必须就是这台控制器，实际=" + boundController);
+
+            // 平台方块实体必须真的在跑：手动 tick 一次，不能抛异常，并且会把自己缓存为已绑定。
+            platform.serverTick();
+            helper.assertTrue(platform.bound() && platform.controllerPos() != null
+                            && platform.controllerPos().pos().equals(absoluteController),
+                    "平台 tick 后必须缓存控制器坐标；platformAbs=" + absolutePlatform
+                            + " controllerAbs=" + absoluteController
+                            + " platform.controllerPos=" + platform.controllerPos());
+
+            // 拆掉平台：控制器必须解除绑定（回到原始逻辑）。
+            helper.setBlock(platformPos, net.minecraft.world.level.block.Blocks.AIR);
+            helper.runAfterDelay(3L, () -> {
+                helper.assertTrue(!route.hasLoadingPlatform(),
+                        "平台被拆后控制器必须解除绑定");
+                helper.succeed();
+            });
+        });
+    }
+
+    /**
+     * 火箭装卸平台的配方与掉落表必须真的被数据包加载。
+     *
+     * <p>防的是"JSON 写错但没人发现"：配方解析失败只会在日志里留一行 ERROR，
+     * 游戏里表现为 JEI/配方书里根本没有这台机器；掉落表缺失则表现为拆掉机器什么都不掉。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void loadingPlatformRecipeAndLootTable(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "rocket_loading_platform");
+
+        var holder = server.getRecipeManager().byKey(id).orElse(null);
+        helper.assertTrue(holder != null, "装卸平台配方必须被加载：" + id);
+        helper.assertTrue(holder.value() instanceof net.minecraft.world.item.crafting.ShapedRecipe,
+                "装卸平台配方必须是有序合成，实际=" + holder.value().getClass().getSimpleName());
+
+        var shaped = (net.minecraft.world.item.crafting.ShapedRecipe) holder.value();
+        var result = shaped.getResultItem(server.registryAccess());
+        helper.assertTrue(result.is(com.suwako.northstarplanetaddon.industry.registry.ModItems
+                        .ROCKET_LOADING_PLATFORM.get()),
+                "配方产物必须就是装卸平台，实际=" + result);
+
+        var lootId = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "blocks/rocket_loading_platform");
+        var lootTable = server.reloadableRegistries().getLootTable(
+                net.minecraft.resources.ResourceKey.create(
+                        net.minecraft.core.registries.Registries.LOOT_TABLE, lootId));
+        helper.assertTrue(lootTable != net.minecraft.world.level.storage.loot.LootTable.EMPTY,
+                "装卸平台掉落表必须存在（否则拆掉机器什么都不掉）：" + lootId);
+
+        helper.succeed();
+    }
+
+    /**
+     * 回归：装卸平台必须在「发射前检查」阶段也能装卸。
+     *
+     * <p>实测事故：平台早先只在 {@code REFUELING / WAITING_FOR_DEPARTURE} 工作。控制器如果在
+     * 平台绑定<b>之前</b>就走到 {@code PREFLIGHT_CHECK}（很常见：先拆平台、或先跑一轮再加平台），
+     * 平台就拒绝启动 → 状态机「等装卸完成」永远等不到 → 整条航线锁死在「发射前检查」、
+     * 错误栏还显示「无」，玩家完全看不出原因。</p>
+     *
+     * <p>这条测试把「平台允许哪些阶段」钉死：地面阶段全允许，飞行/关闭不允许。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void loadingPlatformAcceptsPreflightPhase(GameTestHelper helper) {
+        java.util.function.Predicate<com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState> phase =
+                com.suwako.northstarplanetaddon.industry.blockentity.RocketLoadingPlatformBlockEntity::isLoadablePhase;
+
+        var mustAllow = new com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState[]{
+                com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState.PREFLIGHT_CHECK,
+                com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState.WAITING_FOR_DEPARTURE,
+                com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState.REFUELING,
+                com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState.DOCKED,
+                com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState.WAITING_FOR_DOCK,
+        };
+        for (var state : mustAllow) {
+            helper.assertTrue(phase.test(state),
+                    "装卸平台必须能在 " + state + " 阶段工作，否则「等装卸完成」会永久等待");
+        }
+
+        var mustForbid = new com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState[]{
+                com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState.LAUNCH_REQUESTED,
+                com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState.IN_FLIGHT,
+                com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState.DISABLED,
+        };
+        for (var state : mustForbid) {
+            helper.assertTrue(!phase.test(state),
+                    "装卸平台不该在 " + state + " 阶段工作");
+        }
+
+        helper.succeed();
+    }
+
+    /**
+     * Ponder 结构文件（.nbt）必须能被原版 StructureTemplate 解析，且所有方块 id 都能在注册表里解析。
+     *
+     * <p>Ponder 场景只在客户端加载，无头环境里没法直接跑；但结构文件是两端通用的原版格式，
+     * 这里用真实的方块注册表在服务端读一遍。{@code StructureTemplate} 遇到不存在的方块会静默
+     * 退化成 air，所以断言「调色板里不允许出现 minecraft:air」就能抓到拼错的 / 被移除的方块 id。</p>
+     *
+     * <p>三个场景的尺寸与关键方块必须与 {@code ShuttlePonderScenes} 的坐标一致；改结构时
+     * 用 {@code tools/ponder/PonderSchematicGen.java} 重新生成，再跑这条测试。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void ponderSchematicsLoad(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var blockLookup = server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK);
+
+        record Expectation(String path, int x, int y, int z, int minBlocks, String requiredBlock) {
+        }
+        Expectation[] expectations = {
+                new Expectation("shuttle_intro", 13, 8, 13, 200,
+                        "northstar_planet_addon:shuttle_controller"),
+                new Expectation("shuttle_refuel", 11, 8, 11, 150,
+                        "northstar_planet_addon:refueling_dock"),
+                new Expectation("shuttle_loading", 11, 8, 11, 150,
+                        "northstar_planet_addon:rocket_loading_platform"),
+                new Expectation("shuttle_dock", 11, 8, 11, 150,
+                        "northstar_planet_addon:refueling_dock"),
+                new Expectation("shuttle_platform", 11, 8, 11, 150,
+                        "northstar_planet_addon:rocket_loading_platform"),
+                new Expectation("vacuum_pump", 13, 6, 13, 250,
+                        "northstar_planet_addon:vacuum_pump"),
+                new Expectation("titanium_centrifuge", 11, 8, 11, 100,
+                        "northstar_planet_addon:titanium_centrifuge"),
+                new Expectation("pure_miner", 11, 8, 11, 100,
+                        "northstar_planet_addon:pure_miner"),
+        };
+
+        for (Expectation expectation : expectations) {
+            String resourcePath = "/assets/" + NorthstarPlanetAddon.MODID
+                    + "/ponder/" + expectation.path() + ".nbt";
+            try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(resourcePath)) {
+                helper.assertTrue(in != null, "Ponder 结构文件必须存在：" + resourcePath);
+
+                var tag = net.minecraft.nbt.NbtIo.readCompressed(
+                        in, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+                var template = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
+                template.load(blockLookup, tag);
+                helper.assertTrue(
+                        template.getSize().equals(new net.minecraft.core.Vec3i(
+                                expectation.x(), expectation.y(), expectation.z())),
+                        "Ponder 结构尺寸不对：" + expectation.path() + " 实际=" + template.getSize());
+
+                var saved = template.save(new net.minecraft.nbt.CompoundTag());
+                var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+                helper.assertTrue(palette.size() >= 4,
+                        "Ponder 结构调色板过少：" + expectation.path() + " size=" + palette.size());
+
+                boolean requiredFound = false;
+                for (int i = 0; i < palette.size(); i++) {
+                    String name = palette.getCompound(i).getString("Name");
+                    helper.assertTrue(!name.equals("minecraft:air"),
+                            "Ponder 结构里有无法解析的方块（id 拼错或方块被移除）："
+                                    + expectation.path() + " palette=" + name);
+                    if (name.equals(expectation.requiredBlock())) {
+                        requiredFound = true;
+                    }
+                }
+                helper.assertTrue(requiredFound,
+                        "Ponder 结构缺少关键方块：" + expectation.requiredBlock() + " in " + expectation.path());
+                helper.assertTrue(
+                        saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND).size() >= expectation.minBlocks(),
+                        "Ponder 结构方块数量异常：" + expectation.path());
+            } catch (java.io.IOException exception) {
+                throw new RuntimeException("读取 Ponder 结构失败：" + resourcePath, exception);
+            }
+        }
+
+        helper.succeed();
+    }
+
     private NorthstarPlanetAddonGameTests() {
     }
 }

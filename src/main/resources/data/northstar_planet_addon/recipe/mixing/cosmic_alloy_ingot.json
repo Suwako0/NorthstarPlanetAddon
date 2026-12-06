@@ -1,0 +1,23 @@
+{
+  "type": "create:mixing",
+  "heat_requirement": "heated",
+  "ingredients": [
+    {
+      "item": "northstar:titanium_ingot"
+    },
+    {
+      "item": "northstar:tungsten_ingot"
+    },
+    {
+      "type": "neoforge:single",
+      "amount": 250,
+      "fluid": "northstar_planet_addon:lunar_extract"
+    }
+  ],
+  "results": [
+    {
+      "count": 1,
+      "id": "northstar_planet_addon:cosmic_alloy_ingot"
+    }
+  ]
+}

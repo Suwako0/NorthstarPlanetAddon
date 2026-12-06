@@ -2,6 +2,7 @@ package com.suwako.northstarplanetaddon.client;
 
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
 import com.suwako.northstarplanetaddon.client.render.ArmorDecoLayer;
+import com.suwako.northstarplanetaddon.industry.client.model.CosmicAlloyArmorModel;
 import com.suwako.northstarplanetaddon.mars.client.model.MoltenCoreArmorModel;
 import com.suwako.northstarplanetaddon.venus.client.model.CloudWalkerArmorModel;
 import com.suwako.northstarplanetaddon.venus.client.model.PhosphorosArmorModel;
@@ -35,6 +36,7 @@ public final class ArmorDecoClient {
     private static final ModelLayerLocation PHOSPHOROS_LAYER = layer("phosphoros_armor");
     private static final ModelLayerLocation MOLTEN_CORE_LAYER = layer("molten_core_armor");
     private static final ModelLayerLocation SULFUR_BACKPACK_LAYER = layer("sulfur_backpack_armor");
+    private static final ModelLayerLocation COSMIC_ALLOY_LAYER = layer("cosmic_alloy_armor");
 
     private static boolean layersAttached;
 
@@ -48,6 +50,7 @@ public final class ArmorDecoClient {
         event.registerLayerDefinition(MOLTEN_CORE_LAYER, () -> MoltenCoreArmorModel.createArmorLayer(growth));
         event.registerLayerDefinition(SULFUR_BACKPACK_LAYER, () ->
                 com.suwako.northstarplanetaddon.venus.client.model.SulfurBackpackArmorModel.createArmorLayer(growth));
+        event.registerLayerDefinition(COSMIC_ALLOY_LAYER, () -> CosmicAlloyArmorModel.createArmorLayer(growth));
     }
 
     @SubscribeEvent
@@ -94,6 +97,16 @@ public final class ArmorDecoClient {
         var sulfurBackpack = new com.suwako.northstarplanetaddon.venus.client.model.SulfurBackpackArmorModel(
                 models.bakeLayer(SULFUR_BACKPACK_LAYER));
         ArmorDecoLayer.register(ModItems.SULFUR_BACKPACK.get(), sulfurBackpack, "sulfur_backpack");
+
+        // 宇宙合金套：整套都是 3D 几何（原版 64x32 护甲层是全透明的），走 ArmorDecoLayer 渲染
+        CosmicAlloyArmorModel cosmicAlloy = new CosmicAlloyArmorModel(models.bakeLayer(COSMIC_ALLOY_LAYER));
+        for (var piece : new net.minecraft.world.item.Item[] {
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_HELMET.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_CHESTPLATE.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_LEGGINGS.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_BOOTS.get() }) {
+            ArmorDecoLayer.register(piece, cosmicAlloy, "cosmic_alloy");
+        }
 
         if (layersAttached) {
             return;

@@ -20,6 +20,10 @@ config="northstar_planet_addon.moon.mixins.json"
 [[mixins]]
 config="northstar_planet_addon.mercury.mixins.json"
 
+# 工业模块：唯一的 Mixin 挂在 Northstar 的 NorthstarOxygen 上（局部真空 = 无氧，PLAN §1.4）。
+[[mixins]]
+config="northstar_planet_addon.industry.mixins.json"
+
 [[dependencies.${mod_id}]]
 modId="neoforge"
 type="required"
@@ -76,3 +80,13 @@ type="optional"
 versionRange="*"
 ordering="AFTER"
 side="BOTH"
+
+# JEI：只给钛离心机配方 / 纯净集矿器产出提供查询页面；没装 JEI 时两台机器照常工作。
+# 19.56.0.439 是本模组使用的 JEI API 下限。
+[[dependencies.${mod_id}]]
+modId="jei"
+type="optional"
+reason="JEI integration for the Titanium Centrifuge and Pure Miner is optional."
+versionRange="${jei_version_range}"
+ordering="AFTER"
+side="CLIENT"

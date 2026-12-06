@@ -208,6 +208,23 @@ public final class NorthstarRocketAdapter {
         }
     }
 
+    /**
+     * 只强制加载某个坐标所在的<b>单个</b>区块（装卸平台用）。
+     *
+     * <p>与端点不同，平台是一台机器：它只要自己那一格能 tick 就能工作，
+     * 不需要把 3×3 区块都占住。</p>
+     */
+    public static void applyPlatformChunkLoading(MinecraftServer server, @Nullable GlobalPos pos, boolean forced) {
+        if (pos == null) {
+            return;
+        }
+        ServerLevel level = server.getLevel(pos.dimension());
+        if (level == null) {
+            return;
+        }
+        level.setChunkForced(pos.pos().getX() >> 4, pos.pos().getZ() >> 4, forced);
+    }
+
     /** 收集某个水平范围内已组装的火箭（只查一个盒子，不做全维度扫描）。 */
     public static List<RocketContraptionEntity> collectNear(ServerLevel level, BlockPos center, double radius) {
         AABB box = new AABB(center).inflate(radius);

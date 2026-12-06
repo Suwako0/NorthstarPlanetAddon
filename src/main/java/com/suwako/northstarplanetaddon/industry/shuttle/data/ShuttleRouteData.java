@@ -46,6 +46,15 @@ public final class ShuttleRouteData {
     @Nullable
     private GlobalPos endpointB;
 
+    /**
+     * 绑定到本航线的火箭装卸平台位置（控制器相邻方块）。
+     *
+     * <p>由 {@code RocketLoadingPlatformRegistry} 决定"是哪一台"，这里只缓存结果，
+     * 这样状态机与界面不必每次去扫相邻方块。平台被拆/被推开时会被清空。</p>
+     */
+    @Nullable
+    private GlobalPos loadingPlatformPos;
+
     private ShuttleEndpointSide currentEndpoint = ShuttleEndpointSide.UNKNOWN;
     private ShuttleEndpointSide nextEndpoint = ShuttleEndpointSide.UNKNOWN;
 
@@ -133,6 +142,21 @@ public final class ShuttleRouteData {
             case UNKNOWN -> {
             }
         }
+    }
+
+    /** 绑定到本航线的装卸平台位置；null = 没有平台，状态机走原始逻辑。 */
+    @Nullable
+    public GlobalPos loadingPlatformPos() {
+        return loadingPlatformPos;
+    }
+
+    public void setLoadingPlatformPos(@Nullable GlobalPos pos) {
+        this.loadingPlatformPos = pos;
+    }
+
+    /** 是否绑定了装卸平台（决定控制器是否要等「装卸完成」结果）。 */
+    public boolean hasLoadingPlatform() {
+        return loadingPlatformPos != null;
     }
 
     public ShuttleEndpointSide currentEndpoint() {
@@ -266,6 +290,7 @@ public final class ShuttleRouteData {
         writeGlobalPos(tag, "Controller", controllerPos);
         writeGlobalPos(tag, "EndpointA", endpointA);
         writeGlobalPos(tag, "EndpointB", endpointB);
+        writeGlobalPos(tag, "LoadingPlatform", loadingPlatformPos);
 
         if (rocketIdentity != null) {
             tag.putUUID("RocketIdentity", rocketIdentity);
@@ -302,6 +327,7 @@ public final class ShuttleRouteData {
         data.controllerPos = readGlobalPos(tag, "Controller");
         data.endpointA = readGlobalPos(tag, "EndpointA");
         data.endpointB = readGlobalPos(tag, "EndpointB");
+        data.loadingPlatformPos = readGlobalPos(tag, "LoadingPlatform");
         data.rocketIdentity = tag.hasUUID("RocketIdentity") ? tag.getUUID("RocketIdentity") : null;
 
         ShuttleEndpointSide current = ShuttleEndpointSide.byName(tag.getString("CurrentEndpoint"));

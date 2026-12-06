@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=north": { "model": "northstar_planet_addon:block/titanium_centrifuge" },
+    "facing=south": { "model": "northstar_planet_addon:block/titanium_centrifuge", "y": 180 },
+    "facing=east": { "model": "northstar_planet_addon:block/titanium_centrifuge", "y": 90 },
+    "facing=west": { "model": "northstar_planet_addon:block/titanium_centrifuge", "y": 270 },
+    "facing=up": { "model": "northstar_planet_addon:block/titanium_centrifuge", "x": 270 },
+    "facing=down": { "model": "northstar_planet_addon:block/titanium_centrifuge", "x": 90 }
+  }
+}

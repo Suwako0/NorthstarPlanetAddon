@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "X": {
+      "item": "northstar_planet_addon:cosmic_alloy_ingot"
+    },
+    "C": {
+      "item": "create:copper_backtank"
+    }
+  },
+  "pattern": [
+    "X X",
+    "XCX",
+    "XCX"
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:cosmic_alloy_chestplate"
+  }
+}

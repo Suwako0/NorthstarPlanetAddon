@@ -2,8 +2,10 @@ package com.suwako.northstarplanetaddon.industry.block;
 
 import com.mojang.serialization.MapCodec;
 import com.suwako.northstarplanetaddon.industry.blockentity.ShuttleControllerBlockEntity;
+import com.suwako.northstarplanetaddon.industry.machine.UiMachine;
 import com.suwako.northstarplanetaddon.industry.menu.ShuttleControllerMenu;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.RocketLoadingPlatformRegistry;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteSavedData;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState;
@@ -13,10 +15,12 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.MenuProvider;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -40,8 +44,10 @@ import org.jetbrains.annotations.Nullable;
  * 强行加页签需要改动 Northstar 菜单类；规格书 §3.1 明确允许这种退路。</p>
  *
  * <p>控制器<b>不</b>参与状态机推进：它只是航线数据的配置与显示窗口。</p>
+ *
+ * <p>右键与其他工业元件统一（不再有长按）：手持非扳手 = 打开界面；手持扳手 = 旋转 / 潜行拆除。</p>
  */
-public class ShuttleControllerBlock extends BaseEntityBlock {
+public class ShuttleControllerBlock extends BaseEntityBlock implements UiMachine {
 
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
     public static final MapCodec<ShuttleControllerBlock> CODEC = simpleCodec(ShuttleControllerBlock::new);
@@ -72,24 +78,21 @@ public class ShuttleControllerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player,
-                                               BlockHitResult hitResult) {
-        if (level.isClientSide()) {
-            return InteractionResult.SUCCESS;
-        }
-        if (!(level.getBlockEntity(pos) instanceof ShuttleControllerBlockEntity controller)) {
-            return InteractionResult.PASS;
-        }
-        if (!(player instanceof ServerPlayer serverPlayer)) {
-            return InteractionResult.CONSUME;
-        }
+    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos,
+                                              Player player, InteractionHand hand, BlockHitResult hitResult) {
+        return UiMachine.handleUseItemOn(this, stack, state, level, pos, player);
+    }
 
+    @Override
+    public void openUi(ServerPlayer player, BlockPos pos) {
+        if (!(player.level().getBlockEntity(pos) instanceof ShuttleControllerBlockEntity controller)) {
+            return;
+        }
         MenuProvider provider = new SimpleMenuProvider(
                 (containerId, inventory, p) -> new ShuttleControllerMenu(containerId, inventory, pos),
                 Component.translatable("block.northstar_planet_addon.shuttle_controller"));
-        serverPlayer.openMenu(provider, buffer -> buffer.writeBlockPos(pos));
+        player.openMenu(provider, buffer -> buffer.writeBlockPos(pos));
         controller.sendStatusToViewers();
-        return InteractionResult.CONSUME;
     }
 
     @Override
@@ -99,6 +102,13 @@ public class ShuttleControllerBlock extends BaseEntityBlock {
             ShuttleRouteSavedData data = ShuttleRouteSavedData.get(serverLevel.getServer());
             ShuttleRouteData route = data.byController(GlobalPos.of(level.dimension(), pos));
             if (route != null) {
+                // 顺便把装卸平台绑定一起清掉：控制器没了，平台不该继续声称"被绑定"。
+                GlobalPos platform = route.loadingPlatformPos();
+                if (platform != null) {
+                    RocketLoadingPlatformRegistry.get(serverLevel.getServer())
+                            .unbind(platform, GlobalPos.of(level.dimension(), pos));
+                }
+                route.setLoadingPlatformPos(null);
                 route.setEnabled(false);
                 route.setState(ShuttleState.DISABLED);
                 data.markDirty();

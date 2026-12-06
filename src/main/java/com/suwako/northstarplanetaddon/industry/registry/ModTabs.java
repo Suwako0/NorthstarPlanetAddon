@@ -24,8 +24,42 @@ public final class ModTabs {
                     .title(Component.translatable("itemGroup.northstar_planet_addon.industry"))
                     .icon(() -> new ItemStack(ModItems.SHUTTLE_CONTROLLER.get()))
                     .displayItems((parameters, output) -> {
+                        // 既有条目（不要删）
                         output.accept(ModItems.SHUTTLE_CONTROLLER.get());
                         output.accept(ModItems.REFUELING_DOCK.get());
+                        output.accept(ModItems.ROCKET_LOADING_PLATFORM.get());
+
+                        // 真空线
+                        output.accept(ModItems.VACUUM_PUMP.get());
+                        output.accept(ModItems.VACUUM_SENSOR.get());
+
+                        // 加工线
+                        output.accept(ModItems.TITANIUM_CENTRIFUGE.get());
+                        output.accept(ModItems.PURE_MINER.get());
+
+                        // 材料
+                        output.accept(ModItems.COSMIC_ALLOY_BLOCK.get());
+                        output.accept(ModItems.COSMIC_ALLOY_INGOT.get());
+                        output.accept(ModItems.COSMIC_ALLOY_NUGGET.get());
+                        output.accept(ModItems.LUNAR_SILICATE_RESIDUE.get());
+
+                        // 钻头
+                        output.accept(ModItems.IRON_DRILL_BIT.get());
+                        output.accept(ModItems.GOLD_DRILL_BIT.get());
+                        output.accept(ModItems.COSMIC_ALLOY_DRILL_BIT.get());
+
+                        // 宇宙合金护甲
+                        output.accept(ModItems.COSMIC_ALLOY_HELMET.get());
+                        output.accept(ModItems.COSMIC_ALLOY_CHESTPLATE.get());
+                        output.accept(ModItems.COSMIC_ALLOY_LEGGINGS.get());
+                        output.accept(ModItems.COSMIC_ALLOY_BOOTS.get());
+
+                        // 宇宙合金工具
+                        output.accept(ModItems.COSMIC_ALLOY_SWORD.get());
+                        output.accept(ModItems.COSMIC_ALLOY_PICKAXE.get());
+                        output.accept(ModItems.COSMIC_ALLOY_AXE.get());
+                        output.accept(ModItems.COSMIC_ALLOY_SHOVEL.get());
+                        output.accept(ModItems.COSMIC_ALLOY_HOE.get());
                     })
                     .build());
 

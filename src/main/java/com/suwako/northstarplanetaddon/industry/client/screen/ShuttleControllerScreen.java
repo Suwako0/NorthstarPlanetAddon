@@ -44,8 +44,8 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
 
     private static final int BUTTON_HEIGHT = 16;
     private static final int ROWS_PER_PAGE = 5;
-    private static final int LIST_ROW_HEIGHT = 14;
-    private static final int LIST_ROW_TOP = 108;
+    private static final int LIST_ROW_HEIGHT = 13;
+    private static final int LIST_ROW_TOP = 112;
 
     private static final int MODE_ENDPOINT_A = 0;
     private static final int MODE_ENDPOINT_B = 1;
@@ -81,39 +81,39 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
 
         addRenderableWidget(Button.builder(modeLabel(MODE_ENDPOINT_A),
                         button -> setMode(MODE_ENDPOINT_A))
-                .bounds(x + 8, y + 88, 56, BUTTON_HEIGHT).build());
+                .bounds(x + 8, y + 92, 56, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(modeLabel(MODE_ENDPOINT_B),
                         button -> setMode(MODE_ENDPOINT_B))
-                .bounds(x + 68, y + 88, 56, BUTTON_HEIGHT).build());
+                .bounds(x + 68, y + 92, 56, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.northstar_planet_addon.shuttle.mode.rocket"),
                         button -> setMode(MODE_ROCKET))
-                .bounds(x + 128, y + 88, 64, BUTTON_HEIGHT).build());
+                .bounds(x + 128, y + 92, 64, BUTTON_HEIGHT).build());
 
         addRenderableWidget(Button.builder(Component.literal("<"), button -> changePage(-1))
-                .bounds(x + 8, y + 186, 36, BUTTON_HEIGHT).build());
+                .bounds(x + 8, y + 182, 36, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.literal(">"), button -> changePage(1))
-                .bounds(x + 48, y + 186, 36, BUTTON_HEIGHT).build());
+                .bounds(x + 48, y + 182, 36, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.northstar_planet_addon.shuttle.button.enable"),
                         button -> send(ShuttleActionPayload.ACTION_TOGGLE_ENABLE, 0, ""))
-                .bounds(x + 88, y + 186, 56, BUTTON_HEIGHT).build());
+                .bounds(x + 88, y + 182, 56, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.northstar_planet_addon.shuttle.button.retry"),
                         button -> send(ShuttleActionPayload.ACTION_RETRY, 0, ""))
-                .bounds(x + 152, y + 186, 44, BUTTON_HEIGHT).build());
+                .bounds(x + 152, y + 182, 44, BUTTON_HEIGHT).build());
 
         addRenderableWidget(Button.builder(Component.literal("-10s"),
                         button -> send(ShuttleActionPayload.ACTION_ADJUST_DWELL, -10, ""))
-                .bounds(x + 8, y + 206, 40, BUTTON_HEIGHT).build());
+                .bounds(x + 8, y + 202, 40, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.literal("+10s"),
                         button -> send(ShuttleActionPayload.ACTION_ADJUST_DWELL, 10, ""))
-                .bounds(x + 52, y + 206, 40, BUTTON_HEIGHT).build());
+                .bounds(x + 52, y + 202, 40, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.literal("-5%"),
                         button -> send(ShuttleActionPayload.ACTION_ADJUST_RESERVE, -5, ""))
                 .tooltip(Tooltip.create(Component.translatable("gui.northstar_planet_addon.shuttle.reserve.tooltip")))
-                .bounds(x + 96, y + 206, 40, BUTTON_HEIGHT).build());
+                .bounds(x + 96, y + 202, 40, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.literal("+5%"),
                         button -> send(ShuttleActionPayload.ACTION_ADJUST_RESERVE, 5, ""))
                 .tooltip(Tooltip.create(Component.translatable("gui.northstar_planet_addon.shuttle.reserve.tooltip")))
-                .bounds(x + 140, y + 206, 40, BUTTON_HEIGHT).build());
+                .bounds(x + 140, y + 202, 40, BUTTON_HEIGHT).build());
 
         rebuildList();
     }
@@ -289,21 +289,21 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
         }
         graphics.drawString(font, trunc(line("gui.northstar_planet_addon.shuttle.label.state", stateText)),
                 x, line, paused ? WARN_COLOR : status.enabled() ? OK_COLOR : LABEL_COLOR, false);
-        line += 10;
+        line += 9;
 
         Component errorText = status.error() == ShuttleError.NONE
                 ? Component.translatable("gui.northstar_planet_addon.shuttle.label.none")
                 : Component.translatable(status.error().translationKey());
         graphics.drawString(font, trunc(line("gui.northstar_planet_addon.shuttle.label.error", errorText.getString())),
                 x, line, status.error() == ShuttleError.NONE ? LABEL_COLOR : ERROR_COLOR, false);
-        line += 12;
+        line += 9;
 
         graphics.drawString(font, endpointLine(ShuttleEndpointSide.A, status.dimA(), status.posA()),
                 x, line, TEXT_COLOR, false);
-        line += 10;
+        line += 9;
         graphics.drawString(font, endpointLine(ShuttleEndpointSide.B, status.dimB(), status.posB()),
                 x, line, TEXT_COLOR, false);
-        line += 10;
+        line += 9;
 
         ShuttleEndpointSide current = sideFromOrdinal(status.side());
         graphics.drawString(font, trunc(
@@ -312,7 +312,7 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
                                 + "   " + line("gui.northstar_planet_addon.shuttle.label.fuel",
                                 status.currentMb() + " / " + status.targetMb() + " mB")),
                 x, line, TEXT_COLOR, false);
-        line += 10;
+        line += 9;
 
         int dwellSeconds = status.dwellTicks() / 20;
         int remainingSeconds = Mth.ceil(status.remainingDwell() / 20.0F);
@@ -321,10 +321,15 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
                                 + "   " + line("gui.northstar_planet_addon.shuttle.label.remaining",
                                 Math.max(0, remainingSeconds) + "s")),
                 x, line, TEXT_COLOR, false);
-        line += 10;
+        line += 9;
 
         // 应急余量：把百分比和“本程实际要留多少 mB”一起写出来，玩家不用自己换算。
         graphics.drawString(font, trunc(reserveLine(status)), x, line, LABEL_COLOR, false);
+        line += 9;
+
+        // 装卸平台绑定状态：绑了平台时本程要等它返回「装卸完成」；没绑就是原始流程。
+        graphics.drawString(font, trunc(loadingPlatformLine(status)), x, line,
+                status.loadingPlatformBound() ? OK_COLOR : LABEL_COLOR, false);
 
         ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(menu.pos());
         boolean empty = options == null
@@ -336,6 +341,31 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
                                     : "gui.northstar_planet_addon.shuttle.list.no_docks"),
                     x, LIST_ROW_TOP + 4, WARN_COLOR, false);
         }
+    }
+
+    /**
+     * 装卸平台一行：绑定状态 + 方位 + 本程装卸进度。
+     *
+     * <p>把"现在是不是在等装卸"直接写出来，否则玩家只会看到状态停在
+     * 「发射前检查」而不知道为什么不起飞。</p>
+     */
+    private String loadingPlatformLine(ShuttleStatusPayload status) {
+        if (!status.loadingPlatformBound()) {
+            return line("gui.northstar_planet_addon.shuttle.label.loading_platform",
+                    tr("gui.northstar_planet_addon.shuttle.label.loading_platform_none"));
+        }
+        String sideKey = status.loadingPlatformSideKey();
+        String head = line("gui.northstar_planet_addon.shuttle.label.loading_platform",
+                sideKey.isEmpty()
+                        // 平台不在同一维度时拿不到方位：只报"已绑定"。
+                        ? tr("gui.northstar_planet_addon.shuttle.label.loading_platform_bound_simple")
+                        : tr("gui.northstar_planet_addon.shuttle.label.loading_platform_bound", tr(sideKey)));
+        if (status.loadingRequired() && !status.loadingDone()) {
+            head = head + " · " + tr("gui.northstar_planet_addon.shuttle.label.loading_wait");
+        } else if (status.loadingDone()) {
+            head = head + " · " + tr("gui.northstar_planet_addon.shuttle.label.loading_done");
+        }
+        return head;
     }
 
     /** 应急余量一行：百分比 + 本程需求的换算值。 */

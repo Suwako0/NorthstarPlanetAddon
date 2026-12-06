@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "P": { "item": "northstar:tungsten_sheet" },
+    "T": { "item": "create:chute" },
+    "C": { "item": "create:brass_casing" },
+    "E": { "item": "create:mechanical_arm" }
+  },
+  "pattern": [
+    "PTP",
+    "CEC",
+    "PTP"
+  ],
+  "result": {
+    "id": "northstar_planet_addon:rocket_loading_platform",
+    "count": 1
+  }
+}

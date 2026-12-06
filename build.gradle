@@ -67,6 +67,12 @@ repositories {
         url = 'https://maven.createmod.net'
         content { includeGroup 'com.simibubi.create' }
     }
+    // JEI 只用于编译期 API 与开发运行时；发布 jar 不包含它，也不是硬依赖。
+    maven {
+        name = 'BlameJared'
+        url = 'https://maven.blamejared.com'
+        content { includeGroup 'mezz.jei' }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -85,6 +91,13 @@ if (!linkJars.isEmpty()) {
     }
 }
 logger.lifecycle("northstar_planet_addon: link jars on classpath = ${linkJars.files.size()}")
+
+// JEI 软接入：compileOnly 只提供 API；runtimeOnly 只让开发客户端能验证 JEI 页面。
+// 两者都不会进入发布 jar（见下方 jar 与 publishing 配置），玩家侧由 mods.toml 的 optional 声明决定。
+dependencies {
+    compileOnly "mezz.jei:jei-1.21.1-neoforge:${jei_version}"
+    runtimeOnly "mezz.jei:jei-1.21.1-neoforge:${jei_version}"
+}
 
 if (System.getProperty('os.name', '').toLowerCase(Locale.ROOT).contains('windows')) {
     // Windows 开发环境拿不到 netty 的 Linux 原生 epoll 分类器，排除掉避免解析失败。
@@ -107,7 +120,8 @@ tasks.named('processResources') {
             minecraft_version_range: minecraft_version_range,
             northstar_version_range: northstar_version_range,
             create_version_range   : create_version_range,
-            geckolib_version_range : geckolib_version_range
+            geckolib_version_range : geckolib_version_range,
+            jei_version_range      : jei_version_range
     ]
     inputs.properties(expandProps)
     filesMatching('META-INF/neoforge.mods.toml') {
@@ -118,6 +132,13 @@ tasks.named('processResources') {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
     options.release = 21
+}
+
+// 骨架阶段 src/test/java 只有一个自包含的冒烟类（不依赖 JUnit）。Gradle 9 会因为
+// 「有测试源但没有发现任何测试」直接判构建失败，这里显式关掉该检查；
+// 等 C/D 阶段接入真正的测试框架（junit-jupiter + useJUnitPlatform）后可以删掉这两行。
+tasks.named('test') {
+    failOnNoDiscoveredTests = false
 }
 
 tasks.withType(Javadoc).configureEach {
@@ -135,7 +156,7 @@ jar {
                 'Implementation-Vendor'   : mod_authors,
                 'Implementation-Timestamp': new Date().format("yyyy-MM-dd'T'HH:mm:ssZ"),
                 // 生产环境从 jar 清单登记 Mixin 配置（开发环境走 mods.toml 的 [[mixins]]）
-                'MixinConfigs'            : 'northstar_planet_addon.moon.mixins.json,northstar_planet_addon.mercury.mixins.json'
+                'MixinConfigs'            : 'northstar_planet_addon.moon.mixins.json,northstar_planet_addon.mercury.mixins.json,northstar_planet_addon.industry.mixins.json'
         ])
     }
 }

@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.industry.shuttle.controller;
 
 import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEntity;
+import com.suwako.northstarplanetaddon.industry.blockentity.RocketLoadingPlatformBlockEntity;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleError;
 import net.minecraft.world.level.material.Fluid;
 import org.jetbrains.annotations.Nullable;
@@ -55,6 +56,16 @@ public final class ShuttleRuntime {
     @Nullable
     public RefuelingDockBlockEntity idleDock;
 
+    /** 当前端点解析到的装卸平台（只存内存；绑定关系在航线数据里）。 */
+    @Nullable
+    public RocketLoadingPlatformBlockEntity loadingPlatform;
+
+    /** 本程是否绑定了装卸平台（决定流程要不要等「装卸完成」）。 */
+    public boolean loadingRequired;
+
+    /** 装卸平台是否已经返回「装卸完成」结果。 */
+    public boolean loadingComplete;
+
     public void reset() {
         rocketId = null;
         currentMb = 0;
@@ -68,5 +79,8 @@ public final class ShuttleRuntime {
         launchTick = Long.MIN_VALUE;
         waitingSince = Long.MIN_VALUE;
         idleDock = null;
+        loadingPlatform = null;
+        loadingRequired = false;
+        loadingComplete = false;
     }
 }

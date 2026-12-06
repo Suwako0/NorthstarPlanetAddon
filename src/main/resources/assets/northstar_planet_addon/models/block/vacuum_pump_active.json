@@ -1,0 +1,6 @@
+{
+  "parent": "northstar_planet_addon:block/vacuum_pump",
+  "textures": {
+    "1": "northstar_planet_addon:block/vacuum_pump_led_on"
+  }
+}

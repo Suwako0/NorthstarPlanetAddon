@@ -35,6 +35,14 @@ public record ShuttleActionPayload(BlockPos pos, int action, int value, String t
     public static final int ACTION_BIND_ROCKET = 10;
     /** 加注接口：保存别名。text = 新别名。 */
     public static final int ACTION_SET_ALIAS = 11;
+    /** 装卸平台：切换装货 / 卸货模式。 */
+    public static final int ACTION_LOADING_PLATFORM_TOGGLE_MODE = 12;
+    /** 装卸平台：直接设置模式。value = {@code LoadingPlatformMode} 序号。 */
+    public static final int ACTION_LOADING_PLATFORM_SET_MODE = 13;
+    /** 装卸平台：调整装卸等待时长（秒增量，正负 5）。 */
+    public static final int ACTION_LOADING_PLATFORM_ADJUST_WAIT = 14;
+    /** 装卸平台：请求刷新一次状态快照（复用通用 ACTION_REQUEST_STATUS，这里只是留位）。 */
+    public static final int ACTION_LOADING_PLATFORM_REQUEST_STATUS = 15;
 
     public static final Type<ShuttleActionPayload> TYPE = new Type<>(IndustryModule.id("shuttle_action"));
 

@@ -5,6 +5,7 @@ import com.lightning.northstar.contraption.rocket.RocketContraption;
 import com.lightning.northstar.contraption.rocket.RocketContraptionEntity;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEntity;
+import com.suwako.northstarplanetaddon.industry.blockentity.RocketLoadingPlatformBlockEntity;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.RefuelingDockRegistry;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleEndpointSide;
@@ -220,8 +221,11 @@ public final class ShuttleStateMachine {
                 runtime.planTick = Long.MIN_VALUE;
                 if (isHomeSide(side)) {
                     route.setState(ShuttleState.REFUELING);
-                    IndustryModule.LOGGER.info("[industry] 航线 {} 在始发站 {} 开始加注（目标：备足往返 {}→{}→{}）",
-                            route.routeId(), side, side, route.nextEndpoint(), side);
+                    runtime.loadingRequired = route.hasLoadingPlatform();
+                    runtime.loadingComplete = false;
+                    IndustryModule.LOGGER.info("[industry] 航线 {} 在始发站 {} 开始加注（目标：备足往返 {}→{}→{}）{}",
+                            route.routeId(), side, side, route.nextEndpoint(), side,
+                            route.hasLoadingPlatform() ? "，并等待火箭装卸平台返回装卸完成" : "");
                 } else {
                     // 远端接口只做定位：不加注，直接进入停靠等待，由预检判定返程油量是否够。
                     route.setState(ShuttleState.WAITING_FOR_DEPARTURE);
@@ -239,12 +243,74 @@ public final class ShuttleStateMachine {
         }
 
         if (route.state() == ShuttleState.REFUELING) {
+            tickLoading(server, route, runtime, dockPos, rocket);
             tickRefueling(server, data, route, runtime, rocket, dock, dockLevel, scanning, gameTime);
         } else if (route.state() == ShuttleState.WAITING_FOR_DEPARTURE) {
+            tickLoading(server, route, runtime, dockPos, rocket);
             tickDeparture(server, data, route, runtime, rocket, dock, dockLevel, scanning, gameTime);
         } else if (route.state() == ShuttleState.PREFLIGHT_CHECK) {
+            tickLoading(server, route, runtime, dockPos, rocket);
             tickPreflight(server, data, route, runtime, rocket, dock, dockLevel, scanning, gameTime);
         }
+    }
+
+    /**
+     * 装卸平台联动（需求 §1–§3）。
+     *
+     * <p>绑定了平台时，本程必须等平台返回「装卸完成」；没绑定则 {@code loadingRequired = false}，
+     * 后续流程与原始逻辑完全一致。</p>
+     *
+     * <p>平台自己负责等待时长与物品搬运，这里只做三件事：找到平台、读它的完成结果、
+     * 把结果写进运行时缓存供 {@code beginDwell / tickDeparture / tickPreflight} 判定。</p>
+     *
+     * <p><b>失败开放（fail-open）原则</b>：只要平台"此刻根本没法工作"（区块未加载、方块实体不在），
+     * 就把装卸视为<b>不需要</b>，退回原始流程 —— 而不是永久等待一个永远不会到来的结果。
+     * 平台的区块本来就会被强制加载（见 {@link #updateEndpointChunkLoading}），
+     * 所以这条分支只在极端情况下生效；它的作用是保证"宁可少等一次装卸，也不会把整条航线锁死"。</p>
+     */
+    private static void tickLoading(MinecraftServer server, ShuttleRouteData route, ShuttleRuntime runtime,
+                                    GlobalPos dockPos, RocketContraptionEntity rocket) {
+        GlobalPos platformPos = route.loadingPlatformPos();
+        if (platformPos == null) {
+            clearLoadingRequirement(runtime);
+            return;
+        }
+
+        // 远端（B 端）不做装卸：与单边加油规则一致，只有始发站 A 一侧需要等平台。
+        if (route.currentEndpoint() != ShuttleEndpointSide.A) {
+            clearLoadingRequirement(runtime);
+            return;
+        }
+
+        ServerLevel platformLevel = server.getLevel(platformPos.dimension());
+        if (platformLevel == null || !platformLevel.isLoaded(platformPos.pos())) {
+            // 区块没加载：平台无法工作。按"不需要"处理，避免永久死等（区块由本类强制加载兜底）。
+            if (runtime.loadingRequired) {
+                IndustryModule.LOGGER.warn("[industry] 航线 {} 的装卸平台区块未加载（{} @ {}），本程跳过装卸等待",
+                        route.routeId(), platformPos.dimension().location(), platformPos.pos());
+            }
+            clearLoadingRequirement(runtime);
+            return;
+        }
+        if (!(platformLevel.getBlockEntity(platformPos.pos()) instanceof RocketLoadingPlatformBlockEntity platform)) {
+            // 平台没了：视为未绑定（控制器自己的 tick 会把路线上的平台坐标清掉）。
+            clearLoadingRequirement(runtime);
+            return;
+        }
+
+        runtime.loadingPlatform = platform;
+        boolean wasComplete = runtime.loadingComplete;
+        runtime.loadingRequired = true;
+        runtime.loadingComplete = platform.isLoadedAt(dockPos.pos());
+        if (!wasComplete && runtime.loadingComplete) {
+            IndustryModule.LOGGER.info("[industry] 航线 {} 收到装卸平台的完成结果，放行后续流程", route.routeId());
+        }
+    }
+
+    private static void clearLoadingRequirement(ShuttleRuntime runtime) {
+        runtime.loadingRequired = false;
+        runtime.loadingComplete = false;
+        runtime.loadingPlatform = null;
     }
 
     private static void tickRefueling(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route,
@@ -260,9 +326,13 @@ public final class ShuttleStateMachine {
         if (!refreshPlan(server, data, route, runtime, rocket, dock, dockLevel, scanning, gameTime)) {
             return;
         }
-        if (runtime.satisfied) {
+        // 需求 §3：绑定了装卸平台时，「加油」和「装卸」两项条件都满足才进下一步。
+        if (runtime.satisfied && loadingReady(runtime)) {
             beginDwell(route, data, runtime);
             return;
+        }
+        if (runtime.satisfied) {
+            return; // 燃料够了，等平台搬完
         }
         if (runtime.capacityInsufficient) {
             manualFail(route, data, ShuttleError.FUEL_CAPACITY_INSUFFICIENT,
@@ -316,6 +386,10 @@ public final class ShuttleStateMachine {
                                       ShuttleRuntime runtime, RocketContraptionEntity rocket,
                                       RefuelingDockBlockEntity dock, ServerLevel dockLevel,
                                       boolean scanning, long gameTime) {
+        // 需求 §3：绑定了装卸平台 → 先等平台返回「装卸完成」，再走停靠倒计时。
+        if (!loadingReady(runtime)) {
+            return;
+        }
         if (scanning) {
             boolean homeSide = isHomeSide(route.currentEndpoint());
             if (!refreshPlan(server, data, route, runtime, rocket, dock, dockLevel, true, gameTime)) {
@@ -362,6 +436,10 @@ public final class ShuttleStateMachine {
                                       boolean scanning, long gameTime) {
         // 预检每 10 tick 才跑一次：它会真的调用 Northstar 原生需求计算，不能每 tick 重算。
         if (!scanning) {
+            return;
+        }
+        // 需求 §3：装卸没完成不允许进入发射流程（其它条件全部满足也只是等待）。
+        if (!loadingReady(runtime)) {
             return;
         }
         // 发射前一定重新调用 Northstar 原生需求计算，不复用加注开始时的估算。
@@ -460,6 +538,9 @@ public final class ShuttleStateMachine {
         route.setLaunchRequestPending(true);
         route.setState(ShuttleState.LAUNCH_REQUESTED);
         runtime.launchTick = gameTime;
+        // 火箭起飞：本程的装卸结果作废，下一次停靠要重新等平台。
+        runtime.loadingComplete = false;
+        runtime.loadingPlatform = null;
         data.markDirty();
         IndustryModule.LOGGER.info("[industry] 航线 {} 从端点 {} 发射，目标 {} @ {}",
                 route.routeId(), route.currentEndpoint(), target.dimension().location(), target.pos());
@@ -630,6 +711,9 @@ public final class ShuttleStateMachine {
      * 启用中/飞行中才保持两个端点区块加载；关闭或暂停时释放，避免长期占着区块。
      * 这一步是“无人值守循环能跑起来”的关键：火箭只有在区块加载时才会下降着陆，
      * 本模组也只有在那时才能检测到站。
+     *
+     * <p>同样要保住<b>装卸平台所在的区块</b>：平台要靠自己的 tick 推进等待时长与搬运，
+     * 区块卸载它就不动，而状态机又在等它的「装卸完成」结果 —— 那会变成一次永久等待。</p>
      */
     private static void updateEndpointChunkLoading(MinecraftServer server, ShuttleRouteData route) {
         boolean want = IndustryConfig.loadEndpointChunks()
@@ -637,6 +721,10 @@ public final class ShuttleStateMachine {
         int radius = IndustryConfig.endpointChunkRadius();
         NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.A), radius, want);
         NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.B), radius, want);
+        // 装卸平台与控制器：平台要靠自己的 tick 推进，控制器要靠自己的方块实体拿到航线状态。
+        // 两者可能是跨区块边界的邻居，所以两个区块都要保住。
+        NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.loadingPlatformPos(), want);
+        NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.controllerPos(), want);
     }
 
     /**
@@ -757,6 +845,11 @@ public final class ShuttleStateMachine {
             return null;
         }
         return level.getBlockEntity(best.pos().pos()) instanceof RefuelingDockBlockEntity dock ? dock : null;
+    }
+
+    /** 加载条件：没绑平台 → 直接放行；绑了平台 → 必须已经返回「装卸完成」。 */
+    private static boolean loadingReady(ShuttleRuntime runtime) {
+        return !runtime.loadingRequired || runtime.loadingComplete;
     }
 
     /** 这些错误只是“暂时没油”，应该原地等，而不是把航线冻在错误状态。 */

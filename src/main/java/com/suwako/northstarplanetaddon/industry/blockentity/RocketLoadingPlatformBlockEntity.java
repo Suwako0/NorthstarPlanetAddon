@@ -1,0 +1,575 @@
+package com.suwako.northstarplanetaddon.industry.blockentity;
+
+import com.lightning.northstar.contraption.rocket.RocketContraptionEntity;
+import com.suwako.northstarplanetaddon.industry.IndustryModule;
+import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.menu.RocketLoadingPlatformMenu;
+import com.suwako.northstarplanetaddon.industry.network.RocketLoadingPlatformStatusPayload;
+import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
+import com.suwako.northstarplanetaddon.industry.registry.ModBlocks;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.LoadingPlatformMode;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.RocketLoadingPlatformRegistry;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleEndpointSide;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteSavedData;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState;
+import com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarRocketAdapter;
+import com.suwako.northstarplanetaddon.industry.shuttle.loading.RocketLoadingService;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemStackHandler;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * 火箭装卸平台方块实体。
+ *
+ * <p>职责（需求 §4）：</p>
+ * <ol>
+ *   <li><b>绑定</b>：放在自动航线控制器<b>相邻</b>方块时自动登记绑定（见
+ *       {@link RocketLoadingPlatformRegistry}），一个控制器只绑一台；界面上显示「被绑定 / 未被绑定」。</li>
+ *   <li><b>装卸</b>：火箭停靠期间扫描动态结构（{@code Contraption}）里所有 Create「物品保险库」
+ *       （{@code ItemVaultMountedStorage}）：卸货模式把里面的东西搬进自己的缓存格，
+ *       装货模式反过来把缓存的物品填回保险库。</li>
+ *   <li><b>时长</b>：先等 {@link #waitSeconds()} 秒，再逐个保险库搬运（每 tick 每个保险库一格）；
+ *       整个过程结束后向控制器返回「装卸完成」结果（{@link #isLoadedAt(BlockPos)}）。</li>
+ * </ol>
+ *
+ * <p><b>缓存格是双向的</b>：侧面接安山/黄铜漏斗、下方接漏斗或溜槽都能对着它抽出/送入，
+ * 因为 NeoForge 物品能力对它的 9 个格子同时开放 {@code insert} 与 {@code extract}。</p>
+ *
+ * <p>装卸平台<b>不</b>推进航线状态机，它只是控制器流程里的一个"门"：状态机在
+ * {@code REFUELING / WAITING_FOR_DEPARTURE} 阶段轮询 {@link #isLoadedAt(BlockPos)}。</p>
+ */
+public class RocketLoadingPlatformBlockEntity extends BlockEntity {
+
+    // ------------------------------------------------------------------ 常量
+
+    /** 缓存格数：界面上正好一排。 */
+    public static final int CACHE_SIZE = 9;
+    /** 装卸等待时长的下限 / 上限（秒）。 */
+    public static final int MIN_WAIT_SECONDS = 10;
+    public static final int MAX_WAIT_SECONDS = 60;
+    /** 等待时长每次调整的步长（秒）。 */
+    public static final int WAIT_STEP_SECONDS = 5;
+
+    /** 等待结束后开始搬运，最多持续这么多 tick 兜底。 */
+    private static final int TRANSFER_WINDOW_TICKS = 60;
+    /** 界面数值（状态快照）同步间隔。 */
+    private static final int STATUS_INTERVAL_TICKS = 5;
+
+    // ------------------------------------------------------------------ 数据
+
+    private final ItemStackHandler cache = new ItemStackHandler(CACHE_SIZE) {
+        @Override
+        protected void onContentsChanged(int slot) {
+            setChanged();
+            if (level != null) {
+                level.blockEntityChanged(worldPosition);
+            }
+        }
+    };
+
+    /** 对外暴露的缓存能力（9 格全部可进可出）。 */
+    private final IItemHandler itemHandler = cache;
+
+    private LoadingPlatformMode mode = LoadingPlatformMode.UNLOAD;
+    private int waitSeconds = 15;
+
+    /** 绑定的控制器位置（由 {@link RocketLoadingPlatformRegistry} 维护；方块实体里只是缓存副本）。 */
+    @Nullable
+    private GlobalPos controllerPos;
+
+    /** 本周期服务过的加注接口（决定「装卸完成」对哪一端有效）。 */
+    @Nullable
+    private GlobalPos cycleDockPos;
+    @Nullable
+    private UUID cycleRocketId;
+
+    private int waitTicks;
+    private int transferTicks;
+    private int movedCount;
+
+    /** 本周期是否已经开始 / 已经搬完。 */
+    private boolean cycleStarted;
+    private boolean cycleDone;
+
+    /** 连续没有搬运进展的 tick 数。 */
+    private int noProgressTicks;
+
+    private int tickCounter;
+
+    public RocketLoadingPlatformBlockEntity(BlockPos pos, BlockState state) {
+        super(ModBlockEntities.ROCKET_LOADING_PLATFORM.get(), pos, state);
+        this.waitSeconds = IndustryConfig.defaultLoadingPlatformWaitSeconds();
+    }
+
+    // ------------------------------------------------------------------ 对外访问
+
+    /** 缓存（9 格）——界面的槽位与漏斗/管道都用它。 */
+    public ItemStackHandler cache() {
+        return cache;
+    }
+
+    /** 对外物品能力：所有面都可进可出（漏斗 / 溜槽 / 管道 / 动力臂通用）。 */
+    public IItemHandler itemHandler(@Nullable Direction side) {
+        return itemHandler;
+    }
+
+    public LoadingPlatformMode mode() {
+        return mode;
+    }
+
+    public int waitSeconds() {
+        return waitSeconds;
+    }
+
+    /** 设置等待时长（秒），自动夹在 10–60 秒。 */
+    public void setWaitSeconds(int seconds) {
+        int clamped = Math.max(MIN_WAIT_SECONDS, Math.min(MAX_WAIT_SECONDS, seconds));
+        if (clamped == waitSeconds) {
+            return;
+        }
+        waitSeconds = clamped;
+        setChanged();
+    }
+
+    /** 切换装货 / 卸货模式：进行中的周期作废，下一 tick 按新模式重新开始。 */
+    public void setMode(LoadingPlatformMode mode) {
+        if (this.mode == mode) {
+            return;
+        }
+        this.mode = mode;
+        resetCycle();
+        setChanged();
+    }
+
+    public void toggleMode() {
+        setMode(mode.opposite());
+    }
+
+    public void adjustWaitSeconds(int delta) {
+        setWaitSeconds(waitSeconds + delta);
+    }
+
+    /** 等待时长的剩余 tick。 */
+    public int remainingTicks() {
+        return Math.max(0, waitTicks);
+    }
+
+    /** 是否正在装卸（含等待）。 */
+    public boolean isActive() {
+        return cycleStarted && !cycleDone;
+    }
+
+    /** 本周期搬了多少个保险库格。 */
+    public int movedCount() {
+        return movedCount;
+    }
+
+    @Nullable
+    public GlobalPos controllerPos() {
+        return controllerPos;
+    }
+
+    /** 平台是否已经绑定控制器（界面显示「被绑定 / 未被绑定」）。 */
+    public boolean bound() {
+        return controllerPos != null;
+    }
+
+    @Nullable
+    public GlobalPos cycleDockPos() {
+        return cycleDockPos;
+    }
+
+    /** 缓存是否为空（卸货模式启动前必须为空）。 */
+    public boolean cacheEmpty() {
+        for (int i = 0; i < cache.getSlots(); i++) {
+            if (!cache.getStackInSlot(i).isEmpty()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 卸货模式就绪判定：缓存非空时平台会一直等玩家/管道把它清空，界面据此给出提示。
+     */
+    public boolean waitingForEmptyCache() {
+        return mode == LoadingPlatformMode.UNLOAD && !cycleStarted && !cacheEmpty();
+    }
+
+    /** 缓存里所有物品的总数（界面/日志用）。 */
+    public int cachedItemCount() {
+        int total = 0;
+        for (int i = 0; i < cache.getSlots(); i++) {
+            ItemStack stack = cache.getStackInSlot(i);
+            if (!stack.isEmpty()) {
+                total += stack.getCount();
+            }
+        }
+        return total;
+    }
+
+    /** 取消进行中的周期（火箭起飞 / 链路断开 / 切模式时）。 */
+    public void resetCycle() {
+        cycleStarted = false;
+        cycleDone = false;
+        waitTicks = 0;
+        transferTicks = 0;
+        movedCount = 0;
+        noProgressTicks = 0;
+        cycleDockPos = null;
+        cycleRocketId = null;
+        setChanged();
+    }
+
+    /**
+     * 「装卸完成」结果：只有<b>真正服务过</b> {@code dockPos} 这一端、并且已经搬完才返回 true。
+     *
+     * <p>控制器状态机每 tick 用它判断是否放行后续流程（停靠倒计时 / 预检 / 发射）。</p>
+     */
+    public boolean isLoadedAt(BlockPos dockPos) {
+        return cycleDone
+                && cycleDockPos != null
+                && cycleDockPos.pos().equals(dockPos);
+    }
+
+    // ------------------------------------------------------------------ 绑定
+
+    /**
+     * 服务端每 tick 检查相邻方块：控制器在就自动绑定（只绑一个），不在就解除。
+     *
+     * @return 本平台服务的控制器位置，没有则 null
+     */
+    @Nullable
+    private GlobalPos refreshControllerBinding(ServerLevel serverLevel) {
+        RocketLoadingPlatformRegistry registry = RocketLoadingPlatformRegistry.get(serverLevel.getServer());
+        GlobalPos here = GlobalPos.of(level.dimension(), worldPosition);
+
+        GlobalPos found = null;
+        for (Direction direction : Direction.values()) {
+            BlockPos neighbor = worldPosition.relative(direction);
+            if (!level.isLoaded(neighbor)) {
+                continue;
+            }
+            if (level.getBlockState(neighbor).is(ModBlocks.SHUTTLE_CONTROLLER.get())) {
+                found = GlobalPos.of(level.dimension(), neighbor);
+                break;
+            }
+        }
+
+        // 控制器不再相邻（被拆 / 被推开）→ 解除绑定，控制器改走原始逻辑。
+        if (found == null) {
+            if (controllerPos != null) {
+                registry.unbind(here, controllerPos);
+                controllerPos = null;
+                resetCycle();
+                setChanged();
+            }
+            return null;
+        }
+
+        // 已被别的控制器占用：本平台不抢，保持不绑定状态。
+        if (registry.isBound(here) && !found.equals(registry.controllerOf(here))) {
+            return null;
+        }
+        // 该控制器已经绑了另一台平台：本平台不抢（一个控制器只绑一个）。
+        if (!registry.claim(here, found)) {
+            return null;
+        }
+        if (!found.equals(controllerPos)) {
+            controllerPos = found;
+            resetCycle();
+            setChanged();
+        }
+        return found;
+    }
+
+    // ------------------------------------------------------------------ tick
+
+    public void serverTick() {
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        tickCounter++;
+
+        GlobalPos controller = refreshControllerBinding(serverLevel);
+        if (controller == null) {
+            // 没有相邻控制器：不做装卸（装卸只服务自动航线流程），缓存照常对外供料。
+            if (cycleStarted) {
+                resetCycle();
+            }
+            syncMenuData(serverLevel);
+            return;
+        }
+
+        try {
+            tickCycle(serverLevel);
+        } catch (RuntimeException exception) {
+            // 装卸失败不能拖垮服务器 tick：记录一次并中止本周期，下一周期会重试。
+            IndustryModule.LOGGER.error("[industry] 火箭装卸平台 {} 装卸周期异常", worldPosition, exception);
+            resetCycle();
+        }
+
+        syncMenuData(serverLevel);
+    }
+
+    private void tickCycle(ServerLevel serverLevel) {
+        ShuttleRouteSavedData data = ShuttleRouteSavedData.get(serverLevel.getServer());
+        ShuttleRouteData route = routeOf(data, serverLevel);
+        BlockPos dockPos = currentDockPos(route);
+        RocketContraptionEntity rocket = findDockedRocket(serverLevel, dockPos);
+
+        // 1) 本周期是否还能继续：控制器阶段、火箭、加注接口都必须对得上。
+        if (cycleStarted && !canContinueCycle(route, dockPos, rocket)) {
+            resetCycle();
+        }
+
+        // 2) 尚未开始：满足全部前置条件才启动（含「卸货前缓存必须为空」）。
+        if (!cycleStarted) {
+            if (rocket == null || dockPos == null || !platformMayLoad(route, dockPos)) {
+                return;
+            }
+            if (mode == LoadingPlatformMode.UNLOAD && !cacheEmpty()) {
+                return; // 缓存没清空，卸出来的东西没地方放
+            }
+            cycleStarted = true;
+            cycleDone = false;
+            waitTicks = waitSeconds * 20;
+            transferTicks = 0;
+            movedCount = 0;
+            noProgressTicks = 0;
+            cycleDockPos = GlobalPos.of(level.dimension(), dockPos);
+            cycleRocketId = rocket.getUUID();
+            setChanged();
+            IndustryModule.LOGGER.info("[industry] 火箭装卸平台 {} 开始{}（等待 {} 秒，火箭 {}）",
+                    worldPosition, mode == LoadingPlatformMode.UNLOAD ? "卸货" : "装货", waitSeconds, cycleRocketId);
+            return;
+        }
+
+        if (cycleDone) {
+            return;
+        }
+
+        // 3) 等待时长。
+        if (waitTicks > 0) {
+            waitTicks--;
+            return;
+        }
+
+        // 4) 搬运：每 tick 每个保险库搬一格；连续 2 tick 没进展就收尾。
+        int moved = RocketLoadingService.transfer(rocket, cache, mode);
+        movedCount += moved;
+        transferTicks++;
+        noProgressTicks = moved > 0 ? 0 : noProgressTicks + 1;
+        if ((moved == 0 && noProgressTicks >= 2) || transferTicks >= TRANSFER_WINDOW_TICKS) {
+            cycleDone = true;
+            noProgressTicks = 0;
+            setChanged();
+            IndustryModule.LOGGER.info("[industry] 火箭装卸平台 {} 完成{}：搬动 {} 格物品（火箭 {}，保险库 {} 个）",
+                    worldPosition, mode == LoadingPlatformMode.UNLOAD ? "卸货" : "装货",
+                    movedCount, cycleRocketId, RocketLoadingService.vaultCount(rocket));
+        }
+    }
+
+    private boolean canContinueCycle(@Nullable ShuttleRouteData route, @Nullable BlockPos dockPos,
+                                     @Nullable RocketContraptionEntity rocket) {
+        if (route == null || dockPos == null || rocket == null) {
+            return false;
+        }
+        if (cycleDockPos == null || !cycleDockPos.pos().equals(dockPos)) {
+            return false;
+        }
+        if (cycleRocketId != null && !cycleRocketId.equals(rocket.getUUID())) {
+            return false;
+        }
+        return platformMayLoad(route, dockPos);
+    }
+
+    /**
+     * 装卸平台允许在哪些航线状态下工作。
+     *
+     * <p><b>只排除"不该装卸"的状态</b>（飞行中、已关闭），地面上的任何阶段都允许 ——
+     * 包括 {@link ShuttleState#PREFLIGHT_CHECK}。</p>
+     *
+     * <p>为什么不能只允许「加注中 / 等待起飞」：控制器可能在平台绑定<b>之前</b>就已经走到
+     * 发射前检查（例如先把平台拆了重放、或后放平台），此时若平台拒绝启动，
+     * 状态机「等装卸完成」就永远等不到 → 整条航线锁死在「发射前检查」。这是实测到的问题。</p>
+     */
+    public static boolean isLoadablePhase(ShuttleState state) {
+        return !state.inFlightLike() && state != ShuttleState.DISABLED;
+    }
+
+    /**
+     * 平台什么时候可以装卸：始发站（A 端）+ 已启用 + 通电 + 处于可装卸的阶段。
+     */
+    private boolean platformMayLoad(@Nullable ShuttleRouteData route, @Nullable BlockPos dockPos) {
+        if (route == null || dockPos == null) {
+            return false;
+        }
+        if (!route.enabled() || !route.redstonePowered()) {
+            return false;
+        }
+        if (!isLoadablePhase(route.state())) {
+            return false;
+        }
+        if (route.currentEndpoint() != ShuttleEndpointSide.A) {
+            return false;
+        }
+        GlobalPos home = route.endpoint(ShuttleEndpointSide.A);
+        return home != null && home.pos().equals(dockPos);
+    }
+
+    @Nullable
+    private ShuttleRouteData routeOf(ShuttleRouteSavedData data, ServerLevel serverLevel) {
+        ShuttleControllerBlockEntity controller = controllerBlockEntity(serverLevel);
+        return controller == null ? null : controller.route(data);
+    }
+
+    @Nullable
+    private ShuttleControllerBlockEntity controllerBlockEntity(ServerLevel serverLevel) {
+        if (controllerPos == null || !controllerPos.dimension().equals(level.dimension())) {
+            return null;
+        }
+        BlockPos pos = controllerPos.pos();
+        if (!level.isLoaded(pos)) {
+            return null;
+        }
+        return level.getBlockEntity(pos) instanceof ShuttleControllerBlockEntity controller ? controller : null;
+    }
+
+    /** 当前端点（A 端）的加注接口位置（必须在同一维度）。 */
+    @Nullable
+    private BlockPos currentDockPos(@Nullable ShuttleRouteData route) {
+        if (route == null) {
+            return null;
+        }
+        GlobalPos home = route.endpoint(ShuttleEndpointSide.A);
+        if (home == null || !home.dimension().equals(level.dimension())) {
+            return null;
+        }
+        return home.pos();
+    }
+
+    @Nullable
+    private RocketContraptionEntity findDockedRocket(ServerLevel serverLevel, @Nullable BlockPos dockPos) {
+        if (dockPos == null) {
+            return null;
+        }
+        GlobalPos dock = GlobalPos.of(level.dimension(), dockPos);
+        int radius = IndustryConfig.detectionRadius();
+        List<RocketContraptionEntity> candidates = NorthstarRocketAdapter.findLandedNear(serverLevel, dockPos, radius);
+        for (RocketContraptionEntity candidate : candidates) {
+            if (NorthstarRocketAdapter.isWithinDockBox(candidate, dock, radius)) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------------ 界面同步
+
+    /** 每 5 tick 把界面需要的快照推给正在看本平台界面的玩家。 */
+    private void syncMenuData(ServerLevel serverLevel) {
+        if (tickCounter % STATUS_INTERVAL_TICKS != 0) {
+            return;
+        }
+        for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
+            if (player.containerMenu instanceof RocketLoadingPlatformMenu menu && menu.pos().equals(worldPosition)) {
+                RocketLoadingPlatformStatusPayload.sendTo(player, status());
+            }
+        }
+    }
+
+    /** 界面用状态快照（打开界面时立即推一次）。 */
+    public RocketLoadingPlatformStatusPayload status() {
+        boolean docked = false;
+        int vaults = 0;
+        if (level instanceof ServerLevel serverLevel) {
+            ShuttleRouteData route = routeOf(ShuttleRouteSavedData.get(serverLevel.getServer()), serverLevel);
+            RocketContraptionEntity rocket = findDockedRocket(serverLevel, currentDockPos(route));
+            docked = rocket != null;
+            vaults = rocket == null ? 0 : RocketLoadingService.vaultCount(rocket);
+        }
+        return new RocketLoadingPlatformStatusPayload(worldPosition, bound(), mode.ordinal(), waitSeconds,
+                remainingTicks(), cycleDone, docked, vaults, movedCount,
+                controllerPos == null ? "" : controllerPos.pos().toShortString(),
+                waitingForEmptyCache(), cycleStarted, cachedItemCount());
+    }
+
+    public void sendStatus(ServerPlayer player) {
+        RocketLoadingPlatformStatusPayload.sendTo(player, status());
+    }
+
+    // ------------------------------------------------------------------ 存档
+
+    @Override
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
+        tag.put("Cache", cache.serializeNBT(registries));
+        tag.putString("Mode", mode.name());
+        tag.putInt("WaitSeconds", waitSeconds);
+        if (controllerPos != null) {
+            tag.putString("ControllerDim", controllerPos.dimension().location().toString());
+            tag.putLong("ControllerPos", controllerPos.pos().asLong());
+        }
+        if (cycleDockPos != null) {
+            tag.putString("CycleDockDim", cycleDockPos.dimension().location().toString());
+            tag.putLong("CycleDockPos", cycleDockPos.pos().asLong());
+        }
+        if (cycleRocketId != null) {
+            tag.putUUID("CycleRocket", cycleRocketId);
+        }
+        tag.putInt("WaitTicks", waitTicks);
+        tag.putInt("TransferTicks", transferTicks);
+        tag.putInt("Moved", movedCount);
+        tag.putBoolean("CycleStarted", cycleStarted);
+        tag.putBoolean("CycleDone", cycleDone);
+    }
+
+    @Override
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
+        if (tag.contains("Cache")) {
+            cache.deserializeNBT(registries, tag.getCompound("Cache"));
+        }
+        mode = LoadingPlatformMode.read(tag, "Mode", LoadingPlatformMode.UNLOAD);
+        waitSeconds = Math.max(MIN_WAIT_SECONDS, Math.min(MAX_WAIT_SECONDS,
+                tag.contains("WaitSeconds") ? tag.getInt("WaitSeconds") : IndustryConfig.defaultLoadingPlatformWaitSeconds()));
+        controllerPos = readGlobalPos(tag, "ControllerDim", "ControllerPos");
+        cycleDockPos = readGlobalPos(tag, "CycleDockDim", "CycleDockPos");
+        cycleRocketId = tag.hasUUID("CycleRocket") ? tag.getUUID("CycleRocket") : null;
+        waitTicks = tag.getInt("WaitTicks");
+        transferTicks = tag.getInt("TransferTicks");
+        movedCount = tag.getInt("Moved");
+        cycleStarted = tag.getBoolean("CycleStarted");
+        cycleDone = tag.getBoolean("CycleDone");
+    }
+
+    @Nullable
+    private static GlobalPos readGlobalPos(CompoundTag tag, String dimKey, String posKey) {
+        if (!tag.contains(dimKey) || !tag.contains(posKey)) {
+            return null;
+        }
+        ResourceLocation dim = ResourceLocation.tryParse(tag.getString(dimKey));
+        if (dim == null) {
+            return null;
+        }
+        return GlobalPos.of(ResourceKey.create(Registries.DIMENSION, dim), BlockPos.of(tag.getLong(posKey)));
+    }
+}

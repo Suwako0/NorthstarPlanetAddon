@@ -23,6 +23,18 @@ public final class IndustryConfig {
     private static final ModConfigSpec.BooleanValue LOAD_ENDPOINT_CHUNKS;
     private static final ModConfigSpec.IntValue ENDPOINT_CHUNK_RADIUS;
     private static final ModConfigSpec.BooleanValue ALLOW_AUTOMATIC_LAUNCH_WITHOUT_PASSENGER;
+    private static final ModConfigSpec.IntValue LOADING_PLATFORM_DEFAULT_WAIT_SECONDS;
+
+    // ---------------------------------------------------------------- 机器 / 合金（PLAN §3.2）
+    private static final ModConfigSpec.DoubleValue VACUUM_PUMP_STRESS_IMPACT;
+    private static final ModConfigSpec.DoubleValue CENTRIFUGE_STRESS_IMPACT;
+    private static final ModConfigSpec.DoubleValue MINER_STRESS_IMPACT;
+    private static final ModConfigSpec.IntValue VACUUM_RESCAN_INTERVAL_TICKS;
+    private static final ModConfigSpec.BooleanValue DEBUG_VACUUM_SCAN;
+    private static final ModConfigSpec.IntValue CENTRIFUGE_FLUID_CAPACITY;
+    private static final ModConfigSpec.IntValue ARMOR_SELF_REPAIR_INTERVAL_TICKS;
+    private static final ModConfigSpec.IntValue FULL_SET_DODGE_CHANCE_PERCENT;
+    private static final ModConfigSpec.IntValue GRAVITY_RADIUS;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -80,6 +92,65 @@ public final class IndustryConfig {
                         "因此该项固定为 true；若未来 Northstar 改变了发射架构，把它改成 false 会让自动航线进入错误状态而不是绕过检查。")
                 .define("allowAutomaticLaunchWithoutPassenger", true);
 
+        LOADING_PLATFORM_DEFAULT_WAIT_SECONDS = builder
+                .comment(
+                        "火箭装卸平台新建时的默认装卸等待时长（秒），可在平台界面里按 5 秒步长在 10–60 秒之间调整。",
+                        "Default wait time of the rocket loading platform, adjustable in its UI between 10 and 60 seconds.")
+                .defineInRange("loadingPlatformDefaultWaitSeconds", 15, 10, 60);
+
+        builder.pop();
+
+        // ------------------------------------------------------------ 机器（PLAN §1.3 / §3.2）
+        // 应力数值是【待确认】的默认值：本模块是工程里第一台 Create 动力方块，没有既有数值可抄，
+        // 只能按 Create 同级机器的公开量级取（真空装置 ≈ 鼓风机 8，离心机 16，集矿器 32）。
+        // 消耗应力 = impact × 转速，因此「转速越快消耗越大」天然成立。
+        builder.comment(
+                "三台机器的应力与运行参数。",
+                "Stress impacts are PENDING CONFIRMATION defaults, adjustable here.").push("machines");
+
+        VACUUM_PUMP_STRESS_IMPACT = builder
+                .comment("【待确认】真空装置的应力影响（1 RPM 时的基础消耗）。")
+                .defineInRange("vacuumPumpStressImpact", 8.0D, 0.0D, 256.0D);
+
+        CENTRIFUGE_STRESS_IMPACT = builder
+                .comment("【待确认】钛离心机的应力影响（1 RPM 时的基础消耗）。")
+                .defineInRange("centrifugeStressImpact", 16.0D, 0.0D, 256.0D);
+
+        MINER_STRESS_IMPACT = builder
+                .comment("【待确认】纯净集矿器的应力影响（1 RPM 时的基础消耗）。")
+                .defineInRange("minerStressImpact", 32.0D, 0.0D, 256.0D);
+
+        VACUUM_RESCAN_INTERVAL_TICKS = builder
+                .comment("真空装置重扫密闭空间的周期（tick）；区域内方块变化时也会立即重扫。")
+                .defineInRange("vacuumRescanIntervalTicks", 20, 1, 200);
+
+        
+        DEBUG_VACUUM_SCAN = builder
+                .comment("真空检测诊断日志：每次重扫打一行（转速/上限/实测格数/是否密闭/是否敞开）。排障用，平时关掉。")
+                .define("debugVacuumScan", false);
+CENTRIFUGE_FLUID_CAPACITY = builder
+                .comment("钛离心机输出流体罐容量（mB）。需求固定 4000，这里只做可调。")
+                .defineInRange("centrifugeFluidCapacity", 4000, 250, 64000);
+
+        builder.pop();
+
+        // ------------------------------------------------------------ 宇宙合金（PLAN §2.6）
+        builder.comment("宇宙合金装备的被动效果参数。").push("alloy");
+
+        ARMOR_SELF_REPAIR_INTERVAL_TICKS = builder
+                .comment("真空自愈间隔（tick）：每件穿着的宇宙合金装备 +1 耐久。",
+                        "默认 40 tick = 2 秒（20 tick = 1 秒）；下限 20 tick = 1 秒，上限 2000 tick = 100 秒。",
+                        "物品提示里的秒数由这里换算，改这里提示会跟着变。")
+                .defineInRange("armorSelfRepairIntervalTicks", 40, 20, 2000);
+
+        FULL_SET_DODGE_CHANCE_PERCENT = builder
+                .comment("四件套齐时的闪避概率（%）。需求固定 20。")
+                .defineInRange("fullSetDodgeChancePercent", 20, 0, 100);
+
+        GRAVITY_RADIUS = builder
+                .comment("「引力」被动把掉落物拉向玩家的半径（格）。需求固定 6。")
+                .defineInRange("gravityRadius", 6, 1, 16);
+
         builder.pop();
 
         SPEC = builder.build();
@@ -127,7 +198,63 @@ public final class IndustryConfig {
         return ALLOW_AUTOMATIC_LAUNCH_WITHOUT_PASSENGER.get();
     }
 
+    /** 火箭装卸平台新建时的默认等待时长（秒，10–60）。 */
+    public static int defaultLoadingPlatformWaitSeconds() {
+        return clampInt(LOADING_PLATFORM_DEFAULT_WAIT_SECONDS.get(), 10, 60);
+    }
+
+    // ---------------------------------------------------------------- 机器 / 合金（PLAN §3.2）
+
+    /** 【待确认】真空装置的应力影响。 */
+    public static double vacuumPumpStressImpact() {
+        return clampDouble(VACUUM_PUMP_STRESS_IMPACT.get(), 0.0D, 256.0D);
+    }
+
+    /** 【待确认】钛离心机的应力影响。 */
+    public static double centrifugeStressImpact() {
+        return clampDouble(CENTRIFUGE_STRESS_IMPACT.get(), 0.0D, 256.0D);
+    }
+
+    /** 【待确认】纯净集矿器的应力影响。 */
+    public static double minerStressImpact() {
+        return clampDouble(MINER_STRESS_IMPACT.get(), 0.0D, 256.0D);
+    }
+
+    /** 真空装置重扫周期（tick）。 */
+    /** 真空检测诊断日志开关。 */
+    public static boolean debugVacuumScan() {
+        return DEBUG_VACUUM_SCAN.get();
+    }
+
+    public static int vacuumRescanIntervalTicks() {
+        return clampInt(VACUUM_RESCAN_INTERVAL_TICKS.get(), 1, 200);
+    }
+
+    /** 钛离心机输出流体罐容量（mB）。 */
+    public static int centrifugeFluidCapacity() {
+        return clampInt(CENTRIFUGE_FLUID_CAPACITY.get(), 250, 64000);
+    }
+
+    /** 真空自愈间隔（tick）。提示文案里的秒数 = 该值 / 20。 */
+    public static int armorSelfRepairIntervalTicks() {
+        return clampInt(ARMOR_SELF_REPAIR_INTERVAL_TICKS.get(), 20, 2000);
+    }
+
+    /** 四件套闪避概率（%）。 */
+    public static int fullSetDodgeChancePercent() {
+        return clampInt(FULL_SET_DODGE_CHANCE_PERCENT.get(), 0, 100);
+    }
+
+    /** 「引力」被动半径（格）。 */
+    public static int gravityRadius() {
+        return clampInt(GRAVITY_RADIUS.get(), 1, 16);
+    }
+
     private static int clampInt(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static double clampDouble(double value, double min, double max) {
         return Math.max(min, Math.min(max, value));
     }
 }

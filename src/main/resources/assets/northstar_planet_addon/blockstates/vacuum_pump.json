@@ -1,0 +1,16 @@
+{
+  "variants": {
+    "facing=down,powered=false": { "model": "northstar_planet_addon:block/vacuum_pump", "x": 90 },
+    "facing=down,powered=true": { "model": "northstar_planet_addon:block/vacuum_pump_active", "x": 90 },
+    "facing=up,powered=false": { "model": "northstar_planet_addon:block/vacuum_pump", "x": 270 },
+    "facing=up,powered=true": { "model": "northstar_planet_addon:block/vacuum_pump_active", "x": 270 },
+    "facing=north,powered=false": { "model": "northstar_planet_addon:block/vacuum_pump" },
+    "facing=north,powered=true": { "model": "northstar_planet_addon:block/vacuum_pump_active" },
+    "facing=south,powered=false": { "model": "northstar_planet_addon:block/vacuum_pump", "y": 180 },
+    "facing=south,powered=true": { "model": "northstar_planet_addon:block/vacuum_pump_active", "y": 180 },
+    "facing=east,powered=false": { "model": "northstar_planet_addon:block/vacuum_pump", "y": 90 },
+    "facing=east,powered=true": { "model": "northstar_planet_addon:block/vacuum_pump_active", "y": 90 },
+    "facing=west,powered=false": { "model": "northstar_planet_addon:block/vacuum_pump", "y": 270 },
+    "facing=west,powered=true": { "model": "northstar_planet_addon:block/vacuum_pump_active", "y": 270 }
+  }
+}

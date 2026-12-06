@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "northstar_planet_addon:block/rocket_loading_platform_side",
+    "down": "northstar_planet_addon:block/rocket_loading_platform_bottom",
+    "up": "northstar_planet_addon:block/rocket_loading_platform_top",
+    "north": "northstar_planet_addon:block/rocket_loading_platform_front",
+    "south": "northstar_planet_addon:block/rocket_loading_platform_side",
+    "west": "northstar_planet_addon:block/rocket_loading_platform_side",
+    "east": "northstar_planet_addon:block/rocket_loading_platform_side"
+  }
+}

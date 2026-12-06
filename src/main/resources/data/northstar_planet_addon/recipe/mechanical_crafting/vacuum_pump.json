@@ -1,0 +1,37 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "P": {
+      "item": "create:propeller"
+    },
+    "I": {
+      "item": "create:iron_sheet"
+    },
+    "O": {
+      "item": "northstar:oxygen_separator"
+    },
+    "U": {
+      "item": "create:copper_sheet"
+    },
+    "S": {
+      "item": "create:shaft"
+    },
+    "C": {
+      "item": "create:andesite_casing"
+    }
+  },
+  "pattern": [
+    "  P  ",
+    "  S  ",
+    "I O I",
+    "U S U",
+    "  C  "
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:vacuum_pump"
+  },
+  "show_notification": false
+}

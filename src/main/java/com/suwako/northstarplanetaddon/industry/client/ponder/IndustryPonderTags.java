@@ -1,0 +1,51 @@
+package com.suwako.northstarplanetaddon.industry.client.ponder;
+
+import com.suwako.northstarplanetaddon.industry.IndustryModule;
+import com.suwako.northstarplanetaddon.industry.registry.ModBlocks;
+import net.createmod.ponder.api.registration.PonderTagRegistrationHelper;
+import net.minecraft.resources.ResourceLocation;
+
+/**
+ * 自动航线相关的 Ponder 分类（Ponder 索引里的一栏）。
+ *
+ * <p>Ponder 的分类是独立的注册表，不写 lang 就会显示原始键；对应的语言键是
+ * {@code northstar_planet_addon.ponder.tag.shuttle_routes} 与
+ * {@code northstar_planet_addon.ponder.tag.shuttle_routes.description}。</p>
+ */
+public final class IndustryPonderTags {
+
+    /** “自动航线 / Shuttle Routes”分类。 */
+    public static final ResourceLocation SHUTTLE_ROUTES = IndustryModule.id("shuttle_routes");
+
+    /** “工业机器 / Industry Machines”分类。 */
+    public static final ResourceLocation INDUSTRY_MACHINES = IndustryModule.id("industry_machines");
+
+    public static void register(PonderTagRegistrationHelper<ResourceLocation> helper) {
+        helper.registerTag(SHUTTLE_ROUTES)
+                .addToIndex()
+                .item(ModBlocks.SHUTTLE_CONTROLLER.get(), true, true)
+                .title("Shuttle Routes")
+                .description("Components that fly a rocket between two refueling docks.")
+                .register();
+
+        helper.addToTag(SHUTTLE_ROUTES)
+                .add(IndustryModule.id("shuttle_controller"))
+                .add(IndustryModule.id("refueling_dock"))
+                .add(IndustryModule.id("rocket_loading_platform"));
+
+        helper.registerTag(INDUSTRY_MACHINES)
+                .addToIndex()
+                .item(ModBlocks.VACUUM_PUMP.get(), true, true)
+                .title("Industry Machines")
+                .description("Vacuum Pump, Titanium Centrifuge and Pure Miner.")
+                .register();
+
+        helper.addToTag(INDUSTRY_MACHINES)
+                .add(IndustryModule.id("vacuum_pump"))
+                .add(IndustryModule.id("titanium_centrifuge"))
+                .add(IndustryModule.id("pure_miner"));
+    }
+
+    private IndustryPonderTags() {
+    }
+}

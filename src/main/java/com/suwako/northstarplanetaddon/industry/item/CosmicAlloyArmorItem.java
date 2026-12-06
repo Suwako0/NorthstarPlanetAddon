@@ -1,0 +1,64 @@
+package com.suwako.northstarplanetaddon.industry.item;
+
+import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.Holder;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ArmorMaterial;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * 宇宙合金护甲的一件：tooltip 说明本套的被动效果。
+ *
+ * <p>实际效果在 {@code event.AlloyArmorEvents}（自愈 / 闪避）与
+ * {@code event.CosmicGravityEvents}（工具引力）里，供氧则完全走 Northstar 的标签
+ * （{@code northstar:oxygen_sealing} / {@code northstar:oxygen_sources}），这里只负责让玩家知道它有什么用。</p>
+ *
+ * <p>自愈间隔的文案<b>从配置换算</b>（{@code tick / 20} 秒），不写死数字 —— 玩家改配置后提示会跟着变，
+ * 而且提示里只出现「秒」，不出现 tick。</p>
+ */
+public class CosmicAlloyArmorItem extends ArmorItem {
+
+    public CosmicAlloyArmorItem(Holder<ArmorMaterial> material, ArmorItem.Type type,
+                                Item.Properties properties) {
+        super(material, type, properties);
+    }
+
+    @Override
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip,
+                                TooltipFlag flag) {
+        // 套装效果总述（四件套才完整生效）
+        tooltip.add(Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.set")
+                .withStyle(ChatFormatting.AQUA));
+        // 密封供氧：与北星宇航服同一套标签，胸甲是氧气罐
+        tooltip.add(Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.oxygen")
+                .withStyle(ChatFormatting.GRAY));
+        // 真空自愈：单件即可，逐件生效；间隔用秒显示
+        tooltip.add(Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.repair",
+                        repairIntervalSeconds())
+                .withStyle(ChatFormatting.GRAY));
+        // 四件套闪避：概率同样从配置读，提示不会和实际效果脱节
+        tooltip.add(Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.dodge",
+                        IndustryConfig.fullSetDodgeChancePercent())
+                .withStyle(ChatFormatting.GRAY));
+    }
+
+    /**
+     * 自愈间隔的「秒」文本：整秒输出 {@code 2}，半秒输出 {@code 1.5}。
+     *
+     * <p>20 tick = 1 秒；用 {@link Locale#ROOT} 格式化，避免某些语言把小数点写成逗号。</p>
+     */
+    private static String repairIntervalSeconds() {
+        int ticks = IndustryConfig.armorSelfRepairIntervalTicks();
+        if (ticks % 20 == 0) {
+            return Integer.toString(ticks / 20);
+        }
+        return String.format(Locale.ROOT, "%.1f", ticks / 20.0D);
+    }
+}

@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "facing=down": { "model": "northstar_planet_addon:block/pure_miner_body", "x": 90 },
+    "facing=up": { "model": "northstar_planet_addon:block/pure_miner_body", "x": 270 },
+    "facing=north": { "model": "northstar_planet_addon:block/pure_miner_body" },
+    "facing=south": { "model": "northstar_planet_addon:block/pure_miner_body", "y": 180 },
+    "facing=east": { "model": "northstar_planet_addon:block/pure_miner_body", "y": 90 },
+    "facing=west": { "model": "northstar_planet_addon:block/pure_miner_body", "y": 270 }
+  }
+}

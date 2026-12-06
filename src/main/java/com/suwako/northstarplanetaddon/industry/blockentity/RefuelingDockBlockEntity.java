@@ -305,7 +305,8 @@ public class RefuelingDockBlockEntity extends BlockEntity {
                 rocketPresent, record != null && record.routeId() != null, rocketStatus, side.ordinal(),
                 buffered.getAmount(), bufferCapacity(),
                 buffered.isEmpty() ? "" : buffered.getFluid().builtInRegistryHolder().key().location().toString(),
-                record == null ? "" : record.alias());
+                record == null ? "" : record.alias(),
+                false, ShuttleStatusPayload.NO_LOADING_PLATFORM, BlockPos.ZERO, false, false);
     }
 
     // ------------------------------------------------------------------ 存档
