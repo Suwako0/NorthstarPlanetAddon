@@ -16,6 +16,7 @@ import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState;
 import com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarFuelAdapter;
 import com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarRocketAdapter;
 import com.suwako.northstarplanetaddon.industry.shuttle.refueling.RefuelingService;
+import com.suwako.northstarplanetaddon.industry.shuttle.recovery.RocketRecovery;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.MinecraftServer;
@@ -81,6 +82,12 @@ public final class ShuttleStateMachine {
         // 红石：未通电就暂停一切“地面流程”（注油、停靠检测、倒计时、发射），
         // 但**空中的火箭必须让它飞完**：LAUNCH_REQUESTED（原生倒计时）与 IN_FLIGHT 不拦。
         if (!route.redstonePowered() && !route.state().inFlightLike()) {
+            return;
+        }
+
+        // 关闭收尾：玩家点了关闭但火箭不在始发站，就让它把这一趟飞完、回到 A 端维度落地后再停。
+        if (route.stopAfterReturn() && !route.state().inFlightLike() && isAtHomeDimension(server, route)) {
+            stopAfterReturn(route, data);
             return;
         }
 
@@ -529,6 +536,9 @@ public final class ShuttleStateMachine {
             IndustryModule.LOGGER.info("[industry] 航线 {} 清理火箭站里的返程票 {} 张", route.routeId(), cleared);
         }
 
+        // 火箭是高价值资产：起飞前留一份完整快照，万一实体在存档往返里丢了还能原样恢复。
+        RocketRecovery.snapshotBeforeLaunch(server, route, rocket);
+
         NorthstarRocketAdapter.LaunchOutcome outcome = NorthstarRocketAdapter.requestNativeLaunch(rocket, target);
         if (!outcome.success()) {
             manualFail(route, data, outcome.error(), outcome.detail());
@@ -593,8 +603,13 @@ public final class ShuttleStateMachine {
                 if (runtime.waitingSince == Long.MIN_VALUE) {
                     runtime.waitingSince = server.overworld().getGameTime();
                 } else if (server.overworld().getGameTime() - runtime.waitingSince > FLIGHT_LOST_TIMEOUT_TICKS) {
+                    boolean backup = RocketRecovery.hasBackup(server, route);
+                    IndustryModule.LOGGER.error(
+                            "[industry] 航线 {} 的火箭实体 {} 在目标端点区块已加载的情况下仍找不到（可能丢失）。"
+                                    + "快照存在={}；如确认丢失，用 /northstar_shuttle restore 从快照恢复",
+                            route.routeId(), route.rocketIdentity(), backup);
                     manualFail(route, data, ShuttleError.ROCKET_NOT_FOUND,
-                            "rocket entity lost while destination chunk was loaded");
+                            "rocket entity lost while destination chunk was loaded (backup=" + backup + ")");
                 }
             }
             return;
@@ -708,6 +723,40 @@ public final class ShuttleStateMachine {
     }
 
     /**
+     * 火箭是否已经回到“家”：已着陆，且位于端点 A 的维度（= 控制器所在维度）。
+     *
+     * <p>关闭航线时以它作为收尾条件 —— 单边加油下把火箭停在远端就再也回不来了。</p>
+     */
+    public static boolean isAtHomeDimension(MinecraftServer server, ShuttleRouteData route) {
+        GlobalPos home = route.endpoint(ShuttleEndpointSide.A);
+        if (home == null) {
+            return true; // 没有始发站就没什么可等的
+        }
+        if (route.state().inFlightLike()) {
+            return false; // 还在飞：必须等落地
+        }
+        RocketContraptionEntity rocket = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
+        if (rocket == null) {
+            // 取不到实体多半是区块没加载，退回“最后一次已知位置”：停在 B 端就不算回家。
+            return route.currentEndpoint() != ShuttleEndpointSide.B;
+        }
+        return NorthstarRocketAdapter.isLanded(rocket)
+                && rocket.level().dimension().equals(home.dimension());
+    }
+
+    /** 执行“返航后关闭”。 */
+    public static void stopAfterReturn(ShuttleRouteData route, ShuttleRouteSavedData data) {
+        route.setStopAfterReturn(false);
+        route.setEnabled(false);
+        route.setState(ShuttleState.DISABLED);
+        route.setError(ShuttleError.NONE);
+        route.setLaunchRequestPending(false);
+        route.resetRuntimeState();
+        data.markDirty();
+        IndustryModule.LOGGER.info("[industry] 航线 {} 已回到始发站维度，关闭请求执行：停止循环", route.routeId());
+    }
+
+    /**
      * 启用中/飞行中才保持两个端点区块加载；关闭或暂停时释放，避免长期占着区块。
      * 这一步是“无人值守循环能跑起来”的关键：火箭只有在区块加载时才会下降着陆，
      * 本模组也只有在那时才能检测到站。
@@ -716,8 +765,11 @@ public final class ShuttleStateMachine {
      * 区块卸载它就不动，而状态机又在等它的「装卸完成」结果 —— 那会变成一次永久等待。</p>
      */
     private static void updateEndpointChunkLoading(MinecraftServer server, ShuttleRouteData route) {
-        boolean want = IndustryConfig.loadEndpointChunks()
-                && (route.enabled() || route.state().inFlightLike());
+        // 飞行阶段**无条件**保住两端区块：Northstar 的跨维度传送会把火箭实体加进目标区块，
+        // 目标区块若未加载，实体可能只挂在内存里，服务器一存档/重启就消失。
+        // 所以配置只影响“启用中”的常驻加载，飞行中一律强制。
+        boolean inFlight = route.state().inFlightLike();
+        boolean want = inFlight || (IndustryConfig.loadEndpointChunks() && route.enabled());
         int radius = IndustryConfig.endpointChunkRadius();
         NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.A), radius, want);
         NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.B), radius, want);

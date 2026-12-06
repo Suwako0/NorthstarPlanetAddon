@@ -65,6 +65,8 @@ public final class ShuttleRouteData {
      * 旧存档没有这个键时按“有信号”处理，等控制器 tick 一次就会被纠正。
      */
     private boolean redstonePowered = true;
+    /** 关闭请求待执行：飞回 A 端后停止（见 {@link #stopAfterReturn()}）。 */
+    private boolean stopAfterReturn;
     private int dwellTicks;
     /**
      * 应急余量：按本程原生需求的百分比记（0–100）。
@@ -201,6 +203,21 @@ public final class ShuttleRouteData {
         this.redstonePowered = redstonePowered;
     }
 
+    /**
+     * 是否处于“关闭请求已记录、正在飞完这一趟”的收尾阶段。
+     *
+     * <p>玩家在火箭不在始发站（A 端）时点关闭，不能立刻把航线停掉 ——
+     * 单边加油规则下停在远端就再也回不来了。所以先记下这个标记，
+     * 让状态机照常把它飞回 A 端（控制器所在维度），落地后立即停止。</p>
+     */
+    public boolean stopAfterReturn() {
+        return stopAfterReturn;
+    }
+
+    public void setStopAfterReturn(boolean stopAfterReturn) {
+        this.stopAfterReturn = stopAfterReturn;
+    }
+
     /** 应急余量百分比（0–100）。 */
     public int reservePercent() {
         return reservePercent;
@@ -300,6 +317,7 @@ public final class ShuttleRouteData {
         tag.putString("NextEndpoint", nextEndpoint.name());
         tag.putBoolean("Enabled", enabled);
         tag.putBoolean("RedstonePowered", redstonePowered);
+        tag.putBoolean("StopAfterReturn", stopAfterReturn);
         tag.putInt("DwellTicks", dwellTicks);
         tag.putInt("ReservePercent", reservePercent);
         tag.putString("State", state.name());
@@ -337,6 +355,7 @@ public final class ShuttleRouteData {
 
         data.enabled = tag.getBoolean("Enabled");
         data.redstonePowered = !tag.contains("RedstonePowered", Tag.TAG_BYTE) || tag.getBoolean("RedstonePowered");
+        data.stopAfterReturn = tag.getBoolean("StopAfterReturn");
         data.state = orDefault(ShuttleState.byName(tag.getString("State")), ShuttleState.DISABLED);
         data.error = orDefault(ShuttleError.byName(tag.getString("Error")), ShuttleError.NONE);
         data.remainingDwellTicks = tag.getLong("RemainingDwell");

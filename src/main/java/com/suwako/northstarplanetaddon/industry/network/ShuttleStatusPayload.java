@@ -24,6 +24,8 @@ public record ShuttleStatusPayload(
         boolean enabled,
         /** 控制器方块当前是否收到红石信号（false = 流程暂停）。 */
         boolean redstonePowered,
+        /** 是否已请求关闭、正在等火箭飞回始发站（A 端）后停机。 */
+        boolean stopAfterReturn,
         ShuttleState state,
         ShuttleError error,
         String dimA,
@@ -98,6 +100,7 @@ public record ShuttleStatusPayload(
         buf.writeBoolean(payload.routeExists);
         buf.writeBoolean(payload.enabled);
         buf.writeBoolean(payload.redstonePowered);
+        buf.writeBoolean(payload.stopAfterReturn);
         buf.writeVarInt(payload.state.ordinal());
         buf.writeVarInt(payload.error.ordinal());
         buf.writeUtf(payload.dimA);
@@ -132,6 +135,7 @@ public record ShuttleStatusPayload(
         boolean routeExists = buf.readBoolean();
         boolean enabled = buf.readBoolean();
         boolean redstonePowered = buf.readBoolean();
+        boolean stopAfterReturn = buf.readBoolean();
         ShuttleState state = orDefault(ShuttleState.byName(ordinalName(ShuttleState.values(), buf.readVarInt())), ShuttleState.DISABLED);
         ShuttleError error = orDefault(ShuttleError.byName(ordinalName(ShuttleError.values(), buf.readVarInt())), ShuttleError.NONE);
         String dimA = buf.readUtf();
@@ -158,7 +162,7 @@ public record ShuttleStatusPayload(
         BlockPos loadingPlatformPos = buf.readBlockPos();
         boolean loadingRequired = buf.readBoolean();
         boolean loadingDone = buf.readBoolean();
-        return new ShuttleStatusPayload(pos, kind, routeExists, enabled, redstonePowered, state, error,
+        return new ShuttleStatusPayload(pos, kind, routeExists, enabled, redstonePowered, stopAfterReturn, state, error,
                 dimA, posA, dimB, posB,
                 dwellTicks, remainingDwell, reservePercent, currentMb, targetMb, requiredMb, fuelId,
                 rocketPresent, rocketBound, rocketStatus, side, bufferMb, bufferCapacity, bufferFluid, alias,

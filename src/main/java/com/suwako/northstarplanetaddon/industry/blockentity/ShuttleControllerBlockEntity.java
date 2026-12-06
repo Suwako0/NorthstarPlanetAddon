@@ -99,7 +99,7 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
 
         if (route == null) {
             return new ShuttleStatusPayload(worldPosition, ShuttleStatusPayload.KIND_CONTROLLER,
-                    false, false, true,
+                    false, false, true, false,
                     ShuttleState.DISABLED,
                     ShuttleError.NONE,
                     "", BlockPos.ZERO, "", BlockPos.ZERO,
@@ -144,7 +144,8 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
         }
 
         return new ShuttleStatusPayload(worldPosition, ShuttleStatusPayload.KIND_CONTROLLER,
-                true, route.enabled(), route.redstonePowered(), route.state(), route.error(),
+                true, route.enabled(), route.redstonePowered(), route.stopAfterReturn(),
+                route.state(), route.error(),
                 dimA, posA, dimB, posB,
                 route.dwellTicks(), route.remainingDwellTicks(), route.reservePercent(),
                 runtime == null ? 0 : runtime.currentMb,

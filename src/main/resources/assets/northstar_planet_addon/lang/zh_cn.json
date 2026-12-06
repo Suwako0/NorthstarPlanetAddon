@@ -684,5 +684,12 @@
     "northstar_planet_addon.ponder.shared.miner_4":  "钻头决定矿池档位与耐久：铁钻头 = 低级（500 次），金钻头 = 高级（200 次），宇宙合金钻头 = 高级（2500 次）。",
     "northstar_planet_addon.ponder.shared.miner_5":  "矿池由所在维度决定：主世界 / 下界 / 末地 / 月球 / 火星 / 水星 / 金星；JEI 里能看每个矿池的产出与概率。",
     "northstar_planet_addon.ponder.shared.miner_6":  "产物进 3 格缓存（每格一种矿物），用漏斗 / 管道 / 机械臂取走；缓存满会暂停，而且不扣钻头耐久。",
-    "northstar_planet_addon.ponder.shared.miner_7":  "右键打开界面：状态、矿池档位、采掘间隔、进度。"
+    "northstar_planet_addon.ponder.shared.miner_7":  "右键打开界面：状态、矿池档位、采掘间隔、进度。",
+  "gui.northstar_planet_addon.shuttle.error.home_endpoint_wrong_dimension": "A 端接口必须与控制器同维度",
+  "gui.northstar_planet_addon.shuttle.label.stop_after_return": "返航后停止",
+  "gui.northstar_planet_addon.shuttle.msg.home_wrong_dimension": "A 端（始发站）加注接口必须与自动航线控制器处在同一维度",
+  "gui.northstar_planet_addon.shuttle.msg.reason.home_wrong_dimension": "无法启用：A 端接口不在控制器所在维度",
+  "gui.northstar_planet_addon.shuttle.msg.rocket_restore_hint": "火箭已不在世界里。每次自动起飞前都留有快照：管理员可用 /northstar_shuttle restore 从快照恢复",
+  "gui.northstar_planet_addon.shuttle.msg.stop_after_return": "已请求关闭：火箭先飞回始发站（A 端）并落地，然后自动停止循环；再点一次可取消",
+  "gui.northstar_planet_addon.shuttle.msg.stop_cancelled": "已取消关闭，继续自动往返"
 }

@@ -16,6 +16,8 @@ public enum ShuttleError {
     NONE(false),
     ENDPOINT_NOT_CONFIGURED(true),
     ENDPOINTS_IDENTICAL(true),
+    /** A 端（始发站）接口必须与自动航线控制器处在同一维度。 */
+    HOME_ENDPOINT_WRONG_DIMENSION(true),
     /** 端点区块未加载或端点没有加注接口：等待，不强制加载区块。 */
     DOCK_NOT_FOUND(false),
     ROCKET_NOT_FOUND(false),

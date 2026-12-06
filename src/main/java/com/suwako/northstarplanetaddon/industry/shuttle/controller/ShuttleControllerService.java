@@ -16,6 +16,7 @@ import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteSavedData;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState;
 import com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarRocketAdapter;
+import com.suwako.northstarplanetaddon.industry.shuttle.recovery.RocketRecovery;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
@@ -157,6 +158,13 @@ public final class ShuttleControllerService {
             message(player, "gui.northstar_planet_addon.shuttle.msg.dock_not_found");
             return;
         }
+        // A 端 = 始发站，必须与控制器同维度（否则“飞回控制器所在维度”不成立）。
+        GlobalPos controllerPos = route.controllerPos();
+        if (side == ShuttleEndpointSide.A && controllerPos != null
+                && !controllerPos.dimension().equals(dockPos.dimension())) {
+            message(player, "gui.northstar_planet_addon.shuttle.msg.home_wrong_dimension");
+            return;
+        }
         if (!registry.bind(dockPos, route.routeId(), side)) {
             message(player, "gui.northstar_planet_addon.shuttle.msg.dock_busy");
             return;
@@ -250,6 +258,15 @@ public final class ShuttleControllerService {
                     "gui.northstar_planet_addon.shuttle.msg.reason.endpoints_identical");
             return;
         }
+        // A 端是始发站：它必须和控制器在同一个维度，否则“飞回控制器所在维度”就没有意义。
+        GlobalPos controllerPos = route.controllerPos();
+        GlobalPos home = route.endpoint(ShuttleEndpointSide.A);
+        if (controllerPos != null && home != null
+                && !controllerPos.dimension().equals(home.dimension())) {
+            refuse(player, controller, data, route, ShuttleError.HOME_ENDPOINT_WRONG_DIMENSION,
+                    "gui.northstar_planet_addon.shuttle.msg.reason.home_wrong_dimension");
+            return;
+        }
         if (!IndustryConfig.allowAutomaticLaunchWithoutPassenger()) {
             refuse(player, controller, data, route, ShuttleError.LAUNCH_REJECTED,
                     "gui.northstar_planet_addon.shuttle.msg.reason.launch_disabled");
@@ -323,6 +340,7 @@ public final class ShuttleControllerService {
         route.setCurrentEndpoint(dockedAt);
         route.setNextEndpoint(dockedAt.opposite());
         route.setEnabled(true);
+        route.setStopAfterReturn(false);
         route.setError(ShuttleError.NONE);
         route.setState(ShuttleState.DOCKED);
         route.resetRuntimeState();
@@ -339,13 +357,36 @@ public final class ShuttleControllerService {
 
     private static void disable(ServerPlayer player, ShuttleControllerBlockEntity controller,
                                 ShuttleRouteSavedData data, ShuttleRouteData route) {
-        route.setEnabled(false);
-        if (!route.state().inFlightLike()) {
-            route.setState(ShuttleState.DISABLED);
+        // 已经记录过关闭请求：再点一次 = 取消关闭，继续自动往返。
+        if (route.stopAfterReturn()) {
+            route.setStopAfterReturn(false);
+            route.setEnabled(true);
             route.setError(ShuttleError.NONE);
-            route.resetRuntimeState();
+            data.markDirty();
+            message(player, "gui.northstar_planet_addon.shuttle.msg.stop_cancelled");
+            IndustryModule.LOGGER.info("[industry] 航线 {} 取消关闭，继续自动往返", route.routeId());
+            controller.sendStatusToViewers();
+            return;
         }
-        // 正在飞行的火箭不被强制中断：状态保留，等它安全停靠后循环自然停止。
+
+        // 单边加油下停在远端就回不来了：不在始发站时先把这一趟飞完，回到 A 端维度落地再停。
+        boolean canReturnAutomatically = route.state() != ShuttleState.ERROR
+                && route.state() != ShuttleState.DISABLED;
+        if (canReturnAutomatically && !ShuttleStateMachine.isAtHomeDimension(player.server, route)) {
+            route.setStopAfterReturn(true);
+            route.setEnabled(true);
+            data.markDirty();
+            message(player, "gui.northstar_planet_addon.shuttle.msg.stop_after_return");
+            IndustryModule.LOGGER.info("[industry] 航线 {} 收到关闭请求：先让火箭飞回始发站再停机", route.routeId());
+            controller.sendStatusToViewers();
+            return;
+        }
+
+        route.setStopAfterReturn(false);
+        route.setEnabled(false);
+        route.setState(ShuttleState.DISABLED);
+        route.setError(ShuttleError.NONE);
+        route.resetRuntimeState();
         data.markDirty();
         message(player, "gui.northstar_planet_addon.shuttle.msg.disabled");
         IndustryModule.LOGGER.info("[industry] 航线 {} 已暂停自动往返", route.routeId());
@@ -361,9 +402,14 @@ public final class ShuttleControllerService {
         // 绑定的火箭已经不在了（被拆解/移除）：允许下一次停靠重新绑定，而不是永远卡在身份不匹配。
         if (route.rocketIdentity() != null
                 && NorthstarRocketAdapter.findByUuid(player.server, route.rocketIdentity()) == null) {
+            UUID lost = route.rocketIdentity();
             IndustryModule.LOGGER.info("[industry] 航线 {} 绑定的火箭核心 {} 已不存在，重试时清除绑定",
-                    route.routeId(), route.rocketIdentity());
+                    route.routeId(), lost);
             route.setRocketIdentity(null);
+            // 有快照就把恢复入口告诉玩家 —— 火箭很贵，不能只清掉引用就完事。
+            if (RocketRecovery.hasBackup(player.server, route)) {
+                message(player, "gui.northstar_planet_addon.shuttle.msg.rocket_restore_hint");
+            }
         }
 
         route.setState(route.enabled() ? ShuttleState.WAITING_FOR_DOCK : ShuttleState.DISABLED);

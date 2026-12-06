@@ -286,9 +286,11 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
         String stateText = Component.translatable(status.state().translationKey()).getString();
         if (paused) {
             stateText = stateText + " · " + tr("gui.northstar_planet_addon.shuttle.label.redstone_paused");
+        } else if (status.stopAfterReturn()) {
+            stateText = stateText + " · " + tr("gui.northstar_planet_addon.shuttle.label.stop_after_return");
         }
         graphics.drawString(font, trunc(line("gui.northstar_planet_addon.shuttle.label.state", stateText)),
-                x, line, paused ? WARN_COLOR : status.enabled() ? OK_COLOR : LABEL_COLOR, false);
+                x, line, paused || status.stopAfterReturn() ? WARN_COLOR : status.enabled() ? OK_COLOR : LABEL_COLOR, false);
         line += 9;
 
         Component errorText = status.error() == ShuttleError.NONE

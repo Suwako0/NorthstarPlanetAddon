@@ -684,5 +684,12 @@
     "northstar_planet_addon.ponder.shared.miner_4":  "The drill bit sets the pool tier and durability: Iron = low tier (500 uses), Gold = high tier (200), Cosmic Alloy = high tier (2500).",
     "northstar_planet_addon.ponder.shared.miner_5":  "The pool depends on the dimension: Overworld, Nether, End, Moon, Mars, Mercury or Venus. JEI lists every pool with its outputs and chances.",
     "northstar_planet_addon.ponder.shared.miner_6":  "Products go into 3 cache slots (one ore type per slot); extract them with funnels, pipes or a mechanical arm. A full cache pauses it without wearing the drill.",
-    "northstar_planet_addon.ponder.shared.miner_7":  "Right-click for status, pool tier, mining interval and progress."
+    "northstar_planet_addon.ponder.shared.miner_7":  "Right-click for status, pool tier, mining interval and progress.",
+  "gui.northstar_planet_addon.shuttle.error.home_endpoint_wrong_dimension": "Endpoint A must share the controller's dimension",
+  "gui.northstar_planet_addon.shuttle.label.stop_after_return": "stops after return",
+  "gui.northstar_planet_addon.shuttle.msg.home_wrong_dimension": "Endpoint A (home) dock must be in the same dimension as the shuttle controller",
+  "gui.northstar_planet_addon.shuttle.msg.reason.home_wrong_dimension": "Cannot enable: endpoint A is not in the controller's dimension",
+  "gui.northstar_planet_addon.shuttle.msg.rocket_restore_hint": "The rocket is no longer in the world. A snapshot is kept before every automatic launch: an admin can run /northstar_shuttle restore",
+  "gui.northstar_planet_addon.shuttle.msg.stop_after_return": "Shutdown requested: the shuttle will fly back to the home station (endpoint A), land, then stop. Click again to cancel.",
+  "gui.northstar_planet_addon.shuttle.msg.stop_cancelled": "Shutdown cancelled, the shuttle keeps running"
 }
