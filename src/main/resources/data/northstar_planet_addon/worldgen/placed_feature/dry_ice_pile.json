@@ -15,7 +15,12 @@
     {
       "type": "minecraft:block_predicate_filter",
       "predicate": {
-        "type": "minecraft:solid"
+        "type": "minecraft:solid",
+        "offset": [
+          0,
+          -1,
+          0
+        ]
       }
     },
     {

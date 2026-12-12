@@ -1,5 +1,7 @@
 {
   "variants": {
-    "": { "model": "northstar_planet_addon:block/stripped_moonlight_wood" }
+    "axis=y": { "model": "northstar_planet_addon:block/stripped_moonlight_wood" },
+    "axis=z": { "model": "northstar_planet_addon:block/stripped_moonlight_wood_horizontal", "x": 90 },
+    "axis=x": { "model": "northstar_planet_addon:block/stripped_moonlight_wood_horizontal", "x": 90, "y": 90 }
   }
 }

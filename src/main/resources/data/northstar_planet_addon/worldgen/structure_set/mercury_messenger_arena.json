@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 20260911,
+    "separation": 48,
+    "spacing": 128
+  },
+  "structures": [
+    {
+      "structure": "northstar_planet_addon:mercury_messenger_arena",
+      "weight": 1
+    }
+  ]
+}

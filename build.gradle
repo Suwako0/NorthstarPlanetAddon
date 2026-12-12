@@ -52,6 +52,13 @@ neoForge {
     }
 }
 
+// 单元测试（WP-8.3）：让 moddev 把 Minecraft / NeoForge 依赖同样加到 test 源集，
+// 并让 test 任务从 FML 的 JUnit 启动器起来（testedMod 指定要加载的本模组）。
+neoForge.unitTest {
+    enable()
+    testedMod = neoForge.mods.getByName(mod_id)
+}
+
 // runData 的产物和其它手写资源一起进 jar。
 sourceSets.main.resources { srcDir 'src/generated/resources' }
 
@@ -73,6 +80,16 @@ repositories {
         url = 'https://maven.blamejared.com'
         content { includeGroup 'mezz.jei' }
     }
+    // JUnit 5（单元测试）。只放行 JUnit 自己的组，避免把其它依赖的解析路径换成 Maven Central。
+    maven {
+        name = 'MavenCentralJUnit'
+        url = 'https://repo1.maven.org/maven2/'
+        content {
+            includeGroupByRegex 'org\\.junit.*'
+            includeGroup 'org.opentest4j'
+            includeGroup 'org.apiguardian'
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -88,6 +105,9 @@ if (!linkJars.isEmpty()) {
     dependencies {
         compileOnly linkJars
         runtimeOnly linkJars
+        // 单元测试要能引用 Create / Northstar 的类型（compileOnly 不会传递到 test 源集）。
+        testCompileOnly linkJars
+        testRuntimeOnly linkJars
     }
 }
 logger.lifecycle("northstar_planet_addon: link jars on classpath = ${linkJars.files.size()}")
@@ -97,6 +117,11 @@ logger.lifecycle("northstar_planet_addon: link jars on classpath = ${linkJars.fi
 dependencies {
     compileOnly "mezz.jei:jei-1.21.1-neoforge:${jei_version}"
     runtimeOnly "mezz.jei:jei-1.21.1-neoforge:${jei_version}"
+
+    // 单元测试（WP-8.3）。Minecraft / NeoForge 由 neoForge.unitTest.enable() 加进 test 源集，
+    // 所以测试里可以自由使用原版类型与真实注册表。
+    testImplementation "org.junit.jupiter:junit-jupiter:${junit_version}"
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 if (System.getProperty('os.name', '').toLowerCase(Locale.ROOT).contains('windows')) {
@@ -134,11 +159,14 @@ tasks.withType(JavaCompile).configureEach {
     options.release = 21
 }
 
-// 骨架阶段 src/test/java 只有一个自包含的冒烟类（不依赖 JUnit）。Gradle 9 会因为
-// 「有测试源但没有发现任何测试」直接判构建失败，这里显式关掉该检查；
-// 等 C/D 阶段接入真正的测试框架（junit-jupiter + useJUnitPlatform）后可以删掉这两行。
+// 单元测试跑在 JUnit 5 上（WP-8.3）。原先为了解决「有测试源但没发现任何测试」而关掉的
+// failOnNoDiscoveredTests 已经删掉：现在有真正的 JUnit 测试，Gradle 9 的这项检查必须保持开启。
 tasks.named('test') {
-    failOnNoDiscoveredTests = false
+    useJUnitPlatform()
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
 }
 
 tasks.withType(Javadoc).configureEach {

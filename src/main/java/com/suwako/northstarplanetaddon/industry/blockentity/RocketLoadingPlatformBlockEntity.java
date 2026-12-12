@@ -1,8 +1,10 @@
 package com.suwako.northstarplanetaddon.industry.blockentity;
 
 import com.lightning.northstar.contraption.rocket.RocketContraptionEntity;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.machine.GoggleText;
 import com.suwako.northstarplanetaddon.industry.menu.RocketLoadingPlatformMenu;
 import com.suwako.northstarplanetaddon.industry.network.RocketLoadingPlatformStatusPayload;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
@@ -55,7 +57,7 @@ import java.util.UUID;
  * <p>装卸平台<b>不</b>推进航线状态机，它只是控制器流程里的一个"门"：状态机在
  * {@code REFUELING / WAITING_FOR_DEPARTURE} 阶段轮询 {@link #isLoadedAt(BlockPos)}。</p>
  */
-public class RocketLoadingPlatformBlockEntity extends BlockEntity {
+public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHaveGoggleInformation {
 
     // ------------------------------------------------------------------ 常量
 
@@ -66,9 +68,9 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity {
     public static final int MAX_WAIT_SECONDS = 60;
     /** 等待时长每次调整的步长（秒）。 */
     public static final int WAIT_STEP_SECONDS = 5;
+    /** 构造器里用的固定默认等待时长（秒）。真实默认值在首次服务端 tick 从配置读入。 */
+    private static final int FALLBACK_WAIT_SECONDS = 15;
 
-    /** 等待结束后开始搬运，最多持续这么多 tick 兜底。 */
-    private static final int TRANSFER_WINDOW_TICKS = 60;
     /** 界面数值（状态快照）同步间隔。 */
     private static final int STATUS_INTERVAL_TICKS = 5;
 
@@ -78,6 +80,9 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity {
         @Override
         protected void onContentsChanged(int slot) {
             setChanged();
+            // 任何内容变化（自己搬运、或外部管道/漏斗抽走与送入）都算「有进展」：
+            // 卸货模式下缓存被抽空正是继续搬运的前提，不能被当成卡死。
+            cacheRevision++;
             if (level != null) {
                 level.blockEntityChanged(worldPosition);
             }
@@ -87,8 +92,17 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity {
     /** 对外暴露的缓存能力（9 格全部可进可出）。 */
     private final IItemHandler itemHandler = cache;
 
+    /** 缓存内容的单调递增版本号：用于识别「外部管道把缓存抽走了」这种进展。 */
+    private int cacheRevision;
+    /** 上一 tick 观察到的版本号。 */
+    private int lastCacheRevision = -1;
+
     private LoadingPlatformMode mode = LoadingPlatformMode.UNLOAD;
-    private int waitSeconds = 15;
+    private int waitSeconds = FALLBACK_WAIT_SECONDS;
+    /** 等待时长是否已经从配置初始化过（构造器里不能读配置，见 {@link #applyConfiguredWaitSeconds()}）。 */
+    private boolean waitSecondsConfigured;
+    /** 是否是从存档还原出来的（还原过的平台不要用配置默认值覆盖它的等待时长）。 */
+    private boolean loadedFromDisk;
 
     /** 绑定的控制器位置（由 {@link RocketLoadingPlatformRegistry} 维护；方块实体里只是缓存副本）。 */
     @Nullable
@@ -115,7 +129,25 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity {
 
     public RocketLoadingPlatformBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.ROCKET_LOADING_PLATFORM.get(), pos, state);
-        this.waitSeconds = IndustryConfig.defaultLoadingPlatformWaitSeconds();
+        // 构造器里**不读** IndustryConfig：方块实体可能早于服务端配置加载就被创建，
+        // 那时 SPEC 未加载，直接 get() 会抛异常。真实默认值在首次 serverTick 补齐。
+        this.waitSeconds = FALLBACK_WAIT_SECONDS;
+    }
+
+    /**
+     * 首次服务端 tick 时从配置补上「新建平台的默认等待时长」。
+     *
+     * <p>读档进来的平台 {@code WaitSeconds} 已经在 {@code loadAdditional} 里还原过，这里不再覆盖。</p>
+     */
+    private void applyConfiguredWaitSeconds() {
+        if (waitSecondsConfigured) {
+            return;
+        }
+        waitSecondsConfigured = true;
+        if (loadedFromDisk) {
+            return;
+        }
+        waitSeconds = IndustryConfig.defaultLoadingPlatformWaitSeconds();
     }
 
     // ------------------------------------------------------------------ 对外访问
@@ -225,6 +257,31 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity {
         return total;
     }
 
+    /**
+     * 工程师护目镜信息：模式 / 控制器绑定 / 行程进度 / 缓存占用。
+     *
+     * <p>装卸平台最常见的问题是「没绑控制器所以永远不动」和「缓存没清空所以一直在等」，
+     * 这两条直接报出来，玩家不用为了确认状态反复开界面。</p>
+     */
+    @Override
+    public boolean addToGoggleTooltip(List<net.minecraft.network.chat.Component> tooltip, boolean isPlayerSneaking) {
+        GoggleText.header(tooltip, "block.northstar_planet_addon.rocket_loading_platform");
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.platform.mode",
+                net.minecraft.network.chat.Component.translatable(mode.translationKey()));
+        if (!bound()) {
+            GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.platform.no_controller");
+        } else if (isActive()) {
+            GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.platform.active",
+                    movedCount);
+        } else if (waitingForEmptyCache()) {
+            GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.platform.cache_full");
+        }
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.platform.cache",
+                cachedItemCount(), cache.getSlots());
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.platform.wait", waitSeconds);
+        return true;
+    }
+
     /** 取消进行中的周期（火箭起飞 / 链路断开 / 切模式时）。 */
     public void resetCycle() {
         cycleStarted = false;
@@ -233,6 +290,8 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity {
         transferTicks = 0;
         movedCount = 0;
         noProgressTicks = 0;
+        cacheRevision = 0;
+        lastCacheRevision = -1;
         cycleDockPos = null;
         cycleRocketId = null;
         setChanged();
@@ -307,6 +366,7 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity {
             return;
         }
         tickCounter++;
+        applyConfiguredWaitSeconds();
 
         GlobalPos controller = refreshControllerBinding(serverLevel);
         if (controller == null) {
@@ -354,6 +414,8 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity {
             transferTicks = 0;
             movedCount = 0;
             noProgressTicks = 0;
+            cacheRevision = 0;
+            lastCacheRevision = 0;
             cycleDockPos = GlobalPos.of(level.dimension(), dockPos);
             cycleRocketId = rocket.getUUID();
             setChanged();
@@ -372,18 +434,34 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity {
             return;
         }
 
-        // 4) 搬运：每 tick 每个保险库搬一格；连续 2 tick 没进展就收尾。
+        // 4) 搬运：每 tick 每个保险库搬一格。
+        //
+        // 收尾条件从「固定 60 tick 窗口」改为「无进展空闲超时 + 安全上限」：
+        // 固定窗口太短时，大保险库还没搬完就被硬切走（物品留在火箭里，看着像吞物）。
+        //   - 真的搬动了物品（moved > 0）→ 重置空闲计时；
+        //   - 缓存内容被外部管道/漏斗改动过（cacheRevision 变化）→ 也算进展：
+        //     卸货模式下缓存满了就搬不动，只有外面把它抽走才能继续；
+        //   - 连续 loadingInactivityTicks 毫无变化 → 收尾（管道堵死 / 保险库空了）；
+        //   - 另加 loadingMaxCycleTicks 安全上限，避免任何情况下永久滞留在装卸阶段。
         int moved = RocketLoadingService.transfer(rocket, cache, mode);
         movedCount += moved;
         transferTicks++;
-        noProgressTicks = moved > 0 ? 0 : noProgressTicks + 1;
-        if ((moved == 0 && noProgressTicks >= 2) || transferTicks >= TRANSFER_WINDOW_TICKS) {
+        boolean cacheChanged = cacheRevision != lastCacheRevision;
+        lastCacheRevision = cacheRevision;
+        if (moved > 0 || cacheChanged) {
+            noProgressTicks = 0;
+        } else {
+            noProgressTicks++;
+        }
+        int inactivityLimit = IndustryConfig.loadingPlatformInactivityTicks();
+        int cycleLimit = IndustryConfig.loadingPlatformMaxCycleTicks();
+        if (noProgressTicks >= inactivityLimit || transferTicks >= cycleLimit) {
             cycleDone = true;
             noProgressTicks = 0;
             setChanged();
-            IndustryModule.LOGGER.info("[industry] 火箭装卸平台 {} 完成{}：搬动 {} 格物品（火箭 {}，保险库 {} 个）",
+            IndustryModule.LOGGER.info("[industry] 火箭装卸平台 {} 完成{}：搬动 {} 格物品（火箭 {}，保险库 {} 个，耗时 {} tick）",
                     worldPosition, mode == LoadingPlatformMode.UNLOAD ? "卸货" : "装货",
-                    movedCount, cycleRocketId, RocketLoadingService.vaultCount(rocket));
+                    movedCount, cycleRocketId, RocketLoadingService.vaultCount(rocket), transferTicks);
         }
     }
 
@@ -551,6 +629,9 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity {
         mode = LoadingPlatformMode.read(tag, "Mode", LoadingPlatformMode.UNLOAD);
         waitSeconds = Math.max(MIN_WAIT_SECONDS, Math.min(MAX_WAIT_SECONDS,
                 tag.contains("WaitSeconds") ? tag.getInt("WaitSeconds") : IndustryConfig.defaultLoadingPlatformWaitSeconds()));
+        // 读档来的平台：等待时长以存档为准，别再被配置默认值覆盖。
+        loadedFromDisk = true;
+        waitSecondsConfigured = true;
         controllerPos = readGlobalPos(tag, "ControllerDim", "ControllerPos");
         cycleDockPos = readGlobalPos(tag, "CycleDockDim", "CycleDockPos");
         cycleRocketId = tag.hasUUID("CycleRocket") ? tag.getUUID("CycleRocket") : null;

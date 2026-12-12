@@ -43,13 +43,19 @@ public final class MNABlocks {
                     .sound(SoundType.METAL)
                     .noOcclusion()));
 
-    /** 钨加热板（设计案 2.4）：点火后 3 格内升到 400 ℃、持续 30 秒，是雅努斯夜面的热源。 */
+    /**
+     * 钨加热板（设计案 2.4）：点火后 3 格内升到 400 ℃、持续 30 秒，是雅努斯夜面的热源。
+     *
+     * <p>{@code lightLevel} 13（WP-4.2）：点着时它自己就是火源，没有光照等级的话
+     * 「400 ℃ 的钨板在夜面场地里完全看不见」，玩家只能靠粒子猜位置。</p>
+     */
     public static final DeferredBlock<TungstenHeaterPlateBlock> TUNGSTEN_HEATER_PLATE =
             BLOCKS.register("tungsten_heater_plate", () -> new TungstenHeaterPlateBlock(
                     BlockBehaviour.Properties.of()
                             .mapColor(MapColor.METAL)
                             .strength(2.5F)
-                            .sound(SoundType.METAL)));
+                            .sound(SoundType.METAL)
+                            .lightLevel(state -> state.getValue(TungstenHeaterPlateBlock.LIT) ? 13 : 0)));
 
     /** 液氧霜（液氧冷却弹的落点）：冷源方块，20 秒后融化。 */
     public static final DeferredBlock<LiquidOxygenFrostBlock> LIQUID_OXYGEN_FROST =
@@ -94,10 +100,23 @@ public final class MNABlocks {
                     .strength(-1.0F, 3600000.0F)
                     .sound(SoundType.DEEPSLATE_BRICKS)));
 
+    /**
+     * Boss 祭坛的方块属性：<b>不可破坏</b>（WP-4.3）。
+     *
+     * <p>祭坛的方块实体里存着 5 分钟的召唤冷却，而它又是 Boss 场地的中心
+     * （{@code MercuryBossEntity#setArena}）。可以挖走意味着：</p>
+     * <ul>
+     *   <li>玩家可以把祭坛搬进自己的基地，把 Boss 引来拆家；</li>
+     *   <li>挖掉再放回会重置冷却，等于绕开「5 分钟一次」这条设计约束；</li>
+     *   <li>竞技场就失去了唯一的「可召唤点」，而结构是随机生成的 —— 找不回来。</li>
+     * </ul>
+     * <p>与场地砖同级（{@code strength(-1, 3600000)}）：玩家挖不动、爆炸掀不掉；
+     * 管理员仍然可以用 {@code /setblock} 处理。</p>
+     */
     private static BlockBehaviour.Properties altarProperties() {
         return BlockBehaviour.Properties.of()
                 .mapColor(MapColor.GOLD)
-                .strength(50.0F, 1200.0F)
+                .strength(-1.0F, 3600000.0F)
                 .sound(SoundType.STONE)
                 .noOcclusion();
     }

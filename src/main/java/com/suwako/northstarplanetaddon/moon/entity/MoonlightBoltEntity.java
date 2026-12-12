@@ -73,11 +73,15 @@ public final class MoonlightBoltEntity extends ThrowableProjectile {
 
     @Override
     protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        // 先让父类写位置/速度/发射者，再补自己的伤害字段；缺少 super 的那部分会让
+        // 存盘重载后的光矢没有任何速度，原地悬停一整个生命周期。
+        super.addAdditionalSaveData(tag);
         tag.putFloat("Damage", this.damage);
     }
 
     @Override
     protected void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
         if (tag.contains("Damage")) {
             this.damage = tag.getFloat("Damage");
         }

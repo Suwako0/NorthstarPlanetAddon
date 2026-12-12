@@ -19,7 +19,7 @@ public class LavaWormEntity extends Silverfish {
 
     public LavaWormEntity(EntityType<? extends LavaWormEntity> type, Level level) {
         super(type, level);
-        this.setPersistenceRequired();
+        // 常规怪不设 setPersistenceRequired：否则它们永不自然消失，世界里的实体只增不减。
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -37,9 +37,22 @@ public class LavaWormEntity extends Silverfish {
             // 钻地：短暂隐身 + 向后位移
             this.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                     net.minecraft.world.effect.MobEffects.INVISIBILITY, 20, 0));
-            this.setPos(this.getX(), this.getY() - 1.0D, this.getZ());
+            // 原来直接 setPos(y - 1)，会把自己埋进实心方块或推进虚空（WP-6.1）：
+            // 只有目标位置真的容得下碰撞箱才下沉，否则原地脱战。
+            this.setPos(this.getX(), this.burrowY(), this.getZ());
         }
         return hurt;
+    }
+
+    /** 钻地落点：向下 1 格，但必须在地基之上且碰撞箱放得下。 */
+    private double burrowY() {
+        double target = this.getY() - 1.0D;
+        double floor = this.level().getMinBuildHeight() + 1.0D;
+        if (target < floor) {
+            return Math.max(floor, this.getY());
+        }
+        net.minecraft.world.phys.AABB moved = this.getBoundingBox().move(0.0D, target - this.getY(), 0.0D);
+        return this.level().noCollision(this, moved) ? target : this.getY();
     }
 
     @Override

@@ -2,7 +2,6 @@ package com.suwako.northstarplanetaddon.industry.client.ponder;
 
 import com.simibubi.create.foundation.ponder.CreateSceneBuilder;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
-import com.suwako.northstarplanetaddon.industry.registry.ModItems;
 import net.createmod.catnip.math.Pointing;
 import net.createmod.ponder.api.PonderPalette;
 import net.createmod.ponder.api.registration.PonderSceneRegistrationHelper;
@@ -12,7 +11,6 @@ import net.createmod.ponder.api.scene.Selection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -116,8 +114,7 @@ public final class CentrifugePonderScene {
                 .attachKeyFrame()
                 .pointAt(util.vector().centerOf(machine));
         scene.overlay().showControls(util.vector().centerOf(machine).add(0.0, 0.4, 0.0), Pointing.RIGHT, 80)
-                .rightClick()
-                .withItem(new ItemStack(ModItems.TITANIUM_CENTRIFUGE.get()));
+                .rightClick();
         scene.idle(105);
 
         scene.markAsFinished();

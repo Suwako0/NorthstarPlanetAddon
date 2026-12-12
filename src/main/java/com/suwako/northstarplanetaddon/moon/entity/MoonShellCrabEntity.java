@@ -174,6 +174,9 @@ public class MoonShellCrabEntity extends Animal {
             this.doHurtTarget(target);
             Vec3 knockback = target.position().subtract(this.position()).normalize();
             target.push(knockback.x * 0.45D, 0.12D, knockback.z * 0.45D);
+            // 服务端 push() 只是改自己的速度；不置 hurtMarked 就不会发速度同步包，
+            // 玩家看到的只有掉血、没有那一下推开。
+            target.hurtMarked = true;
             this.playSound(SoundEvents.TURTLE_HURT, 0.8F, 0.9F);
         }
     }
@@ -219,7 +222,9 @@ public class MoonShellCrabEntity extends Animal {
             --this.idleAnimationTimeout;
         }
 
-        if (this.combatTicks > 0) {
+        // 战斗动画由同步字段决定，而不是由只存在于服务端的 combatTicks 决定：客户端拿不到后者，
+        // 旧写法在客户端恒为 0，于是望月动作会在月壳蟹挥螯的同时照常播放，两段动画打架。
+        if (this.getCombatAnimation() != MoonShellCrabAnimation.IDLE) {
             this.gazeAnimationState.stop();
             return;
         }
@@ -234,7 +239,6 @@ public class MoonShellCrabEntity extends Animal {
             this.gazeAnimationState.start(this.tickCount);
         }
     }
-
     @Override
     public boolean isFood(ItemStack stack) {
         return stack.is(NMAItems.MOON_BLOOM.get());

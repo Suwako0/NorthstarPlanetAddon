@@ -1,0 +1,29 @@
+{
+  "display": {
+    "icon": {
+      "id": "northstar_planet_addon:sunfish_slice",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.northstar_planet_addon.mercury_sunbath.title"
+    },
+    "description": {
+      "translate": "advancement.northstar_planet_addon.mercury_sunbath.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "northstar_planet_addon:mercury_arrival",
+  "criteria": {
+    "sun": {
+      "trigger": "minecraft:effects_changed",
+      "conditions": {
+        "effects": {
+          "northstar_planet_addon:sunbath": {}
+        }
+      }
+    }
+  }
+}

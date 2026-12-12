@@ -71,10 +71,18 @@ public final class NMAClient {
         NeoForge.EVENT_BUS.addListener(NMAClient::onClientTick);
     }
 
-    /** 温泉 renders through vanilla's translucent layer, exactly like water does. */
+    /**
+     * 温泉 renders through vanilla's translucent layer, exactly like water does.
+     * <p>
+     * {@code ItemBlockRenderTypes} 是一张普通 HashMap、不是线程安全的；{@code FMLClientSetupEvent}
+     * 可能在并行加载线程上触发，所以改写渲染层的动作必须丢回主线程的 {@code enqueueWork} 里执行。
+     * </p>
+     */
     public static void onClientSetup(FMLClientSetupEvent event) {
-        ItemBlockRenderTypes.setRenderLayer(NMAFluids.HOT_SPRING.get(), RenderType.translucent());
-        ItemBlockRenderTypes.setRenderLayer(NMAFluids.HOT_SPRING_FLOWING.get(), RenderType.translucent());
+        event.enqueueWork(() -> {
+            ItemBlockRenderTypes.setRenderLayer(NMAFluids.HOT_SPRING.get(), RenderType.translucent());
+            ItemBlockRenderTypes.setRenderLayer(NMAFluids.HOT_SPRING_FLOWING.get(), RenderType.translucent());
+        });
     }
 
     /** Points the 温泉 fluid type at its own textures instead of making it look like water. */

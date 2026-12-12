@@ -78,6 +78,15 @@ public abstract class AbstractBossEntity extends Monster {
     /** 单次结算每人每类伤害的滑动窗口容量（128 足够覆盖 20 tick 内的极高射速）。 */
     private static final int DPS_WINDOW_CAPACITY = 128;
 
+    /**
+     * 「由 Boss 召唤出来」的实体标签（WP-6.3）。
+     *
+     * <p>Boss 的召唤技必须有上限，否则玩家只要拖时间就能把场地填满；
+     * 而被召唤出来的杂兵也不该再掉一份战利品（那等于刷物品机）。
+     * 召唤方打这个标签，杂兵侧在 {@code shouldDropLoot()} 里检查。</p>
+     */
+    public static final String SUMMON_TAG = "northstar_planet_addon:summoned";
+
     // ------------------------------------------------------------------ 运行状态
     private final float[] plateHp;
     private final float plateMaxHpEach;
@@ -149,6 +158,11 @@ public abstract class AbstractBossEntity extends Monster {
         tag.putInt("PhosphorosWindowTicks", this.windowTicks);
         tag.putLong("PhosphorosLastOverload", this.lastOverloadTick);
         tag.putInt("MercuryExposedTicks", this.exposedTicks);
+        // WP-6.3：多人血量基准与阶段游标必须落盘。不存的话重载后 baseMaxHealth 重新取当前
+        // 放大后的血量当基准，人数一变血量就再次乘算（血量越存越大），
+        // lastPhase 归 1 还会把已经播过的阶段切换（无敌演出 + 开窗）重放一遍。
+        tag.putDouble("PhosphorosBaseMaxHealth", this.baseMaxHealth);
+        tag.putInt("PhosphorosLastPhase", this.lastPhase);
     }
 
     @Override
@@ -166,6 +180,15 @@ public abstract class AbstractBossEntity extends Monster {
         long last = tag.getLong("PhosphorosLastOverload");
         this.lastOverloadTick = tag.contains("PhosphorosLastOverload") ? last : Long.MIN_VALUE;
         this.exposedTicks = tag.getInt("MercuryExposedTicks");
+        if (tag.contains("PhosphorosBaseMaxHealth")) {
+            this.baseMaxHealth = tag.getDouble("PhosphorosBaseMaxHealth");
+        }
+        if (tag.contains("PhosphorosLastPhase")) {
+            // 直接对齐，不触发 onPhaseChanged：阶段演出只该在「这次战斗中第一次跨过阈值」时播
+            this.lastPhase = tag.getInt("PhosphorosLastPhase");
+        } else {
+            this.lastPhase = this.getPhase();
+        }
     }
 
     // ================================================================== tick
@@ -301,12 +324,13 @@ public abstract class AbstractBossEntity extends Monster {
         double yaw = Math.toRadians(this.yBodyRot);
         double cos = Math.cos(yaw);
         double sin = Math.sin(yaw);
+        double scale = this.weakPointScale();
         double phase = this.tickCount * 0.35D;
         for (int i = 0; i < this.weakPoints.size(); i++) {
             if (!this.isWeakPointExposed(i)) {
                 continue;
             }
-            Vec3 local = this.weakPoints.get(i).offset();
+            Vec3 local = this.weakPoints.get(i).offset().scale(scale);
             double cx = this.getX() + local.x * cos + local.z * sin;
             double cy = this.getY() + local.y;
             double cz = this.getZ() - local.x * sin + local.z * cos;
@@ -418,7 +442,11 @@ public abstract class AbstractBossEntity extends Monster {
     }
 
     public boolean isOverloaded() {
-        return this.overloadTicks > 0;
+        // WP-6.3：客户端必须读同步位 —— 服务端字段在客户端恒为 0，
+        // HUD / 渲染层之前拿到的永远是「未过载」。
+        return this.level().isClientSide
+                ? this.entityData.get(DATA_OVERLOAD) > 0
+                : this.overloadTicks > 0;
     }
 
     public int getOverloadTicks() {
@@ -430,7 +458,9 @@ public abstract class AbstractBossEntity extends Monster {
     }
 
     public boolean isWindowOpen() {
-        return this.windowTicks > 0;
+        return this.level().isClientSide
+                ? this.entityData.get(DATA_WINDOW)
+                : this.windowTicks > 0;
     }
 
     public int getWindowTicks() {
@@ -529,6 +559,17 @@ public abstract class AbstractBossEntity extends Monster {
         return new float[]{0.66F, 0.33F};
     }
 
+    /**
+     * 把「上一次看到的阶段」对齐到当前血量，且<b>不</b>触发 {@link #onPhaseChanged}。
+     *
+     * <p>给脱战重置用：水星 Boss 在 P3 会召唤分身 / 加移速，重置回满血后如果不同步这个字段，
+     * 下一次血量跌破阈值时 {@code lastPhase} 还停在 3，阶段回调就再也不会触发一次 ——
+     * 表现为「重置后这一整场 Boss 都不召唤分身了」。金星三 Boss 从不调用它，行为不变。</p>
+     */
+    protected void resetPhaseTracking() {
+        this.lastPhase = this.getPhase();
+    }
+
     // ================================================================== 弱点 / 过载
     protected WeakPoint addWeakPoint(String id, Vec3 offset, double radius, int exposeIn) {
         WeakPoint weakPoint = new WeakPoint(id, offset, radius, exposeIn);
@@ -539,6 +580,17 @@ public abstract class AbstractBossEntity extends Monster {
 
     public List<WeakPoint> getWeakPoints() {
         return this.weakPoints;
+    }
+
+    /**
+     * 弱点偏移的缩放系数（WP-6.3）。
+     *
+     * <p>弱点坐标是「静止体型下的模型偏移」。阿佛洛狄忒在 P3 会放大到 2 倍体型，
+     * 如果不同步缩放弱点偏移，胸口硫晶核的判定球会留在半空中（看得见打得空）。
+     * 默认 1.0，只有会改体型的 Boss 覆盖它。</p>
+     */
+    protected double weakPointScale() {
+        return 1.0D;
     }
 
     public boolean isWeakPointExposed(int index) {
@@ -572,7 +624,7 @@ public abstract class AbstractBossEntity extends Monster {
             double yaw = Math.toRadians(this.yBodyRot);
             double cos = Math.cos(yaw);
             double sin = Math.sin(yaw);
-            Vec3 local = weakPoint.offset();
+            Vec3 local = weakPoint.offset().scale(this.weakPointScale());
             Vec3 world = this.position().add(
                     local.x * cos + local.z * sin,
                     local.y,
@@ -602,8 +654,12 @@ public abstract class AbstractBossEntity extends Monster {
                 SkillFx.broadcast(serverLevel, net.minecraft.core.particles.ParticleTypes.END_ROD,
                         world.x, world.y, world.z, 8, 0.2D, 0.2D, 0.2D, 0.05D);
                 if (attacker instanceof net.minecraft.server.level.ServerPlayer player) {
-                    player.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                            "§b✦ 弱点命中 §7· " + weakPoint.id() + " §a过载 +" + String.format("%.1f", gain)), true);
+                    // 弱点命中反馈走语言键（含弱点 id 与本次过载值），颜色用样式而不是 § 颜色码，
+                    // 这样英文客户端也能正常显示。
+                    player.displayClientMessage(net.minecraft.network.chat.Component.translatable(
+                                    "message.northstar_planet_addon.weak_point_hit",
+                                    weakPoint.id(), String.format("%.1f", gain))
+                            .withStyle(net.minecraft.ChatFormatting.AQUA), true);
                 }
             }
             return true;
@@ -787,6 +843,18 @@ public abstract class AbstractBossEntity extends Monster {
                     this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(), 4, 1.5D, 1.0D, 1.5D, 0.0D);
         }
         super.die(source);
+    }
+
+    /**
+     * 移除时清血条（WP-6.3）。
+     *
+     * <p>原来只在 {@link #die} 里清：区块卸载导致实体被移除、{@code /kill} 以外的移除路径
+     * （例如换维度、被指令清场）都会把玩家永久挂在一条再也不更新的 Boss 血条上。</p>
+     */
+    @Override
+    public void remove(Entity.RemovalReason reason) {
+        this.bossEvent.removeAllPlayers();
+        super.remove(reason);
     }
 
     // ================================================================== 反逃课

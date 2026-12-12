@@ -42,6 +42,9 @@ public final class IndustryPonderTags {
 
         helper.addToTag(INDUSTRY_MACHINES)
                 .add(IndustryModule.id("vacuum_pump"))
+                // 真空传感器是「工业机器」这一栏的配套件：它的 Ponder 就在真空装置那场里演，
+                // 不登记进标签的话它在 Ponder 索引里根本没有入口。
+                .add(IndustryModule.id("vacuum_sensor"))
                 .add(IndustryModule.id("titanium_centrifuge"))
                 .add(IndustryModule.id("pure_miner"));
     }

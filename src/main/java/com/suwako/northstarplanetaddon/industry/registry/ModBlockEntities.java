@@ -1,7 +1,6 @@
 package com.suwako.northstarplanetaddon.industry.registry;
 
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
-import com.suwako.northstarplanetaddon.industry.blockentity.MachineRelayBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.PureMinerBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.RocketLoadingPlatformBlockEntity;
@@ -49,7 +48,7 @@ public final class ModBlockEntities {
                     .build(null));
 
     // ================================================================== 加工线
-    // 钛离心机仍是两格高；纯净集矿器已改为单体 1×1×1。
+    // 钛离心机与纯净集矿器现在都是单体 1×1×1，不需要上半格动能中继（MACHINE_RELAY 已移除）。
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TitaniumCentrifugeBlockEntity>> TITANIUM_CENTRIFUGE =
             BLOCK_ENTITY_TYPES.register("titanium_centrifuge", () -> BlockEntityType.Builder
@@ -59,20 +58,6 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PureMinerBlockEntity>> PURE_MINER =
             BLOCK_ENTITY_TYPES.register("pure_miner", () -> BlockEntityType.Builder
                     .of(PureMinerBlockEntity::new, ModBlocks.PURE_MINER.get())
-                    .build(null));
-
-    /**
-     * 两格高机器「上半格」的动能中继（钛离心机使用）。
-     *
-     * <p>Create 的传动逐格传播，只有下半格有方块实体时，把轴接到上半格不会产生任何连接。
-     * 这个中继让上半格也能接轴/齿轮，并把速度转发给下半格的宿主，见
-     * {@link com.suwako.northstarplanetaddon.industry.blockentity.MachineRelayBlockEntity}。</p>
-     */
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MachineRelayBlockEntity>> MACHINE_RELAY =
-            BLOCK_ENTITY_TYPES.register("machine_relay", () -> BlockEntityType.Builder
-                    .of(MachineRelayBlockEntity::new,
-                            ModBlocks.TITANIUM_CENTRIFUGE.get(),
-                            ModBlocks.PURE_MINER.get())
                     .build(null));
 
     private ModBlockEntities() {

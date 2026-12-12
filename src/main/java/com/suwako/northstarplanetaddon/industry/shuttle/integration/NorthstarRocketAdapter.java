@@ -12,6 +12,7 @@ import com.lightning.northstar.contraption.rocket.packet.RocketDestinationPacket
 import com.lightning.northstar.planet.data.PlanetProperties;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleChunkLoader;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleError;
 import net.createmod.catnip.platform.CatnipServices;
 import com.simibubi.create.content.contraptions.behaviour.MovementContext;
@@ -189,40 +190,33 @@ public final class NorthstarRocketAdapter {
      * <p>自动往返要在无人值守时也能跑，就必须保证端点区块处于加载状态：
      * 火箭只有在区块加载时才会下降着陆，本模组也只有在区块加载时才能检测到站。
      * 这是可配置项（{@code refueling.loadEndpointChunks}），关掉后行为回到“区块不加载就暂停”。</p>
+     *
+     * <p>票据走 NeoForge 的 {@code TicketController}（见
+     * {@link com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleChunkLoader}），
+     * owner = 航线控制器坐标，因此多条航线各自拥有独立的强加载集合，互不覆盖。</p>
+     *
+     * @param ownerPos 票据 owner（航线控制器坐标）；为 {@code null} 时不做任何事
      */
     public static void applyEndpointChunkLoading(MinecraftServer server, @Nullable GlobalPos endpoint,
-                                                 int radiusChunks, boolean forced) {
-        if (endpoint == null || radiusChunks <= 0) {
+                                                 int radiusChunks, @Nullable BlockPos ownerPos, boolean forced) {
+        if (ownerPos == null) {
             return;
         }
-        ServerLevel level = server.getLevel(endpoint.dimension());
-        if (level == null) {
-            return;
-        }
-        int centerX = endpoint.pos().getX() >> 4;
-        int centerZ = endpoint.pos().getZ() >> 4;
-        for (int dx = -radiusChunks; dx <= radiusChunks; dx++) {
-            for (int dz = -radiusChunks; dz <= radiusChunks; dz++) {
-                level.setChunkForced(centerX + dx, centerZ + dz, forced);
-            }
-        }
+        ShuttleChunkLoader.setEndpointForced(server, endpoint, radiusChunks, ownerPos, forced);
     }
 
     /**
-     * 只强制加载某个坐标所在的<b>单个</b>区块（装卸平台用）。
+     * 只强制加载某个坐标所在的<b>单个</b>区块（装卸平台 / 控制器用）。
      *
      * <p>与端点不同，平台是一台机器：它只要自己那一格能 tick 就能工作，
      * 不需要把 3×3 区块都占住。</p>
      */
-    public static void applyPlatformChunkLoading(MinecraftServer server, @Nullable GlobalPos pos, boolean forced) {
-        if (pos == null) {
+    public static void applyPlatformChunkLoading(MinecraftServer server, @Nullable GlobalPos pos,
+                                                 @Nullable BlockPos ownerPos, boolean forced) {
+        if (ownerPos == null) {
             return;
         }
-        ServerLevel level = server.getLevel(pos.dimension());
-        if (level == null) {
-            return;
-        }
-        level.setChunkForced(pos.pos().getX() >> 4, pos.pos().getZ() >> 4, forced);
+        ShuttleChunkLoader.setChunkForced(server, pos, ownerPos, forced);
     }
 
     /** 收集某个水平范围内已组装的火箭（只查一个盒子，不做全维度扫描）。 */

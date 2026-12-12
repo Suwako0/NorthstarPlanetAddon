@@ -1,9 +1,10 @@
 package com.suwako.northstarplanetaddon.industry.blockentity;
 
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.item.ItemHelper;
-import com.suwako.northstarplanetaddon.industry.machine.MachineOwner;
+import com.suwako.northstarplanetaddon.industry.machine.GoggleText;
 import com.suwako.northstarplanetaddon.industry.machine.MinerStatus;
 import com.suwako.northstarplanetaddon.industry.miner.DrillBitItem;
 import com.suwako.northstarplanetaddon.industry.miner.DrillPoolTier;
@@ -44,15 +45,7 @@ import java.util.List;
  *
  * <p>整个采矿循环只在服务端执行：客户端不扣耐久、不决定产出（需求 3.1.4「钻头规则」8）。</p>
  */
-public class PureMinerBlockEntity extends KineticBlockEntity implements MachineOwner {
-
-    /**
-     * 上半格「动能中继」转发过来的速度（0 = 上半格那侧没有动力）。
-     *
-     * <p>两格高的机器只有下半格有宿主方块实体，Create 的传动逐格传播，所以把轴接到上半格时
-     * 必须有 {@link MachineRelayBlockEntity} 把速度转进来。</p>
-     */
-    private float relayedSpeed;
+public class PureMinerBlockEntity extends KineticBlockEntity implements IHaveGoggleInformation {
 
     /** 钻头槽在组合 handler 里的下标（= 槽 0）。 */
     public static final int DRILL_SLOT = 0;
@@ -168,7 +161,6 @@ public class PureMinerBlockEntity extends KineticBlockEntity implements MachineO
 
     /** 服务端每 tick 调用（由 {@link #tick()} 转发）。 */
     public void serverTick() {
-        refreshRelayPresence();
         if (level == null || level.isClientSide) {
             return;
         }
@@ -180,8 +172,10 @@ public class PureMinerBlockEntity extends KineticBlockEntity implements MachineO
             progress = 0;
             blockedByFullCache = false;
             next = MinerStatus.NO_POWER;
-        } else if (!VacuumApi.isVacuumAtMachine(level, worldPosition)) {
+        } else if (!VacuumApi.isVacuumAround(level, worldPosition)) {
             // 前置条件 1：只在真空环境工作（真空装置覆盖区域 / 太空维度大气）。
+            // 机器方块自己是实心的、永远不会被登记进真空区域，所以必须判「周围空气格」，
+            // 不能拿自己的坐标去判（那正是「提示非真空但真空泵工作正常」的根因）。
             progress = 0;
             blockedByFullCache = false;
             next = MinerStatus.NOT_VACUUM;
@@ -218,43 +212,11 @@ public class PureMinerBlockEntity extends KineticBlockEntity implements MachineO
         updateStatus(next, interval);
     }
 
-    // ---------------------------------------------------------------- MachineOwner
+    // ---------------------------------------------------------------- 转速
 
-    @Override
-    public void acceptRelayedSpeed(float speed) {
-        this.relayedSpeed = speed;
-    }
-
-    @Override
-    public float relayedSpeed() {
-        return relayedSpeed;
-    }
-
-    @Override
-    public float ownSpeed() {
-        return getSpeed();
-    }
-
-    /** 应力归属：只有正在转的那一半收费，避免两格高机器被扣两遍。 */
-    @Override
-    public float calculateStressApplied() {
-        if (Math.abs(getSpeed()) <= 0.001F && Math.abs(relayedSpeed) > 0.001F) {
-            this.lastStressApplied = 0.0F;
-            return 0.0F;
-        }
-        return super.calculateStressApplied();
-    }
-
-    /** 中继被拆掉后不能留着上一次的速度。 */
-    void refreshRelayPresence() {
-        if (relayedSpeed != 0.0F && level != null
-                && !(level.getBlockEntity(worldPosition.above()) instanceof MachineRelayBlockEntity)) {
-            relayedSpeed = 0.0F;
-        }
-    }
     /** {@code Math.abs(有效转速)} 向下取整到已达成档位（PLAN §1.3）。返回 0 表示不工作。 */
     public int intervalForSpeed() {
-        float speed = Math.abs(effectiveSpeed());
+        float speed = Math.abs(getSpeed());
         if (speed < INTERVAL_MIN_SPEED) {
             return 0;
         }
@@ -445,6 +407,42 @@ public class PureMinerBlockEntity extends KineticBlockEntity implements MachineO
 
     public MinerStatus status() {
         return status;
+    }
+
+    /**
+     * 工程师护目镜信息：状态 / 采矿间隔 / 缓存占用 / 钻头耐久。
+     *
+     * <p>集矿器最常见的「怎么不动了」是「不在真空中」和「钻头没了」，这两条本身就写在状态行里，
+     * 所以护目镜只要把状态原样报出来就够诊断了。</p>
+     */
+    @Override
+    public boolean addToGoggleTooltip(List<net.minecraft.network.chat.Component> tooltip, boolean isPlayerSneaking) {
+        GoggleText.header(tooltip, "block.northstar_planet_addon.pure_miner");
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.machine.status",
+                net.minecraft.network.chat.Component.translatable(status.translationKey()));
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.miner.interval",
+                Math.max(0, intervalTicks));
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.miner.cache",
+                cacheCount(), CACHE_SIZE);
+        ItemStack drill = drillStack();
+        if (drill.isEmpty()) {
+            GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.miner.no_drill");
+        } else if (drill.isDamageableItem()) {
+            GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.miner.drill",
+                    Math.max(0, drill.getMaxDamage() - drill.getDamageValue()), drill.getMaxDamage());
+        }
+        return true;
+    }
+
+    /** 缓存里已经占了几个槽位（一格一种矿物）。 */
+    private int cacheCount() {
+        int used = 0;
+        for (int slot = 0; slot < CACHE_SIZE; slot++) {
+            if (!cacheInv.getStackInSlot(slot).isEmpty()) {
+                used++;
+            }
+        }
+        return used;
     }
 
     public ItemStack drillStack() {

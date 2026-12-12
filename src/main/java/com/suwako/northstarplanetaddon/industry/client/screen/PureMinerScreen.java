@@ -69,6 +69,17 @@ public class PureMinerScreen extends AbstractContainerScreen<PureMinerMenu> {
     private static final int BAR_W = 84;
     private static final int BAR_H = 4;
 
+    /**
+     * 进度条在面板里的位置（对外公开）。
+     *
+     * <p>JEI 的 {@code registerGuiHandlers} 要用这三个数把「点这里查配方」的热区对到进度条上，
+     * 所以它们必须是 {@code public static}，并且和上面三个绘制用常量保持同一个值。</p>
+     */
+    public static final int PROGRESS_BAR_X = BAR_X;
+    public static final int PROGRESS_BAR_Y = BAR_Y;
+    public static final int PROGRESS_BAR_W = BAR_W;
+    public static final int PROGRESS_BAR_H = BAR_H;
+
     /** 玩家背包槽位起点（与 {@link PureMinerMenu} 的 8 + col*18 / 84 + row*18 一致）。 */
     private static final int INV_X = 8;
     private static final int INV_Y = 84;

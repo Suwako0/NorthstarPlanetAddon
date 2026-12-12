@@ -1,0 +1,38 @@
+{
+  "display": {
+    "icon": {
+      "id": "northstar_planet_addon:moonlight_sapling",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.northstar_planet_addon.moon_forest.title"
+    },
+    "description": {
+      "translate": "advancement.northstar_planet_addon.moon_forest.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "northstar_planet_addon:moon_arrival",
+  "criteria": {
+    "loc": {
+      "trigger": "minecraft:location",
+      "conditions": {
+        "player": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "location": {
+                "dimension": "northstar:moon",
+                "biomes": "northstar_planet_addon:moon_forest"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

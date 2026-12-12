@@ -24,6 +24,8 @@ public final class IndustryConfig {
     private static final ModConfigSpec.IntValue ENDPOINT_CHUNK_RADIUS;
     private static final ModConfigSpec.BooleanValue ALLOW_AUTOMATIC_LAUNCH_WITHOUT_PASSENGER;
     private static final ModConfigSpec.IntValue LOADING_PLATFORM_DEFAULT_WAIT_SECONDS;
+    private static final ModConfigSpec.IntValue LOADING_PLATFORM_INACTIVITY_TICKS;
+    private static final ModConfigSpec.IntValue LOADING_PLATFORM_MAX_CYCLE_TICKS;
 
     // ---------------------------------------------------------------- 机器 / 合金（PLAN §3.2）
     private static final ModConfigSpec.DoubleValue VACUUM_PUMP_STRESS_IMPACT;
@@ -98,6 +100,19 @@ public final class IndustryConfig {
                         "Default wait time of the rocket loading platform, adjustable in its UI between 10 and 60 seconds.")
                 .defineInRange("loadingPlatformDefaultWaitSeconds", 15, 10, 60);
 
+        LOADING_PLATFORM_INACTIVITY_TICKS = builder
+                .comment(
+                        "火箭装卸平台「无进展」多久就收尾（tick）。",
+                        "每次真的搬动了物品、或外部管道从缓存抽走/送入物品，都会重置这个计时器；",
+                        "因此大保险库不会因为固定窗口太短被硬切走，而真正堵死的场景仍会结束本轮。")
+                .defineInRange("loadingInactivityTicks", 45, 10, 600);
+
+        LOADING_PLATFORM_MAX_CYCLE_TICKS = builder
+                .comment(
+                        "火箭装卸平台单轮搬运的安全上限（tick，600 = 30 秒），防止管道堵死时永久滞留。",
+                        "Safety cap of one loading cycle, in ticks.")
+                .defineInRange("loadingMaxCycleTicks", 600, 100, 7200);
+
         builder.pop();
 
         // ------------------------------------------------------------ 机器（PLAN §1.3 / §3.2）
@@ -161,93 +176,115 @@ CENTRIFUGE_FLUID_CAPACITY = builder
 
     // ------------------------------------------------------------------ 读取
 
+    /**
+     * 安全读取一个配置项。
+     *
+     * <p>{@code ModConfig.Type.SERVER} 的 {@code SPEC} 在服务端配置真正加载之前是<b>未加载</b>状态，
+     * 这时直接 {@code value.get()} 会抛 {@code IllegalStateException}。方块实体构造器、物品提示、
+     * 界面构造这些“可能早于配置加载”的位置必须走这里：未加载时返回 {@code getDefault()}，
+     * 加载完成后自然读到真实值。</p>
+     */
+    private static <T> T get(ModConfigSpec.ConfigValue<T> value) {
+        return SPEC.isLoaded() ? value.get() : value.getDefault();
+    }
+
     public static int bufferCapacity() {
-        return clampInt(DOCK_BUFFER_CAPACITY.get(), 100, 4_000_000);
+        return clampInt(get(DOCK_BUFFER_CAPACITY), 100, 4_000_000);
     }
 
     public static int transferRateMbPerTick() {
-        return clampInt(TRANSFER_RATE_MB_PER_TICK.get(), 1, 100_000);
+        return clampInt(get(TRANSFER_RATE_MB_PER_TICK), 1, 100_000);
     }
 
     public static int detectionIntervalTicks() {
-        return clampInt(DOCK_DETECTION_INTERVAL_TICKS.get(), 1, 200);
+        return clampInt(get(DOCK_DETECTION_INTERVAL_TICKS), 1, 200);
     }
 
     public static int detectionRadius() {
-        return clampInt(DOCK_DETECTION_RADIUS.get(), 2, 64);
+        return clampInt(get(DOCK_DETECTION_RADIUS), 2, 64);
     }
 
     public static boolean loadEndpointChunks() {
-        return LOAD_ENDPOINT_CHUNKS.get();
+        return get(LOAD_ENDPOINT_CHUNKS);
     }
 
     public static int endpointChunkRadius() {
-        return clampInt(ENDPOINT_CHUNK_RADIUS.get(), 0, 4);
+        return clampInt(get(ENDPOINT_CHUNK_RADIUS), 0, 4);
     }
 
     public static int defaultDwellTicks() {
-        return Math.max(ShuttleRouteData.MIN_DWELL_TICKS, clampInt(DEFAULT_DWELL_SECONDS.get(), 10, 3600) * 20);
+        return Math.max(ShuttleRouteData.MIN_DWELL_TICKS, clampInt(get(DEFAULT_DWELL_SECONDS), 10, 3600) * 20);
     }
 
     /** 新建航线的默认应急余量（%）。 */
     public static int reservePercent() {
-        return clampInt(FUEL_RESERVE_PERCENT.get(), 0, 100);
+        return clampInt(get(FUEL_RESERVE_PERCENT), 0, 100);
     }
 
     public static boolean allowAutomaticLaunchWithoutPassenger() {
-        return ALLOW_AUTOMATIC_LAUNCH_WITHOUT_PASSENGER.get();
+        return get(ALLOW_AUTOMATIC_LAUNCH_WITHOUT_PASSENGER);
     }
 
     /** 火箭装卸平台新建时的默认等待时长（秒，10–60）。 */
     public static int defaultLoadingPlatformWaitSeconds() {
-        return clampInt(LOADING_PLATFORM_DEFAULT_WAIT_SECONDS.get(), 10, 60);
+        return clampInt(get(LOADING_PLATFORM_DEFAULT_WAIT_SECONDS), 10, 60);
+    }
+
+    /** 火箭装卸平台连续这么多 tick 没有任何进展就收尾本轮装卸。 */
+    public static int loadingPlatformInactivityTicks() {
+        return clampInt(get(LOADING_PLATFORM_INACTIVITY_TICKS), 10, 600);
+    }
+
+    /** 火箭装卸平台单轮搬运的安全上限（tick）。 */
+    public static int loadingPlatformMaxCycleTicks() {
+        return clampInt(get(LOADING_PLATFORM_MAX_CYCLE_TICKS), 100, 7200);
     }
 
     // ---------------------------------------------------------------- 机器 / 合金（PLAN §3.2）
 
     /** 【待确认】真空装置的应力影响。 */
     public static double vacuumPumpStressImpact() {
-        return clampDouble(VACUUM_PUMP_STRESS_IMPACT.get(), 0.0D, 256.0D);
+        return clampDouble(get(VACUUM_PUMP_STRESS_IMPACT), 0.0D, 256.0D);
     }
 
     /** 【待确认】钛离心机的应力影响。 */
     public static double centrifugeStressImpact() {
-        return clampDouble(CENTRIFUGE_STRESS_IMPACT.get(), 0.0D, 256.0D);
+        return clampDouble(get(CENTRIFUGE_STRESS_IMPACT), 0.0D, 256.0D);
     }
 
     /** 【待确认】纯净集矿器的应力影响。 */
     public static double minerStressImpact() {
-        return clampDouble(MINER_STRESS_IMPACT.get(), 0.0D, 256.0D);
+        return clampDouble(get(MINER_STRESS_IMPACT), 0.0D, 256.0D);
     }
 
     /** 真空装置重扫周期（tick）。 */
     /** 真空检测诊断日志开关。 */
     public static boolean debugVacuumScan() {
-        return DEBUG_VACUUM_SCAN.get();
+        return get(DEBUG_VACUUM_SCAN);
     }
 
     public static int vacuumRescanIntervalTicks() {
-        return clampInt(VACUUM_RESCAN_INTERVAL_TICKS.get(), 1, 200);
+        return clampInt(get(VACUUM_RESCAN_INTERVAL_TICKS), 1, 200);
     }
 
     /** 钛离心机输出流体罐容量（mB）。 */
     public static int centrifugeFluidCapacity() {
-        return clampInt(CENTRIFUGE_FLUID_CAPACITY.get(), 250, 64000);
+        return clampInt(get(CENTRIFUGE_FLUID_CAPACITY), 250, 64000);
     }
 
     /** 真空自愈间隔（tick）。提示文案里的秒数 = 该值 / 20。 */
     public static int armorSelfRepairIntervalTicks() {
-        return clampInt(ARMOR_SELF_REPAIR_INTERVAL_TICKS.get(), 20, 2000);
+        return clampInt(get(ARMOR_SELF_REPAIR_INTERVAL_TICKS), 20, 2000);
     }
 
     /** 四件套闪避概率（%）。 */
     public static int fullSetDodgeChancePercent() {
-        return clampInt(FULL_SET_DODGE_CHANCE_PERCENT.get(), 0, 100);
+        return clampInt(get(FULL_SET_DODGE_CHANCE_PERCENT), 0, 100);
     }
 
     /** 「引力」被动半径（格）。 */
     public static int gravityRadius() {
-        return clampInt(GRAVITY_RADIUS.get(), 1, 16);
+        return clampInt(get(GRAVITY_RADIUS), 1, 16);
     }
 
     private static int clampInt(int value, int min, int max) {

@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "J": {
+      "item": "northstar_planet_addon:janus_mask"
+    },
+    "X": {
+      "item": "northstar_planet_addon:cosmic_alloy_ingot"
+    }
+  },
+  "pattern": [
+    "XJX",
+    "X X"
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:cosmic_alloy_helmet"
+  }
+}

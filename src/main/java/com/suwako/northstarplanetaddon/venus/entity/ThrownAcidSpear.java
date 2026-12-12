@@ -67,7 +67,11 @@ public class ThrownAcidSpear extends ThrowableItemProjectile {
         Entity owner = this.getOwner();
 
         if (result instanceof EntityHitResult hit && hit.getEntity() instanceof LivingEntity target) {
-            target.hurt(this.damageSources().thrown(this, owner == null ? this : owner), DAMAGE);
+            // WP-6.2：投掷伤害改走酸蚀伤害类型。
+            // 原来用 damageSources().thrown(...)，在某些整合包里会被 #ballistic 标签吃掉减伤，
+            // 变成「投出去比近战弱」；酸蚀类型才能触发护甲板的近战加成与腐蚀体系。
+            target.hurt(com.suwako.northstarplanetaddon.venus.combat.ModDamageSources.acid(this.level(), owner),
+                    DAMAGE);
 
             MobEffectInstance current = target.getEffect(ModEffects.CORROSION);
             int amplifier = current == null ? 0 : Math.min(current.getAmplifier() + 1, 4);
@@ -86,8 +90,12 @@ public class ThrownAcidSpear extends ThrowableItemProjectile {
         }
 
         // 落点掉出本体，捡回来可以继续用；每投掷一次磨损 1 点（三叉戟同样落地）
+        // 创造模式不掉落（否则测试时地上会堆一圈矛）。
+        Entity shooter = this.getOwner();
+        boolean creative = shooter instanceof net.minecraft.world.entity.player.Player player
+                && player.getAbilities().instabuild;
         ItemStack drop = this.getItem().copy();
-        if (!drop.isEmpty()) {
+        if (!creative && !drop.isEmpty()) {
             drop.setDamageValue(drop.getDamageValue() + 1);
             if (drop.getDamageValue() < drop.getMaxDamage()) {
                 this.spawnAtLocation(drop, 0.1F);

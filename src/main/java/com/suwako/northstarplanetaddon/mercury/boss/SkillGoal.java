@@ -104,6 +104,10 @@ public abstract class SkillGoal extends Goal {
         if (this.target == null || !this.target.isAlive() || this.boss.isStunned()) {
             return false;
         }
+        // 换形态 / 外部强制中断：技能必须在当 tick 结束，不能「夜面把昼面的陨石雨放完」。
+        if (this.boss.areSkillsInterrupted()) {
+            return false;
+        }
         return this.windupTicksRun < this.windupTicks() || this.castTicksRun < this.castDurationTicks();
     }
 

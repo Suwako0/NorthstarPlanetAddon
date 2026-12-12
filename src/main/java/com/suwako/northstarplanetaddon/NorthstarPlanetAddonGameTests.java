@@ -475,6 +475,557 @@ public final class NorthstarPlanetAddonGameTests {
         helper.succeed();
     }
 
+    /**
+     * 月眠神殿结构（{@code data/northstar_planet_addon/structure/moon_sleep_temple.nbt}）必须能被
+     * 原版 {@code StructureTemplate} 解析，且调色板里每个方块 id 都能在真实注册表里解析。
+     *
+     * <p>{@code StructureTemplate} 遇到解析不了的方块 id 会静默退化成 air，所以断言「调色板里
+     * 不允许出现 minecraft:air」就能抓到拼错或被移除的方块 id。结构由
+     * {@code tools/moonsleep/gen.mjs} 生成——改结构后重跑生成器再跑这条测试。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void moonSleepTempleStructureLoads(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var blockLookup = server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK);
+        String resourcePath = "/data/" + NorthstarPlanetAddon.MODID
+                + "/structure/moon_sleep_temple.nbt";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(resourcePath)) {
+            helper.assertTrue(in != null, "月眠神殿结构文件必须存在：" + resourcePath);
+
+            var tag = net.minecraft.nbt.NbtIo.readCompressed(
+                    in, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+            var template = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
+            template.load(blockLookup, tag);
+            helper.assertTrue(template.getSize().equals(new net.minecraft.core.Vec3i(101, 70, 79)),
+                    "月眠神殿尺寸不对：实际=" + template.getSize());
+
+            var saved = template.save(new net.minecraft.nbt.CompoundTag());
+            var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            helper.assertTrue(palette.size() >= 100, "月眠神殿调色板过少：size=" + palette.size());
+
+            var required = java.util.Set.of(
+                    "northstar_planet_addon:moon_spirit_altar",
+                    "northstar_planet_addon:hot_spring",
+                    "northstar_planet_addon:dreamsleep_grass",
+                    "northstar_planet_addon:moon_bloom",
+                    "northstar_planet_addon:star_core",
+                    "northstar:moon_stone_bricks",
+                    "northstar:lunar_sapphire_block",
+                    "northstar:glowstone_lantern",
+                    "minecraft:prismarine_bricks",
+                    "minecraft:dark_prismarine",
+                    "minecraft:oxidized_cut_copper",
+                    "minecraft:warped_stairs",
+                    "minecraft:smooth_quartz",
+                    "minecraft:sea_lantern",
+                    "minecraft:pearlescent_froglight",
+                    "minecraft:ochre_froglight",
+                    "minecraft:cherry_leaves",
+                    "minecraft:cave_vines_plant");
+            var found = new java.util.HashSet<String>();
+            for (int i = 0; i < palette.size(); i++) {
+                var name = palette.getCompound(i).getString("Name");
+                helper.assertTrue(!name.equals("minecraft:air"),
+                        "月眠神殿里有无法解析的方块（id 拼错或方块被移除）：palette=" + name);
+                found.add(name);
+            }
+            for (var name : required) {
+                helper.assertTrue(found.contains(name), "月眠神殿缺少关键方块：" + name);
+            }
+            helper.assertTrue(
+                    saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND).size() >= 35000,
+                    "月眠神殿方块数量异常："
+                            + saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND).size());
+        } catch (java.io.IOException exception) {
+            throw new RuntimeException("读取月眠神殿结构失败：" + resourcePath, exception);
+        }
+
+        helper.succeed();
+    }
+
+    /**
+     * 月眠祭坛结构（{@code data/northstar_planet_addon/structure/dreamsleep_alter.nbt}）的旧 modid 回归。
+     *
+     * <p>这个文件是从早期 {@code northstar_moon_addon} 时期带过来的，调色板里一直写着
+     * {@code northstar_moon_addon:*}。{@code StructureTemplate} 认不出这些 id 时会<b>静默</b>退化成
+     * air —— 玩家看到的是「祭坛结构放下后只剩一片空地」，日志里一行错都没有。所以这里用真实方块
+     * 注册表读一遍并钉死三件事：</p>
+     * <ol>
+     *   <li>调色板里<b>不允许</b>出现 {@code minecraft:air}（出现即代表某个 id 解析失败）；</li>
+     *   <li>必须含 {@code northstar_planet_addon:dreamsleep_altar}（祭坛本体真的在结构里）；</li>
+     *   <li>不允许残留 {@code northstar_moon_addon:} 前缀的方块 id。</li>
+     * </ol>
+     *
+     * <p>迁移脚本：{@code tools/moonsleep/fix_old_modid.mjs}（同时把隐式的 air 条目从调色板摘掉）。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void dreamsleepAlterStructureLoads(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var blockLookup = server.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK);
+        String resourcePath = "/data/" + NorthstarPlanetAddon.MODID
+                + "/structure/dreamsleep_alter.nbt";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(resourcePath)) {
+            helper.assertTrue(in != null, "月眠祭坛结构文件必须存在：" + resourcePath);
+
+            var tag = net.minecraft.nbt.NbtIo.readCompressed(
+                    in, net.minecraft.nbt.NbtAccounter.unlimitedHeap());
+            var template = new net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate();
+            template.load(blockLookup, tag);
+            helper.assertTrue(template.getSize().equals(new net.minecraft.core.Vec3i(7, 3, 7)),
+                    "月眠祭坛尺寸不对：实际=" + template.getSize());
+
+            var saved = template.save(new net.minecraft.nbt.CompoundTag());
+            var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            helper.assertTrue(palette.size() >= 4, "月眠祭坛调色板过少：size=" + palette.size());
+
+            boolean altarFound = false;
+            for (int i = 0; i < palette.size(); i++) {
+                String name = palette.getCompound(i).getString("Name");
+                helper.assertTrue(!name.equals("minecraft:air"),
+                        "月眠祭坛里有无法解析的方块（旧 modid 或方块被移除）：palette=" + name);
+                helper.assertFalse(name.startsWith("northstar_moon_addon:"),
+                        "月眠祭坛调色板残留旧 modid：palette=" + name);
+                if (name.equals("northstar_planet_addon:dreamsleep_altar")) {
+                    altarFound = true;
+                }
+            }
+            helper.assertTrue(altarFound, "月眠祭坛结构必须包含 northstar_planet_addon:dreamsleep_altar");
+
+            var blocks = saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            helper.assertTrue(blocks.size() >= 30, "月眠祭坛方块数量异常：" + blocks.size());
+        } catch (java.io.IOException exception) {
+            throw new RuntimeException("读取月眠祭坛结构失败：" + resourcePath, exception);
+        }
+
+        helper.succeed();
+    }
+
+    /**
+     * 水星双 Boss 场地结构（WP-4.3）必须能被原版 {@code StructureTemplate} 解析。
+     *
+     * <p>两个结构是玩家<b>唯一</b>的 Boss 召唤入口（祭坛就在结构里），而
+     * {@code StructureTemplate} 遇到解析不了的方块 id 会静默退化成 air —— 结构照放，日志一行错都没有，
+     * 玩家看到的是一片空地加一座孤零零的祭坛（甚至祭坛也没了）。所以这里对两个 .nbt 各钉三件事：</p>
+     * <ol>
+     *   <li>调色板里不允许出现 {@code minecraft:air}（出现即代表某个 id 拼错或方块被移除）；</li>
+     *   <li>必须含对应的祭坛方块（{@code mercurius_altar} / {@code janus_altar}），否则玩家无法召唤；</li>
+     *   <li>尺寸与方块数与生成器一致（{@code tools/mercury/gen.mjs}）。</li>
+     * </ol>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void mercuryBossArenasStructureLoad(GameTestHelper helper) {
+        // 竞技场：51×6×51，必须有 mercurius_altar
+        verifyMercuryStructure(helper, "mercury_messenger_arena",
+                new net.minecraft.core.Vec3i(51, 6, 51), "northstar_planet_addon:mercurius_altar", 2000);
+        // 双面神殿：25×12×25，必须有 janus_altar
+        verifyMercuryStructure(helper, "mercury_janus_temple",
+                new net.minecraft.core.Vec3i(25, 12, 25), "northstar_planet_addon:janus_altar", 2000);
+        helper.succeed();
+    }
+
+    /**
+     * 用游戏自己的 {@code StructureTemplateManager} 读结构。
+     *
+     * <p>这条路径与 jigsaw 的 {@code single_pool_element} 完全一致（{@code data/<ns>/structure/<location>.nbt}），
+     * 所以「模板存在 + 尺寸对 + 调色板没有退化成 air + 祭坛在」四件事一起证明了世界生成接线是通的。</p>
+     */
+    private static void verifyMercuryStructure(GameTestHelper helper, String name,
+                                               net.minecraft.core.Vec3i expectedSize,
+                                               String requiredBlock, int minBlocks) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(NorthstarPlanetAddon.MODID, name);
+        var template = server.getStructureManager().get(id).orElse(null);
+        helper.assertTrue(template != null,
+                "水星 Boss 场地结构必须存在：data/" + NorthstarPlanetAddon.MODID + "/structure/" + name + ".nbt");
+        helper.assertTrue(template.getSize().equals(expectedSize),
+                name + " 尺寸不对：期望=" + expectedSize + " 实际=" + template.getSize());
+
+        var saved = template.save(new net.minecraft.nbt.CompoundTag());
+        var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        boolean requiredFound = false;
+        for (int i = 0; i < palette.size(); i++) {
+            String paletteName = palette.getCompound(i).getString("Name");
+            helper.assertTrue(!paletteName.equals("minecraft:air"),
+                    name + " 里有无法解析的方块（id 拼错或方块被移除）：palette=" + paletteName);
+            if (paletteName.equals(requiredBlock)) {
+                requiredFound = true;
+            }
+        }
+        helper.assertTrue(requiredFound, name + " 必须包含召唤祭坛：" + requiredBlock);
+
+        var blocks = saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        helper.assertTrue(blocks.size() >= minBlocks,
+                name + " 方块数量异常：" + blocks.size() + "（生成器 tools/mercury/gen.mjs）");
+    }
+
+    // ================================================================== WP-8.3 新增回归测试
+
+    /**
+     * Northstar 无人发射所需的三个反射句柄必须全部解析成功。
+     *
+     * <p>{@code NorthstarRocketAdapter} 的静态块解析 {@code RocketContraptionEntity} 的
+     * {@code countdown} / {@code launchingPlayer} 字段与 {@code mountPassengers()} 方法。
+     * 只要 Northstar 换了字段名（或整个类被混淆 / 版本不匹配），三个句柄会静默变成 {@code null}
+     * —— 日志里只有一行 WARN，游戏里的表现是「自动航线永远卡在发射请求，火箭一动不动」。
+     * 这条测试把 WARN 变成红灯。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void northstarRocketReflectionAvailable(GameTestHelper helper) {
+        helper.assertTrue(
+                com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarRocketAdapter
+                        .launchSupportAvailable(),
+                "Northstar 无人发射依赖 RocketContraptionEntity 的 countdown / launchingPlayer / "
+                        + "mountPassengers 反射；解析失败时自动往返会永远卡在发射请求（Northstar 版本可能不兼容 0.6.5）");
+        helper.succeed();
+    }
+
+    /**
+     * 火箭自带的氧气罐不能算作「可加油容量」。
+     *
+     * <p>实测事故：火箭里除了燃料罐还有一只装满 {@code northstar:oxygen} 的氧气罐。旧实现把
+     * 「罐里装着别的液体」当成「整罐空着」，于是加注接口每一 tick 都以为火箭还差一整罐油、
+     * 尝试转移却 0 进展，{@code satisfied} 永远为 false —— 自动加油看起来「在动」但永远加不满，
+     * 航线因此永远离不开始发站。修法是：罐里已有别的液体时该罐贡献 0 可用容量。</p>
+     *
+     * <p>这里直接构造一个「两格罐」的流体能力（一格空燃料罐 + 一格装满「氧气」的罐），
+     * 不需要真的组装一艘火箭 —— Create 的 {@code MountedFluidStorageWrapper} 本身就是
+     * {@code CombinedTankWrapper}，用同样的包装器就能覆盖同一条逐罐遍历的代码路径。
+     * {@code Fluids.WATER} / {@code Fluids.LAVA} 只是两种互相不兼容的液体，
+     * 行为与「燃料 vs 氧气」完全等价。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void fuelAdapterSkipsOxygenTank(GameTestHelper helper) {
+        var fuel = net.minecraft.world.level.material.Fluids.WATER;
+        var foreign = net.minecraft.world.level.material.Fluids.LAVA;
+
+        // 燃料罐：空，容量 1000。氧气罐：满（1000/1000），容量 1000 —— 旧实现会多算这 1000。
+        var fuelTank = new net.neoforged.neoforge.fluids.capability.templates.FluidTank(1000);
+        var oxygenTank = new net.neoforged.neoforge.fluids.capability.templates.FluidTank(1000);
+        oxygenTank.fill(new net.neoforged.neoforge.fluids.FluidStack(foreign, 1000),
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
+        helper.assertTrue(oxygenTank.getFluidAmount() == 1000, "氧气罐必须先装满，实际="
+                + oxygenTank.getFluidAmount());
+
+        var twoTanks = new com.simibubi.create.foundation.fluid.CombinedTankWrapper(fuelTank, oxygenTank);
+
+        int free = com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarFuelAdapter
+                .freeCapacityFor(twoTanks, fuel);
+        helper.assertTrue(free == 1000,
+                "装满其它液体的罐（氧气罐）必须贡献 0 可用容量；旧实现会算成 2000，实际=" + free);
+
+        // 反向对照：氧气罐自己作为目标燃料时，空燃料罐仍然贡献容量 —— 说明被排除的是「不兼容内容」，
+        // 不是「罐本身被永久忽略」。
+        int freeForForeign = com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarFuelAdapter
+                .freeCapacityFor(twoTanks, foreign);
+        helper.assertTrue(freeForForeign == 1000,
+                "氧气罐自己目标燃料时只应剩下空燃料罐的 1000，实际=" + freeForForeign);
+
+        // 部分占用：燃料罐里已有 400，剩余应为 600（不是 1000）。
+        var partlyUsed = new net.neoforged.neoforge.fluids.capability.templates.FluidTank(1000);
+        partlyUsed.fill(new net.neoforged.neoforge.fluids.FluidStack(fuel, 400),
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
+        int freePartial = com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarFuelAdapter
+                .freeCapacityFor(partlyUsed, fuel);
+        helper.assertTrue(freePartial == 600, "部分占用的罐只剩 600 可用容量，实际=" + freePartial);
+
+        // 没有流体能力 / 没有目标燃料：一律 0（调用方据此报 FUEL_BUFFER_EMPTY 而不是除零）。
+        helper.assertTrue(
+                com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarFuelAdapter
+                        .freeCapacityFor((net.neoforged.neoforge.fluids.capability.IFluidHandler) null, fuel) == 0,
+                "没有流体能力时必须返回 0");
+        helper.assertTrue(
+                com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarFuelAdapter
+                        .freeCapacityFor(twoTanks, null) == 0,
+                "没有目标燃料时必须返回 0");
+
+        helper.succeed();
+    }
+
+    /**
+     * 真空装置的转速门槛 + 真空传感器的判定与<b>红石方向</b>。
+     *
+     * <p>守四件事（每一条都对应一次真实事故）：</p>
+     * <ol>
+     *   <li>转速低于 32 RPM 容量为 0（不工作）；32 起步，256 封顶 125 格；</li>
+     *   <li>只有被真空装置<b>登记过的格子</b>才算真空 —— 露天空气格必须判成「非真空」，
+     *       否则传感器贴在空地里也会亮；</li>
+     *   <li>真空里 {@code NorthstarOxygen.hasOxygen} 为 false，这正是火把 / 火盆等
+     *       {@code SealReactiveBlock} 在该格熄灭的判据（NorthstarOxygen 的 Mixin 让局部真空
+     *       等同于无氧）；</li>
+     *   <li>红石方向：{@code getSignal} 向四方输出 15，而 {@code getDirectSignal} <b>只</b>朝
+     *       贴合面（{@code FACING.getOpposite()}）输出 —— 旧实现方向写反，贴在墙上的红石线取不到电。</li>
+     * </ol>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 40)
+    public static void vacuumPumpAndSensorRedstone(GameTestHelper helper) {
+        // ---- 1. 转速门槛（需求 3.1.1）
+        helper.assertTrue(
+                com.suwako.northstarplanetaddon.industry.blockentity.VacuumPumpBlockEntity
+                        .capacityForSpeed(16.0F) == 0,
+                "低于 32 RPM 必须不工作（容量 0）");
+        helper.assertTrue(
+                com.suwako.northstarplanetaddon.industry.blockentity.VacuumPumpBlockEntity
+                        .capacityForSpeed(32.0F) == 8,
+                "32 RPM 对应 8 格容量");
+        helper.assertTrue(
+                com.suwako.northstarplanetaddon.industry.blockentity.VacuumPumpBlockEntity
+                        .capacityForSpeed(512.0F) == 125,
+                "256 RPM 以上封顶 125 格");
+
+        var level = helper.getLevel();
+        var sensorRel = new net.minecraft.core.BlockPos(3, 2, 3);
+        // 传感器贴在北面的墙上：FACING = 贴合面 = NORTH，探头朝 SOUTH（FACING.getOpposite()）。
+        helper.setBlock(sensorRel.north(), net.minecraft.world.level.block.Blocks.STONE);
+        helper.setBlock(sensorRel, com.suwako.northstarplanetaddon.industry.registry.ModBlocks
+                .VACUUM_SENSOR.get().defaultBlockState()
+                .setValue(com.suwako.northstarplanetaddon.industry.block.VacuumSensorBlock.FACING,
+                        net.minecraft.core.Direction.NORTH));
+
+        var sensorAbs = helper.absolutePos(sensorRel);
+        var probeAbs = sensorAbs.south();
+        var pumpAbs = sensorAbs.relative(net.minecraft.core.Direction.EAST);
+
+        // ---- 2. 未登记时：露天空气格不是真空，传感器不亮
+        com.suwako.northstarplanetaddon.industry.vacuum.LocalVacuumIndex.withdraw(level, pumpAbs);
+        var sensor = (com.suwako.northstarplanetaddon.industry.blockentity.VacuumSensorBlockEntity)
+                helper.getBlockEntity(sensorRel);
+        sensor.serverTick();
+        helper.assertFalse(
+                level.getBlockState(sensorAbs).getValue(
+                        com.suwako.northstarplanetaddon.industry.block.VacuumSensorBlock.POWERED),
+                "没有任何装置登记的露天格子不能判成真空（传感器必须保持不亮）");
+        helper.assertFalse(
+                com.suwako.northstarplanetaddon.industry.vacuum.VacuumApi.isVacuum(level, probeAbs),
+                "露天空气格必须判成非真空");
+
+        // ---- 3. 登记探头格 → 真空成立、红石翻转、无氧判据成立
+        var cells = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        cells.add(probeAbs.asLong());
+        com.suwako.northstarplanetaddon.industry.vacuum.LocalVacuumIndex.publish(level, pumpAbs, cells);
+        sensor.requestImmediateCheck();
+        sensor.serverTick();
+
+        helper.assertTrue(
+                com.suwako.northstarplanetaddon.industry.vacuum.VacuumApi.isVacuum(level, probeAbs),
+                "被真空装置登记过的空气格必须判成真空，probe=" + probeAbs);
+        var poweredState = level.getBlockState(sensorAbs);
+        helper.assertTrue(
+                poweredState.getValue(
+                        com.suwako.northstarplanetaddon.industry.block.VacuumSensorBlock.POWERED),
+                "探头格进入真空后传感器必须写回 POWERED=true");
+        helper.assertFalse(
+                com.lightning.northstar.world.oxygen.NorthstarOxygen.hasOxygen(level, probeAbs),
+                "局部真空里必须无氧（火把/火盆等 SealReactiveBlock 就是靠这条熄灭的）");
+        // 探头所在那一格之外的邻格不应被算进这份真空。
+        helper.assertFalse(
+                com.suwako.northstarplanetaddon.industry.vacuum.VacuumApi.isVacuum(
+                        level, probeAbs.relative(net.minecraft.core.Direction.UP)),
+                "只有登记过的格子是真空，探头正上方必须不是");
+
+        // ---- 4. 红石方向：四向 15，直通信号只给贴合面
+        var sensorBlock = (com.suwako.northstarplanetaddon.industry.block.VacuumSensorBlock)
+                poweredState.getBlock();
+        for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
+            helper.assertTrue(
+                    sensorBlock.getSignal(poweredState, level, sensorAbs, direction) == 15,
+                    "通电的传感器必须向四方输出 15 级信号，方向=" + direction);
+        }
+        helper.assertTrue(
+                sensorBlock.getDirectSignal(poweredState, level, sensorAbs,
+                        net.minecraft.core.Direction.SOUTH) == 15,
+                "贴合面（北侧的墙 → 方向 SOUTH）必须拿到 15 级直通信号（旧实现方向写反）");
+        helper.assertTrue(
+                sensorBlock.getDirectSignal(poweredState, level, sensorAbs,
+                        net.minecraft.core.Direction.NORTH) == 0,
+                "背面不能给直通信号");
+
+        // ---- 5. 撤销真空 → 红石回到 0
+        com.suwako.northstarplanetaddon.industry.vacuum.LocalVacuumIndex.withdraw(level, pumpAbs);
+        sensor.requestImmediateCheck();
+        sensor.serverTick();
+        helper.assertFalse(
+                level.getBlockState(sensorAbs).getValue(
+                        com.suwako.northstarplanetaddon.industry.block.VacuumSensorBlock.POWERED),
+                "真空撤销后传感器必须重新熄灭（否则红石线会一直亮着）");
+        helper.succeed();
+    }
+
+    /**
+     * 拆掉火箭装卸平台不能吞掉它 9 格缓存里的物品。
+     *
+     * <p>{@code RocketLoadingPlatformBlock#onRemove} 在方块实体还在的时候把缓存 {@code dropContents}
+     * 出来。这条路径靠的是「{@code onRemove} 里 {@code getBlockEntity(pos)} 仍然返回旧方块实体」——
+     * 一旦有人把 {@code dropContents} 挪到别的地方（或改成在 BE 的 {@code setRemoved} 里做），
+     * 玩家搬走一平台工具再拆机器就会全部消失，而且日志里一行错都没有。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 40)
+    public static void loadingPlatformDropsCacheOnBreak(GameTestHelper helper) {
+        var platformRel = new net.minecraft.core.BlockPos(3, 1, 3);
+        helper.setBlock(platformRel, com.suwako.northstarplanetaddon.industry.registry.ModBlocks
+                .ROCKET_LOADING_PLATFORM.get());
+
+        var platform = (com.suwako.northstarplanetaddon.industry.blockentity.RocketLoadingPlatformBlockEntity)
+                helper.getBlockEntity(platformRel);
+        platform.cache().setStackInSlot(0, new net.minecraft.world.item.ItemStack(
+                net.minecraft.world.item.Items.DIAMOND, 5));
+        platform.cache().setStackInSlot(4, new net.minecraft.world.item.ItemStack(
+                net.minecraft.world.item.Items.IRON_INGOT, 7));
+        helper.assertFalse(platform.cacheEmpty(), "缓存里放了两格物品，不应该是空的");
+
+        helper.setBlock(platformRel, net.minecraft.world.level.block.Blocks.AIR);
+
+        helper.runAfterDelay(2L, () -> {
+            helper.assertItemEntityPresent(net.minecraft.world.item.Items.DIAMOND, platformRel, 3.0D);
+            helper.assertItemEntityPresent(net.minecraft.world.item.Items.IRON_INGOT, platformRel, 3.0D);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * 钛离心机的输出罐被抽走一部分后，剩余量必须能存盘并在读档后恢复。
+     *
+     * <p>{@code FluidTank} 默认只在内部改量时回调；方块实体的存档/同步是拉取式的，
+     * 所以 {@link com.suwako.northstarplanetaddon.industry.blockentity.TitaniumCentrifugeBlockEntity}
+     * 里覆写了 {@code onContentsChanged()} 去 {@code setChanged()}。一旦这条回调丢了，
+     * 玩家用管道抽走月华萃取液后重启服务器，罐里的液体会「回滚」成抽之前的样子（复制液体）。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void centrifugeFluidDrainPersists(GameTestHelper helper) {
+        var rel = new net.minecraft.core.BlockPos(3, 1, 3);
+        helper.setBlock(rel, com.suwako.northstarplanetaddon.industry.registry.ModBlocks
+                .TITANIUM_CENTRIFUGE.get());
+
+        var centrifuge = (com.suwako.northstarplanetaddon.industry.blockentity
+                .TitaniumCentrifugeBlockEntity) helper.getBlockEntity(rel);
+        var lunarExtract = com.suwako.northstarplanetaddon.industry.registry.ModFluids.LUNAR_EXTRACT.get();
+
+        int filled = centrifuge.outputTank().fill(
+                new net.neoforged.neoforge.fluids.FluidStack(lunarExtract, 1000),
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
+        helper.assertTrue(filled == 1000, "输出罐至少要装得下 1000 mB，实际=" + filled);
+
+        // 管道从能力侧抽走 400 mB（只出不进的那条接口）。
+        var drained = centrifuge.fluidHandler().drain(400,
+                net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
+        helper.assertTrue(drained.getAmount() == 400, "抽液应成功 400 mB，实际=" + drained.getAmount());
+        helper.assertTrue(centrifuge.outputTank().getFluidAmount() == 600,
+                "抽走后罐内应剩 600 mB，实际=" + centrifuge.outputTank().getFluidAmount());
+
+        // 存盘 → 新实例读回。
+        var registries = helper.getLevel().registryAccess();
+        var saved = centrifuge.saveWithFullMetadata(registries);
+        var reloaded = new com.suwako.northstarplanetaddon.industry.blockentity
+                .TitaniumCentrifugeBlockEntity(helper.absolutePos(rel), helper.getBlockState(rel));
+        reloaded.loadWithComponents(saved, registries);
+
+        helper.assertTrue(reloaded.outputTank().getFluidAmount() == 600,
+                "读档后罐内必须还是 600 mB（否则重启会复制/回滚液体），实际="
+                        + reloaded.outputTank().getFluidAmount());
+        helper.assertTrue(reloaded.outputTank().getFluid().is(lunarExtract),
+                "读档后罐内的流体种类必须还是月华萃取液，实际=" + reloaded.outputTank().getFluid());
+        helper.succeed();
+    }
+
+    /**
+     * 云海落点安全保底：无岛区域必须能造出 9×9 云石着陆台，有岛区域必须直接命中已有岛面。
+     *
+     * <p>云海维度是「空中撒岛」的生成方式（高度 180–300），岛与岛之间是纯空气。任何把玩家丢进
+     * 云海的路径（首次抵达、下潜被弹回、升空返航、坠落纠正）都必须先保证脚下有东西，
+     * 否则一次传送就是一次掉虚空。这条测试钉死 {@code VenusSafeLanding} 的两条分支：</p>
+     * <ol>
+     *   <li>{@code buildPlatform}：9×9 云石台面 + 上下各一格加厚、四边铁栏（南北各留一个缺口通道）、
+     *       四角硫晶标记灯、上方 4 格清空，返回中央站立点（脚下是实体方块、头顶 2 格无碰撞）；</li>
+     *   <li>{@code findExisting} / {@code findOrCreate}：台面造好之后必须被当成「已有岛面」直接命中，
+     *       而不是再叠一层台子。</li>
+     * </ol>
+     *
+     * <p>说明：这里不跑那份 48 格方环搜索的「找不到任何岛」分支 —— 它会 {@code getHeight} 一整片
+     * 未加载区块（无头测试维度里等于现场生成几十个区块）。两个分支的差别只是「造不造台」，
+     * 造台本身在下面已经逐格断言。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 60)
+    public static void venusCloudLandingPadSafety(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var origin = helper.absolutePos(net.minecraft.core.BlockPos.ZERO);
+        int cx = origin.getX();
+        int cz = origin.getZ();
+
+        // ---- 1. 在空域里强制造台（y 固定在 VenusSafeLanding.FALLBACK_Y）
+        var stand = com.suwako.northstarplanetaddon.venus.world.VenusSafeLanding
+                .buildPlatform(level, cx, cz);
+        int padY = com.suwako.northstarplanetaddon.venus.world.VenusSafeLanding.FALLBACK_Y;
+        helper.assertTrue(stand.getY() == padY + 1,
+                "着陆台中央站立点必须在台面上一格（台面 y=" + padY + "），实际=" + stand.getY());
+
+        var cloudStone = com.suwako.northstarplanetaddon.venus.registry.ModBlocks.CLOUD_STONE.get();
+        var fence = net.minecraft.world.level.block.Blocks.IRON_BARS;
+        var lamp = com.suwako.northstarplanetaddon.venus.registry.ModBlocks.SULFUR_CRYSTAL_BLOCK.get();
+        int radius = 4;
+
+        int padCells = 0;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                var surface = new net.minecraft.core.BlockPos(cx + dx, padY, cz + dz);
+                helper.assertTrue(level.getBlockState(surface).is(cloudStone),
+                        "9×9 台面缺格：" + surface);
+                helper.assertTrue(level.getBlockState(surface.below()).is(cloudStone),
+                        "台面下方必须再加厚一格（否则看起来像一层薄冰）：" + surface.below());
+                padCells++;
+
+                boolean edge = Math.abs(dx) == radius || Math.abs(dz) == radius;
+                boolean gate = (dx == 0 && dz == radius) || (dx == 0 && dz == -radius);
+                boolean corner = Math.abs(dx) == radius && Math.abs(dz) == radius;
+                var above = surface.above();
+                if (edge && !gate) {
+                    helper.assertTrue(level.getBlockState(above).is(fence),
+                            "台面四边必须围铁栏（缺口除外）：" + above);
+                } else {
+                    helper.assertTrue(level.getBlockState(above).isAir(),
+                            "台面内侧与两个通道缺口必须是空气：" + above);
+                }
+                // 头顶 4 格清空（第 1 格是围栏、第 2 格四角是标记灯，单独断言）
+                for (int dy = 1; dy <= 4; dy++) {
+                    if ((edge && !gate && dy == 1) || (corner && dy == 2)) {
+                        continue;
+                    }
+                    helper.assertTrue(level.getBlockState(surface.above(dy)).isAir(),
+                            "台面上方 4 格必须清空（别把落地的玩家塞进结构里）：" + surface.above(dy));
+                }
+            }
+        }
+        helper.assertTrue(padCells == 81, "台面必须是 9×9 = 81 格，实际=" + padCells);
+
+        // 四角标记灯
+        for (int[] corner : new int[][]{{-radius, -radius}, {radius, -radius},
+                {-radius, radius}, {radius, radius}}) {
+            var cornerPos = new net.minecraft.core.BlockPos(cx + corner[0], padY + 2, cz + corner[1]);
+            helper.assertTrue(level.getBlockState(cornerPos).is(lamp),
+                    "四角必须有硫晶标记灯（夜里能看见落点）：" + cornerPos);
+        }
+
+        // 站立点本身：脚下实体、头顶 2 格无碰撞
+        helper.assertFalse(level.getBlockState(stand.below())
+                        .getCollisionShape(level, stand.below()).isEmpty(),
+                "站立点脚下必须是实体方块");
+        helper.assertTrue(level.getBlockState(stand).getCollisionShape(level, stand).isEmpty(),
+                "站立点本身必须无碰撞");
+        helper.assertTrue(level.getBlockState(stand.above()).getCollisionShape(level, stand.above()).isEmpty(),
+                "站立点头顶第一格必须无碰撞（矮个子半砖会把玩家卡住）");
+
+        // ---- 2. 台子造好之后必须被「已有岛面」直接命中，而不是再叠一层
+        var found = com.suwako.northstarplanetaddon.venus.world.VenusSafeLanding
+                .findExisting(level, stand);
+        helper.assertTrue(found != null, "刚造好的台面必须能被 findExisting 命中");
+        helper.assertTrue(found.equals(stand),
+                "命中的站立点必须就是台面中央，实际=" + found + " 期望=" + stand);
+
+        var viaFindOrCreate = com.suwako.northstarplanetaddon.venus.world.VenusSafeLanding
+                .findOrCreate(level, stand);
+        helper.assertTrue(viaFindOrCreate.equals(stand),
+                "findOrCreate 在已有岛面时必须直接返回它，实际=" + viaFindOrCreate);
+        helper.succeed();
+    }
+
     private NorthstarPlanetAddonGameTests() {
     }
 }

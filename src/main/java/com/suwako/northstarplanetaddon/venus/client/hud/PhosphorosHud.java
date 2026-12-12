@@ -5,6 +5,7 @@ import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
 import com.suwako.northstarplanetaddon.venus.VenusModule;
 import com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity;
 import com.suwako.northstarplanetaddon.venus.network.BarometerCache;
+import com.suwako.northstarplanetaddon.venus.network.ClientMonsoonCache;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -38,15 +39,23 @@ public final class PhosphorosHud {
         int width = graphics.guiWidth();
 
         // ---------------- 气压计读数（温度 / 腐蚀 / 季风） ----------------
-        if (BarometerCache.isVisible()) {
+        boolean barometerVisible = BarometerCache.isVisible();
+        if (barometerVisible) {
             int x = width - 152;
             int y = 8;
             graphics.fill(x, y + 2, x + 120, y + 8, 0xAA000000);
             graphics.fill(x + 1, y + 3, x + 120, y + 7, ICON_COLOR);
+            // 季风进行中显示剩余秒数，否则显示距下一次的天数（数据来自酸雨季风状态机）
+            Component monsoon = ClientMonsoonCache.isActive()
+                    ? Component.translatable("hud.northstar_planet_addon.monsoon.active",
+                    ClientMonsoonCache.remainingSeconds())
+                    : Component.translatable("hud.northstar_planet_addon.monsoon.next",
+                    BarometerCache.daysToMonsoon());
             graphics.drawString(minecraft.font,
-                    String.format("%.0fC  corr %d  monsoon %dd",
-                            BarometerCache.temperature(),
-                            BarometerCache.corrosion(), BarometerCache.daysToMonsoon()),
+                    Component.translatable("hud.northstar_planet_addon.barometer",
+                            Math.round(BarometerCache.temperature()),
+                            BarometerCache.corrosion(),
+                            monsoon),
                     x, y + 12, TEXT_COLOR, false);
         }
 
@@ -63,10 +72,14 @@ public final class PhosphorosHud {
                 exposed++;
             }
         }
-        String line = Component.translatable("hud.northstar_planet_addon.weak_points", exposed,
-                boss.getWeakPoints().size()).getString();
-        int color = exposed > 0 ? 0xFFFFD37A : 0xFF8A9098;
-        graphics.drawString(minecraft.font, line, 8, 8, color, true);
+        Component line = Component.translatable("hud.northstar_planet_addon.weak_points", exposed,
+                boss.getWeakPoints().size());
+        // 左上角是火星沙尘暴 HUD 的地盘（SandstormHud：x=6/y=6 起向下叠加），
+        // 这里改到右上角：气压计显示时让到它下面一行，不显示时贴最上面。
+        int lineY = barometerVisible ? 8 + 12 + 12 : 8;
+        int lineX = width - 8 - minecraft.font.width(line);
+        graphics.drawString(minecraft.font, line, Math.max(8, lineX), lineY,
+                exposed > 0 ? 0xFFFFD37A : 0xFF8A9098, true);
     }
 
     private PhosphorosHud() {

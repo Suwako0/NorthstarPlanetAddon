@@ -1,0 +1,40 @@
+{
+  "display": {
+    "icon": {
+      "id": "northstar_planet_addon:molten_core_chestplate",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.northstar_planet_addon.mars_molten_core.title"
+    },
+    "description": {
+      "translate": "advancement.northstar_planet_addon.mars_molten_core.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "northstar_planet_addon:mars_ares",
+  "criteria": {
+    "inv": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "northstar_planet_addon:molten_core_helmet"
+          },
+          {
+            "items": "northstar_planet_addon:molten_core_chestplate"
+          },
+          {
+            "items": "northstar_planet_addon:molten_core_leggings"
+          },
+          {
+            "items": "northstar_planet_addon:molten_core_boots"
+          }
+        ]
+      }
+    }
+  }
+}

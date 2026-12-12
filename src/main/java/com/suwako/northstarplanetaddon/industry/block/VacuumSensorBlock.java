@@ -112,10 +112,35 @@ public class VacuumSensorBlock extends BaseEntityBlock {
         return state.getValue(POWERED) ? 15 : 0;
     }
 
-    /** 只有朝向贴合面那一侧给直通信号（参考拉杆：能量从贴合面灌进它所贴着的方块）。 */
+    /**
+     * 只有朝向贴合面那一侧给直通信号（参考拉杆：能量从贴合面灌进它所贴着的方块）。
+     *
+     * <p><b>方向约定</b>：{@code FACING} 是「从传感器指向它贴着的方块」的方向
+     * （见 {@link #getStateForPlacement}：{@code clickedFace.getOpposite()}），
+     * 而 {@code getDirectSignal} 收到的 {@code direction} 是「从发问的方块指向本方块」，
+     * 所以贴合面收到直通信号的条件是 {@code FACING.getOpposite() == direction}。
+     * 旧实现写成 {@code FACING == direction}，方向反了 → 传感器只在<a>背面</a>给直通信号，
+     * 贴在墙上的红石线取不到电。</p>
+     */
     @Override
     public int getDirectSignal(BlockState state, BlockGetter level, BlockPos pos, Direction direction) {
-        return state.getValue(POWERED) && state.getValue(FACING) == direction ? 15 : 0;
+        return state.getValue(POWERED) && state.getValue(FACING).getOpposite() == direction ? 15 : 0;
+    }
+
+    /**
+     * 传感器被拆 / 被替换时，如果它正在输出信号，必须让贴合面与自身周围重新求一次红石。
+     *
+     * <p>否则拆掉通电的传感器后，远处那条被它点亮的红石线会一直亮着（幽灵信号）。</p>
+     */
+    @Override
+    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        if (!state.is(newState.getBlock()) && !level.isClientSide()
+                && state.hasProperty(POWERED) && state.getValue(POWERED)) {
+            Direction facing = state.getValue(FACING);
+            level.updateNeighborsAt(pos, state.getBlock());
+            level.updateNeighborsAt(pos.relative(facing), state.getBlock());
+        }
+        super.onRemove(state, level, pos, newState, movedByPiston);
     }
 
     @Override

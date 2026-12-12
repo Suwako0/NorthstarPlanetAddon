@@ -1,7 +1,8 @@
 # 北极星星球附属 / Northstar Planet Addon
 
-给 **Create: Northstar Redux（北极星，modid `northstar`）** 提供 **月球 / 水星 / 火星 / 金星** 四条星球内容线的附属模组：
-一个 jar、一个模组条目、一份依赖声明，四条内容线各自补齐群系、生物、Boss、天气、装备与机械。
+给 **Create: Northstar Redux（北极星，modid `northstar`）** 提供 **月球 / 水星 / 火星 / 金星** 四条星球内容线，
+外加一条与星球无关的 **`industry` 工业线**（真空 / 自动航线 / 矿物加工）的附属模组：
+一个 jar、一个模组条目、一份依赖声明，五条内容线各自补齐群系、生物、Boss、天气、装备与机械。
 
 | 项 | 值 |
 |---|---|
@@ -26,27 +27,35 @@
 3. [水星附属（前缀 `mercury`）](#3-水星附属前缀-mercury)
 4. [火星附属（前缀 `mars`）](#4-火星附属前缀-mars)
 5. [金星附属（前缀 `venus`）](#5-金星附属前缀-venus)
-6. [四条内容线之间的约定与隔离](#6-四条内容线之间的约定与隔离)
-7. [美术资源约定](#7-美术资源约定)
-8. [目录结构](#8-目录结构)
-9. [构建与运行](#9-构建与运行)
-10. [已知问题与待办](#10-已知问题与待办)
-11. [作者与许可](#11-作者与许可)
+6. [工业线（前缀 `industry`）](#6-工业线前缀-industry)
+7. [七条内容线之间的约定与隔离](#7-七条内容线之间的约定与隔离)
+8. [美术资源约定](#8-美术资源约定)
+9. [目录结构](#9-目录结构)
+10. [构建与运行](#10-构建与运行)
+11. [已知问题与待办](#11-已知问题与待办)
+12. [作者与许可](#12-作者与许可)
 
 ---
 
 ## 0. 内容总览
 
-**一个模组、一个命名空间、四个内容前缀。** 注册命名空间统一为 `northstar_planet_addon`，四条内容线用路径前缀区分：
+**一个模组、一个命名空间、五个内容前缀。** 注册命名空间统一为 `northstar_planet_addon`，五条内容线用路径前缀区分：
 `northstar_planet_addon:moon_rabbit`、`northstar_planet_addon:mercury_sand`、`northstar_planet_addon:ares`、
-`northstar_planet_addon:pressure_tank`。创造模式标签页各用一个 ID：`…:moon` / `…:mercury` / `…:mars` / `…:venus`。
+`northstar_planet_addon:pressure_tank`、`northstar_planet_addon:vacuum_pump`。
+创造模式标签页各用一个 ID：`…:moon` / `…:mercury` / `…:mars` / `…:venus` / `…:industry`。
 
 | 内容线 | 对外名称（中 / 英） | 前缀 | 目标星球 / 维度 | 内容规模 | 一句话玩法 |
 |---|---|---|---|---|---|
 | 月球 | 北极星月球附属 / Northstar Moon Addon | `moon` | `northstar:moon` | 12 方块 / 21 物品 / 5 实体 / 2 流体 / 2 群系 | 月林与露天温泉、月华树、月兔与月壳蟹、梦眠月鹿 Boss、温泉浸泡 |
 | 水星 | 北极星水星附属 / Northstar Mercury Addon | `mercury` | `northstar:mercury` | 1 方块 / 5 物品 / 3 实体 / 1 效果 / 1 群系 | 太阳风暴天气、陨石坠落、水星沙与干涸海床、太阳鱼 |
 | 火星 | 北极星火星附属 / Northstar Mars Addon | `mars` | `northstar:mars` | 6 方块 / 25 物品 / 2 实体 / 2 效果 / 3 群系 | 沙尘暴与护目镜、火星钢装备、星核炮、熔核巨像·阿瑞斯 |
-| 金星 | 北极星金星附属 / Northstar Venus Addon | `venus` | `northstar_planet_addon:venus_clouds`（本模组自带维度） | 17 方块 / 10 方块实体 / 83 物品 / 11 实体 / 5 群系 / 8 结构 | 云海维度、气压机器、四套护甲、三个 Boss 与「反枪械宪章」伤害管线 |
+| 金星 | 北极星金星附属 / Northstar Venus Addon | `venus` | `northstar_planet_addon:venus_clouds`（本模组自带维度） | 7 方块 / 0 方块实体 / ≈73 物品 / 11 实体 / 5 群系 / 8 结构 | 云海维度、四套护甲、五个武器、三个 Boss 与「反枪械宪章」伤害管线 |
+| 工业 | 北极星星球附属 · 工业线 / Northstar Planet Addon · Industry | `industry` | 全维度通用（月球 / 水星 / 火星 / 金星 / 云海都可用） | 8 方块 / 7 方块实体 / 火箭加注接口 + 自动航线控制器 + 装卸平台 + 真空泵 + 真空传感器 + 钛离心机 + 纯净集矿器 / 1 组金木宇宙合金装备 | 真空环境判定、自动往返火箭航线、逐级矿物离心与真空采矿 |
+
+> **金星机器体系的现状**：金星线自带的「气压 / 气动」机器（10 台方块 + 方块实体、气动网络、
+> 机械功与过热、`high_pressure` 配方、机器 GUI）**已于 2026-11-24 整体移除**（备份见
+> `.backup/industry-2026*`）。现在全模组的机器全部集中在 **`industry` 工业线**，
+> 金星只保留云海维度、护甲、武器、Boss 与伤害管线。
 
 中文名统一为「北极星 ×× 附属」，英文统一为「Northstar ×× Addon」；**「启明星」是金星内容线的装备与素材品牌名**
 （启明星核、启明星战甲、启明星祭坛、启明星套餐……）。
@@ -63,10 +72,12 @@ public final class NorthstarPlanetAddon {
     public static final String MODID = "northstar_planet_addon";
 
     public NorthstarPlanetAddon(IEventBus modBus, ModContainer container) {
+        ModVfx.init(modBus);                 // 四星球共用的科技风特效与网络载荷
         MoonModule.init(modBus);             // 月球：注册表 + 事件 + 客户端接线
         MercuryModule.init(modBus);          // 水星：注册表 + 事件 + 网络 + 客户端接线
         MarsModule.init(modBus);             // 火星：8 个 DeferredRegister（其余走 @EventBusSubscriber）
         VenusModule.init(modBus, container); // 金星：13 个注册表 + 配置 + 游戏总线事件
+        IndustryModule.init(modBus, container); // 工业：真空 / 自动航线 / 离心 / 采矿 + 服务端配置
     }
 }
 ```
@@ -77,6 +88,7 @@ public final class NorthstarPlanetAddon {
 | `mercury.MercuryModule` | `…mercury` | 方块 / 物品 / 实体 / 音效 / feature / 效果 / 创造标签；网络包注册；群系注入、太阳风暴、指令、沐浴阳光监听；客户端 `MercuryClient` |
 | `mars.MarsModule` | `…mars` | 方块 / 物品 / 盔甲材质 / 实体 / 效果 / 数据组件 / feature / 创造标签；其余事件全部由 `@EventBusSubscriber` 自注册 |
 | `venus.VenusModule` | `…venus` | 方块 / 物品 / 方块实体 / 盔甲材质 / 数据组件 / 效果 / 实体 / 创造标签 / feature / 配方序列化器 / 流体 / 群系源 / 菜单；注册 `northstar_planet_addon-venus-common.toml` 配置；游戏总线注册 `CombatEvents` / `PlayerEvents` / `PhosphorosCommands` |
+| `industry.IndustryModule` | `…industry` | 方块 / 方块实体 / 物品 / 配方类型与序列化器 / 菜单 / 创造标签；`IndustryCommonSetup` 注册方块能力与 Create 应力；`IndustryNetwork` 注册界面快照包；注册 `northstar_planet_addon-industry-common.toml` 配置 |
 
 注册顺序在模块内部自洽（流体类型必须先于流体），模块之间**没有注册表依赖**，因此编排顺序不影响结果。
 
@@ -120,18 +132,21 @@ public static final String MODULE    = "moon";                      // 本内容
 `/phosphoros debug dps|boss|classify`（金星，仅 OP）。
 按键：全模组只有一个 `KeyMapping`——火星冷却器的 `R`（分类键 `key.categories.northstar_planet_addon`）。
 
-### 1.4 Mixin：两个配置，五个 Mixin
+### 1.4 Mixin：三个配置，四个 Mixin
 
 | 配置 | package | Mixin | 目标类 | 手段 |
 |---|---|---|---|---|
-| `northstar_planet_addon.moon.mixins.json` | `…moon.mixin` | `BiomeSourceMixin` | `BiomeSource` | `@Shadow @Final @Mutable possibleBiomes`，实现 `nma$refreshPossibleBiomes()` |
-| | | `MultiNoiseBiomeSourceMixin` | `MultiNoiseBiomeSource` | `@Shadow @Final @Mutable parameters`，实现 `nma$get/setClimateEntries()` |
-| `northstar_planet_addon.mercury.mixins.json` | `…mercury.mixin` | `BiomeSourceMixin` | `BiomeSource` | 同结构，方法前缀 `mna$` |
-| | | `MultiNoiseBiomeSourceMixin` | `MultiNoiseBiomeSource` | 同结构，方法前缀 `mna$` |
-| | | `PlayerExhaustionMixin` | `Player` | `@ModifyVariable(method = "causeFoodExhaustion(F)V", at = HEAD)`，沐浴阳光时饥饿消耗 ×0.4 |
+| `northstar_planet_addon.moon.mixins.json` | `…moon.mixin` | `BiomeSourceMixin` | `BiomeSource` | `@Shadow @Final @Mutable possibleBiomes`；**同时**实现月球 `nma$refreshPossibleBiomes()` 与水星 `mna$refreshPossibleBiomes()` |
+| | | `MultiNoiseBiomeSourceMixin` | `MultiNoiseBiomeSource` | `@Shadow @Final @Mutable parameters`；**同时**实现月球 `nma$get/setClimateEntries()` 与水星 `mna$get/setClimateEntries()` |
+| `northstar_planet_addon.mercury.mixins.json` | `…mercury.mixin` | `PlayerExhaustionMixin` | `Player` | `@ModifyVariable(method = "causeFoodExhaustion(F)V", at = HEAD)`，沐浴阳光时饥饿消耗 ×0.4 |
+| `northstar_planet_addon.industry.mixins.json` | `…industry.mixin` | `NorthstarOxygenMixin` | `NorthstarOxygen` | `@Inject` 到 `hasOxygen(Vec3i)` / `hasOxygen(Vec3)`，位置落在本模组局部真空区域时返回 `false`（真空 = 无氧，火把会灭） |
 
-全部 Mixin 都是 `@Shadow` 字段桥接或 `@ModifyVariable`，**没有一个 `@Redirect`**——避免与其它模组抢同一调用点。
-两个配置同时登记在 `neoforge.mods.toml` 的 `[[mixins]]`（开发运行）与 jar 清单的 `MixinConfigs`（成品包，逗号分隔）。
+全部 Mixin 都是 `@Shadow` 字段桥接、`@ModifyVariable` 或 `@Inject`，**没有一个 `@Redirect`**——避免与其它模组抢同一调用点。
+三个配置同时登记在 `neoforge.mods.toml` 的 `[[mixins]]`（开发运行）与 jar 清单的 `MixinConfigs`（成品包，逗号分隔）。
+
+> **WP-8.2 合并记录**：月球与水星早期各有一份完全相同的 `BiomeSourceMixin` / `MultiNoiseBiomeSourceMixin`
+> （只差方法名前缀），现在只保留 `moon.mixin` 这一份并同时实现两个模块的桥接口；
+> `mercury.mixins.json` 里只剩 `PlayerExhaustionMixin`。
 
 火星与金星**没有 Mixin**：火星的群系注入走反射，金星的伤害管线走事件。
 
@@ -142,8 +157,8 @@ public static final String MODULE    = "moon";                      // 本内容
 | mod | 类型 | 区间 | 理由 |
 |---|---|---|---|
 | `neoforge` / `minecraft` | required | `[21.1,)` / `[1.21.1]` | — |
-| `northstar` | required | `[0.6.5,)` | 四条内容线光顾的维度、方块与群系都来自它 |
-| `create` | required | `[6.0,)` | 火星机械腐蚀 / 星核炮摧毁动力方块；金星气动马达与 WorkConsumer |
+| `northstar` | required | `[0.6.5,)` | 五条内容线光顾的维度、方块与群系都来自它（工业线的火箭、氧气与真空体系也来自它） |
+| `create` | required | `[6.0,)` | 火星机械腐蚀 / 星核炮摧毁动力方块；`industry` 工业线的应力机器、物品保险库挂载存储与工程护目镜 |
 | `geckolib` | required | `[4.7,5.0)` | 火星恶魔蛾与阿瑞斯的 geo/animation |
 | `curios` | optional | `*` | 金星弹道校准器槽位，缺失时改为背包内生效 |
 | `tacz` | optional | `*` | 金星只按伤害类型标签识别弹道（TaCZ 版本形如 `1.1.8-hotfix-r6`，区间只能写 `*`） |
@@ -251,7 +266,7 @@ public static final String MODULE    = "moon";                      // 本内容
 |---|---|
 | 方块 1 | `mercury_sand`（`FallingBlock`，可以熔炼 / 高炉成玻璃） |
 | 物品 5 | 水星沙、太阳鱼片（2 / 0.1）、太阳鱼果烩（5 / 0.6，食用给 2 分钟沐浴阳光）、2 个刷怪蛋 |
-| 实体 3 | `meteor`（MISC，物理下落）、`sunfish`（12 HP / 3 攻击）、`blazing_sunfish`（36 HP / 护甲 6 / 8 攻击，火免疫） |
+| 实体 9 | `meteor`（MISC，物理下落）、`sunfish`（12 HP / 3 攻击）、`blazing_sunfish`（36 HP / 护甲 6 / 8 攻击，火免疫）、**三 Boss** `mercurius`（320 HP）/ `janus`（480 HP）/ `blazing_sunfish_king`（120 HP，风暴里每秒回 2 HP）、辅助 `mercurius_clone` / `messenger_beacon` / `liquid_oxygen_bomb` |
 | 效果 1 | `sunbath`：移速 +30%（`ADD_MULTIPLIED_TOTAL`）、饥饿消耗 ×0.4 |
 | 伤害类型 5 | `solar_storm`、`meteor`、`sunfish_ram`、`sunfish_flame`、`sunfish_beam`（全部 `burning` 特效） |
 | 音效 4 | 复用北极星已有 ogg（`martian_duststorm_above`、`laser_burn*`、`rocket_blast*`） |
@@ -284,6 +299,11 @@ public static final String MODULE    = "moon";                      // 本内容
 | 沐浴阳光 | 水星 + 白天（按维度 `fixed_time` 计算）+ 地表 ±(2/6) 格 + 头顶两次 `canSeeSky` → 续 100 tick 的 `ambient` 实例；条件失效立即移除。果烩给的实例 `ambient=false`，两条来源互不干扰 |
 | 太阳鱼 AI | 悬浮在「地表 +24±6」格（`altitudeOffset` 让鱼群垂直散开），攻击三选一：旋转俯冲（起手 12t、0.85 速、命中半径 1.9、每刻自旋 34°）、拍翅散射（3 轮火环，半径 4.5，×0.6 伤害）、高能射线（4 发、32 格穿透、×0.8 伤害，仅炽烈鱼） |
 | 休战过滤 | 玩家获得沐浴阳光后，太阳鱼在 1 tick 内丢弃目标；两种鱼互不攻击；四重过滤（`canAttack` / `setTarget` / 每刻复查 / Goal 取目标） |
+| 水星三 Boss（1/3）**信使 · 墨丘利** `mercurius` | 320 HP / 攻击 8；招式 `windup → dash`（冲刺撞击）/ `stun` / `beacon`（信标）/ `coil` / `steal`；**撞上钨锚钉 = 硬直 2 秒 + 破防 2 秒**（`onDashImpact(true)`），这是唯一稳定输出窗口；HP < 50% 进入 P2 并生成 `mercurius_clone` 残影 |
+| 水星三 Boss（2/3）**双面 · 雅努斯** `janus` | 480 HP / 攻击 8；昼夜双形态 `isDayForm()`，招式 `form_switch` / `corona`（日面日冕）/ `meteor` / `freeze` / `ice_spike` / `blink`（夜面）；破防期（`expose(ticks)`）**原版护甲归零**，所以它没有护甲板体系，减伤全靠破防窗口 |
+| 水星三 Boss（3/3）**灼阳鱼王** `blazing_sunfish_king` | 120 HP / 攻击 10，比普通炽烈太阳鱼大一圈；**风暴庇护**：在水星 + 太阳风暴生效时每秒回 2 HP —— 必须把它引出风暴区（或等风暴结束）才打得动 |
+| Boss 场地 | 两个结构模板 `mercury_messenger_arena`（51×6×51）与 `mercury_janus_temple`（25×12×25），祭坛（`mercurius_altar` / `janus_altar`）就在结构里，是唯一的召唤入口；`MercuryArenaBuilder` 在缺结构时兜底 |
+| 无护甲板 | 水星 Boss **不使用**金星那套「护甲板 + 弱点 + 过载」体系（`usesArmorPlates()` 恒 false），伤害管线按「无板 = 全额」处理；护甲板相关回归由 `mercuryBossesHaveNoArmorPlates` GameTest 守着 |
 
 ### 3.4 客户端
 
@@ -414,18 +434,61 @@ TaCZ 只有数据侧联动，不 import 任何 TaCZ 类。
 
 ---
 
-## 6. 四条内容线之间的约定与隔离
+## 6. 工业线（前缀 `industry`）
 
-四条内容线共用一个 jar、一条 mod bus、一条 game bus、一套配置目录，因此按下列约定分工：
+**定位**：全模组所有「机器」都集中在这里 —— 自动往返火箭、局部真空环境、逐级矿物加工。
+这条线**不绑定任何星球维度**（月球 / 水星 / 火星 / 金星云海都能用），也不依赖金星的护甲与 Boss 体系。
+
+```java
+IndustryModule.init(modBus, container);   // 注册表 + 配置（northstar_planet_addon-industry-common.toml）
+```
+
+### 6.1 注册内容
+
+| 类别 | 内容 |
+|---|---|
+| 方块 8 | `refueling_dock`（加注接口）、`shuttle_controller`（自动航线控制器）、`rocket_loading_platform`（火箭装卸平台）、`vacuum_pump`（真空泵）、`vacuum_sensor`（真空传感器）、`titanium_centrifuge`（钛离心机）、`pure_miner`（纯净集矿器）、`cosmic_alloy_block`（宇宙合金块） |
+| 方块实体 7 | 上述 7 台机器各一个（**都是单体 1×1×1**；早期两格高时代的上半格动能中继 `MACHINE_RELAY` 已随 WP-8.1 删除） |
+| 菜单 3 | 控制器 / 装卸平台 / 加注接口（纯代码绘制，槽位框全部自己画） |
+| 配方 | `centrifuging`（钛离心机：物品 → 可选流体 + 可选物品，可选 `requires_vacuum`）；`input_count` 与 `processing_time` 都用 `ExtraCodecs.POSITIVE_INT`，写 0 / 负数会在数据包加载时报错而不是运行期除零 |
+| 网络 | `ShuttleStatusPayload` / `ShuttleBindOptionsPayload` / `RocketLoadingPlatformStatusPayload`（S2C 界面快照）+ `ShuttleActionPayload`（C2S 操作）。客户端快照缓存按 **`GlobalPos`（维度 + 坐标）** 键控，退出服务器时清空 |
+| 指令 | `/nsa industry …`（调试用，OP） |
+| 创造标签 | `northstar_planet_addon:industry` |
+
+### 6.2 核心机制
+
+| 机制 | 要点 |
+|---|---|
+| 局部真空 | 真空泵按转速算容量（<32 RPM 不工作，32/64/128/256 对应 8/27/64/125 格），BFS 找密闭空间 → 登记到 `LocalVacuumIndex`（服务端内存，不持久化）；真空 = 无氧（`NorthstarOxygenMixin`），所以真空里的火把会灭、`SealReactiveBlock` 会响应 |
+| 真空传感器 | 探头朝贴合面的反面；真空时 `getSignal` 向四方输出 15，`getDirectSignal` **只**朝贴合面输出；探头判定每 10 tick，气密 BFS 诊断降频到 5 秒（只喂护目镜读数） |
+| 自动航线 | `ShuttleRouteData`（存档在 `ShuttleRouteSavedData`）+ `ShuttleStateMachine`：11 个状态（DISABLED → WAITING_FOR_DOCK → DOCKED → REFUELING → WAITING_FOR_DEPARTURE → PREFLIGHT_CHECK → LAUNCH_REQUESTED → IN_FLIGHT → …）；燃料需求一律调 Northstar 原生 `calculateRequiredFuel`，不复制公式 |
+| 无人发射 | Northstar **没有**无人发射的公开入口，`NorthstarRocketAdapter` 只对 `RocketContraptionEntity` 的 `countdown` / `launchingPlayer` / `mountPassengers()` 做最小范围反射；反射失败时 `launchSupportAvailable()` 为 false，航线报 `LAUNCH_REJECTED` 而不是静默卡死（`northstarRocketReflectionAvailable` GameTest 守着） |
+| 燃料口径 | 火箭自带氧气罐不能算「可加油容量」（罐里是别的液体时该罐贡献 0）—— 否则加注接口每 tick 都以为还差一整罐油、`satisfied` 永远为 false（`fuelAdapterSkipsOxygenTank` GameTest 守着） |
+| 钛离心机 | 输入槽 1 格 + 输出槽 1 格 + 冷却液输出罐（默认 4000 mB，可配置）；只出不进的流体能力；输出装不下时**暂停**且不消耗输入；配方按 id 缓存，天然兼容 `/reload` |
+| 纯净集矿器 | 钻头槽（只收 `DrillBitItem`、动力臂不覆盖）+ 3 格输出缓存（每格一种）；四种前置条件（真空 / 下方完整方块 / ≥16 RPM / 可用钻头）；矿池按维度 × 钻头档位硬编码权重表，取不到的物品跳过并重算总权重 |
+| 装卸平台 | 9 格缓存；控制器相邻自动绑定、一控制器只绑一台；拆毁时把缓存 `dropContents` 出来（`loadingPlatformDropsCacheOnBreak` GameTest 守着）；只在地面阶段（PREFLIGHT / WAITING_FOR_DEPARTURE / REFUELING / DOCKED / WAITING_FOR_DOCK）工作 |
+
+### 6.3 客户端
+
+纯代码面板（`UIMachine` 底座，槽位框自己画）、Create 的工程师护目镜信息（7 台机器都实现了
+`IHaveGoggleInformation`）、Ponder 场景（结构文件由 `tools/ponder/PonderSchematicGen.java` 生成）、
+JEI 离心配方页与集矿器产出页（JEI 缺失时整条线照常工作）。
+
+---
+
+## 7. 七条内容线之间的约定与隔离
+
+七条内容线（月球 / 水星 / 火星 / 金星 / 工业 + 公共特效模块 `fx`）共用一个 jar、一条 mod bus、
+一条 game bus、一套配置目录，因此按下列约定分工：
 
 | 关注点 | 约定 | 结果 |
 |---|---|---|
 | 注册名 | 一律 `<前缀>_<名字>`（月球的少数基础方块沿用北极星风格命名，如 `dreamsleep_grass`） | 12 个注册表（block / item / entity_type / fluid / feature / armor_material / menu / recipe_type / recipe_serializer / biome_source / damage_type / sound_event）路径两两不重复 |
 | 创造标签页 | 各线一个：`moon` / `mercury` / `mars` / `venus` | 标签 ID 与标题键 `itemGroup.northstar_planet_addon.<前缀>` 一一对应 |
 | 效果命名 | 火星 `corrosion`（腐蚀）、金星 `acid_corrosion`（酸蚀） | 两个不同的酸类效果各自独立，语言键同名对应 |
-| 资源与数据 | 共用 `assets/northstar_planet_addon/` 与 `data/northstar_planet_addon/`；向原版与北极星的标签追加放 `data/minecraft/`、`data/northstar/` | `lang/en_us.json`、`lang/zh_cn.json`、`sounds.json` 是三个共用文件，条目按 ID 排序维护，四条内容线各写各的前缀 |
+| 资源与数据 | 共用 `assets/northstar_planet_addon/` 与 `data/northstar_planet_addon/`；向原版与北极星的标签追加放 `data/minecraft/`、`data/northstar/` | `lang/en_us.json`、`lang/zh_cn.json`、`sounds.json` 是三个共用文件，条目按 ID 排序维护，五条内容线各写各的前缀 |
 | 群系注入 | 月球 / 水星打 `northstar:moon` 与 `northstar:mercury`，火星打 `northstar:mars`，金星是自己维度的群系源 | 目标维度两两不同，互不覆盖 |
-| Mixin | 5 个全是 `@Shadow` 字段桥接 + 1 个 `@ModifyVariable`，月球与水星的接口方法前缀不同（`nma$` / `mna$`）且分在两个配置里 | 不存在抢同一调用点的风险 |
+| Mixin | 4 个：`@Shadow` 字段桥接 ×2（月球 + 水星共用一份，实现两套前缀 `nma$` / `mna$`）+ `@ModifyVariable` ×1 + `@Inject` ×1（局部真空 = 无氧），分在三个配置里 | 不存在抢同一调用点的风险 |
 | 网络包 | 太阳风暴（水星）、沙尘暴 / 换弹（火星）、气压计（金星） | 共用命名空间但路径不同，互不覆盖 |
 | 天气 | 太阳风暴与沙尘暴都是自建服务端状态（`SavedData` / 静态字段），维度内生效 | 不碰原版 `Level` 天气，两套天气可以同时存在 |
 | 客户端雾 / HUD | 每个处理器先判维度：水星雾只在水星、火星雾只在火星；火星 HUD 只在沙尘暴时出现，金星 HUD 只在有 Boss / 气压计数据时出现 | 同一屏最多只有一条线的覆盖层 |
@@ -438,7 +501,7 @@ TaCZ 只有数据侧联动，不 import 任何 TaCZ 类。
 
 ---
 
-## 7. 美术资源约定
+## 8. 美术资源约定
 
 | 资源 | 路径 | 规格 |
 |---|---|---|
@@ -470,7 +533,7 @@ layer_2 覆盖护腿（腰封 + 腿甲 + 膝甲）与胯甲。
 
 ---
 
-## 8. 目录结构
+## 9. 目录结构
 
 ```
 NorthstarPlanetAddon/
@@ -491,15 +554,19 @@ NorthstarPlanetAddon/
 └── src/main/
     ├── java/com/suwako/northstarplanetaddon/
     │   ├── NorthstarPlanetAddon.java        唯一 @Mod 入口
+    │   ├── fx/        四星球共用的科技风特效（ModVfx）
     │   ├── moon/       MoonModule + block/client/entity/fluid/item/mixin/registry/world
-    │   ├── mercury/    MercuryModule + block/client/command/effect/entity/mixin/network/registry/world
+    │   ├── mercury/    MercuryModule + block/boss/client/command/effect/entity/mixin/network/registry/world
     │   ├── mars/       MarsModule + block/client/command/effect/entity/event/item/network/registry/world
-    │   └── venus/       VenusModule + block/client/combat/command/compat/config/effect/
-    │                    entity/event/item/network/registry/world（机器体系已移除，无 blockentity/machine/menu）
+    │   ├── venus/      VenusModule + block/client/combat/command/compat/config/effect/
+    │   │               entity/event/item/network/registry/world（机器体系已移除，无 blockentity/machine/menu）
+    │   └── industry/   IndustryModule + alloy/block/blockentity/client/command/compat/config/event/
+    │                   item/machine/menu/miner/mixin/network/recipe/registry/shuttle/vacuum
     └── resources/
-        ├── META-INF/neoforge.mods.toml      依赖声明 + 两个 [[mixins]]
+        ├── META-INF/neoforge.mods.toml      依赖声明 + 三个 [[mixins]]
         ├── northstar_planet_addon.moon.mixins.json
         ├── northstar_planet_addon.mercury.mixins.json
+        ├── northstar_planet_addon.industry.mixins.json
         ├── pack.mcmeta
         ├── assets/northstar_planet_addon/   animations / blockstates / geo / lang /
         │                                    models / sounds(+sounds.json) / textures
@@ -514,28 +581,33 @@ NorthstarPlanetAddon/
 
 ---
 
-## 9. 构建与运行
+## 10. 构建与运行
 
 ```powershell
 # Windows：需要 JDK 21（Gradle 用 17 起也能跑，但 toolchain 要能解析到 21）
 $env:JAVA_HOME = "C:\Users\<你>\.jdks\jdk-21.0.12.1+1"
 
 cd E:\mc\ModCreator\NorthstarPlanetAddon
-.\gradlew.bat build          # 产物：build/libs/northstar_planet_addon-1.0.0.jar
-.\gradlew.bat compileJava    # 只编译，快速验错
-.\gradlew.bat runClient      # 开发客户端（libs/ 里的联调模组会自动进运行时类路径）
-.\gradlew.bat runServer      # 开发服务端（--nogui）
-.\gradlew.bat runData        # 数据生成（输出到 src/generated/resources）
+.\gradlew.bat build              # 产物：build/libs/northstar_planet_addon-1.0.0.jar
+.\gradlew.bat compileJava        # 只编译，快速验错
+.\gradlew.bat test               # JUnit 5 单元测试（真空容量换算 / 矿池权重 / 航线 NBT 往返）
+.\gradlew.bat runGameTestServer --offline   # 无头 GameTest：结构加载、Boss 招式、机器回归
+.\gradlew.bat runClient          # 开发客户端（libs/ 里的联调模组会自动进运行时类路径）
+.\gradlew.bat runServer          # 开发服务端（--nogui）
+.\gradlew.bat runData            # 数据生成（输出到 src/generated/resources）
 ```
 
 要点：
 
 - 首次构建会下载 NeoForge 21.1.249 与 NeoForm 产物，需要联网；之后可离线。
 - `libs/*.jar` 是 `compileOnly` + `runtimeOnly`，**不会被打进 jar**（`build/libs` 里只有本模组）。
-- jar 内清单登记了 `MixinConfigs: northstar_planet_addon.moon.mixins.json,northstar_planet_addon.mercury.mixins.json`，
-  `neoforge.mods.toml` 另有两条 `[[mixins]]`（供 ModDev 从类目录加载时使用）。
+- jar 内清单登记了 `MixinConfigs: northstar_planet_addon.moon.mixins.json,northstar_planet_addon.mercury.mixins.json,northstar_planet_addon.industry.mixins.json`，
+  `neoforge.mods.toml` 另有三条 `[[mixins]]`（供 ModDev 从类目录加载时使用）。
+- 单元测试走 `neoForge.unitTest.enable()` + JUnit 5：Minecraft / NeoForge 依赖由 moddev 加进 `test` 源集，
+  `libs/*.jar` 另外补了 `testCompileOnly` / `testRuntimeOnly`，所以测试里可以直接用原版与 Create 的类型。
+  `src/test/java` 里**必须**一直有真实测试 —— Gradle 9 的「有测试源但没发现任何测试」检查是开着的。
 
-### 9.0 一键脚本 `构建jar包.bat` 与本机代理
+### 10.0 一键脚本 `构建jar包.bat` 与本机代理
 
 - 双击即可构建；支持 `--offline`、`--no-pause`，其余参数原样透传给 gradle（如 `构建jar包.bat clean build`）。
 - 脚本**只允许 ASCII 字符**：`cmd.exe` 解析 .bat 时会把非 ASCII 字节按错误偏移切行，历史上
@@ -549,11 +621,11 @@ cd E:\mc\ModCreator\NorthstarPlanetAddon
   最多重试 3 次，再退到 `--offline`。
 - 换机器 / 换代理端口时：改 `%USERPROFILE%\.gradle\gradle.properties`；没有代理就删掉那几行。
 
-### 9.1 本机验证记录（可复现）
+### 10.1 本机验证记录（可复现）
 
 `.\gradlew.bat build` **BUILD SUCCESSFUL**，产物 `build/libs/northstar_planet_addon-1.0.0.jar` 约 5.95 MB /
 1132 个条目：`assets/` 下只有 `northstar_planet_addon` 一个命名空间，`data/` 下是
-`northstar_planet_addon`、`northstar`、`minecraft` 三个，外加 5 个 Mixin 类。
+`northstar_planet_addon`、`northstar`、`minecraft` 三个，外加 4 个 Mixin 类。
 
 `.\gradlew.bat runServer`（`run/eula.txt` 置 `eula=true`，联动模组由 `libs/` 提供）**启动成功**：
 
@@ -592,7 +664,7 @@ Done (8.099s)! For help, type "help"
 
 ---
 
-## 10. 已知问题与待办
+## 11. 已知问题与待办
 
 以下均来自源码核对，数值与实现保持现状。
 
@@ -625,8 +697,10 @@ Done (8.099s)! For help, type "help"
 
 **金星**
 
-1. Create 应力注册入口未实现（`CreateCompat.isActive()` 恒 false），气动马达靠自建 `KineticBlockEntity` 挂在动力网上；
-   全模组只有高压锅与高压熔炉消费机械功。
+1. ~~Create 应力注册入口未实现（`CreateCompat.isActive()` 恒 false），气动马达靠自建 `KineticBlockEntity` 挂在动力网上；
+   全模组只有高压锅与高压熔炉消费机械功。~~ **已随金星机器体系移除而失效**：金星现在没有任何机器，
+   全模组的机械功消费方只有 `industry` 工业线的三台应力机器（真空泵 / 钛离心机 / 纯净集矿器，
+   应力影响值由 `IndustryCommonSetup` 通过 `BlockStressValues.IMPACTS` 登记）。
 2. `#northstar_planet_addon:fungus` 与 `#northstar_planet_addon:boss_mechanic` 两个标签文件为空（后者代码里也无引用）。
 3. 已注册但无效果：模块 `heat_sink`（tooltip 写火伤 −25%，代码无分支）、数据组件 `freshness` / `corrosion`。
 4. 6 种生物（`spore_walker`、`mushroom_moth`、`frost_stalker`、`thunder_chick`、`lava_worm`、`brass_deacon`）只有语言键、没有刷怪蛋。
@@ -643,7 +717,7 @@ Done (8.099s)! For help, type "help"
 
 ---
 
-## 11. 作者与许可
+## 12. 作者与许可
 
 - 作者：Suwako、Vitran、Phosphoros Team。
 - 许可：`All Rights Reserved`（如需改为 MIT 或双许可，请调整 `gradle.properties` 的 `mod_license` 并补充许可文件）。

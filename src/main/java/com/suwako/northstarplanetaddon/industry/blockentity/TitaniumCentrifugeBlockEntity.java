@@ -1,11 +1,12 @@
 package com.suwako.northstarplanetaddon.industry.blockentity;
 
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.simibubi.create.foundation.item.ItemHelper;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
 import com.suwako.northstarplanetaddon.industry.machine.CentrifugeStatus;
-import com.suwako.northstarplanetaddon.industry.machine.MachineOwner;
+import com.suwako.northstarplanetaddon.industry.machine.GoggleText;
 import com.suwako.northstarplanetaddon.industry.recipe.CentrifugingRecipe;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
 import com.suwako.northstarplanetaddon.industry.registry.ModRecipes;
@@ -13,17 +14,18 @@ import com.suwako.northstarplanetaddon.industry.vacuum.VacuumApi;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.SingleRecipeInput;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.wrapper.CombinedInvWrapper;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -49,15 +51,7 @@ import java.util.List;
  *   <li>每 tick {@code progress+1}，到 {@code processingTime} 时扣输入、灌流体、塞固体。</li>
  * </ol>
  */
-public class TitaniumCentrifugeBlockEntity extends KineticBlockEntity implements MachineOwner {
-
-    /**
-     * 上半格中继转发过来的速度（0 = 上半格那侧没有动力）。
-     *
-     * <p>两格高的机器只有下半格有宿主方块实体，Create 的传动逐格传播，所以把轴接到上半格时
-     * 必须有 {@link MachineRelayBlockEntity} 把速度转进来；见 {@link MachineOwner}。</p>
-     */
-    private float relayedSpeed;
+public class TitaniumCentrifugeBlockEntity extends KineticBlockEntity implements IHaveGoggleInformation {
 
     /** 冷却液输出罐的初值；真正的容量在第一次服务端 tick 从配置读入（配置可能晚于 BE 构造）。 */
     private static final int DEFAULT_TANK_CAPACITY = 4000;
@@ -92,7 +86,21 @@ public class TitaniumCentrifugeBlockEntity extends KineticBlockEntity implements
         }
     };
 
-    private final FluidTank outputTank = new FluidTank(DEFAULT_TANK_CAPACITY);
+    /**
+     * 冷却液输出罐。
+     *
+     * <p>覆写 {@code onContentsChanged()}：{@code FluidTank} 默认只在内部改量时回调，而方块实体的
+     * 存档/同步是<b>拉取式</b>的 —— 不在这里 {@code setChanged() + sendData()}，
+     * 抽液后（管道抽走月华萃取液）既不会写盘也不会同步给客户端，
+     * 表现就是「罐里看着还是满的」和「重启后液体回滚」。</p>
+     */
+    private final FluidTank outputTank = new FluidTank(DEFAULT_TANK_CAPACITY) {
+        @Override
+        protected void onContentsChanged() {
+            setChanged();
+            sendData();
+        }
+    };
 
     /**
      * 对外能力：槽 0 输入槽（可插、<b>不可被外部抽出</b>），槽 1 输出槽（只可抽）。
@@ -114,8 +122,16 @@ public class TitaniumCentrifugeBlockEntity extends KineticBlockEntity implements
     private boolean requiresVacuum;
     private boolean capacityApplied;
 
-    /** 上一次匹配到的配方（失效后再查 {@code RecipeManager}，避免每 tick 全量遍历）。 */
-    private CentrifugingRecipe lastRecipe;
+    /**
+     * 上一次匹配到的配方的<b>注册名</b>。
+     *
+     * <p>不能缓存 {@code CentrifugingRecipe} 实例：{@code /reload}（以及数据包重载）会整批重建
+     * {@code RecipeManager}，旧实例从此脱离管理器，{@code matches()} 仍然能通过、
+     * 但它的产物/时间已经和当前数据包不一致了（改了配方却不生效）。
+     * 缓存 id、每 tick 按 id 从当前管理器取回，天然兼容重载。</p>
+     */
+    @Nullable
+    private ResourceLocation lastRecipeId;
 
     /** 对外暴露的流体能力：只出不进（管道可以抽走月华萃取液，灌不进来）。 */
     private final IFluidHandler fluidHandler = new IFluidHandler() {
@@ -203,11 +219,10 @@ public class TitaniumCentrifugeBlockEntity extends KineticBlockEntity implements
                 processingTime = time;
                 progress = Math.min(progress, time - 1);
             }
-            refreshRelayPresence();
-        if (Math.abs(effectiveSpeed()) <= 0.001F) {
+            if (Math.abs(getSpeed()) <= 0.001F) {
                 // 需求 3.1.3 规则 1：没有动力就停，进度保留。
                 next = CentrifugeStatus.NO_POWER;
-            } else if (requiresVacuumNow && !VacuumApi.isVacuumAtMachine(level, worldPosition)) {
+            } else if (requiresVacuumNow && !VacuumApi.isVacuumAround(level, worldPosition)) {
                 // 需求 4.3「加工过程中离开真空环境…不得错误完成真空配方」：暂停，进度保留。
                 next = CentrifugeStatus.PAUSED_NO_VACUUM;
             } else if (!canFitOutputs(recipe)) {
@@ -242,38 +257,44 @@ public class TitaniumCentrifugeBlockEntity extends KineticBlockEntity implements
     /**
      * 找输入对应的离心配方。
      *
-     * <p>先试缓存（只比物品种类，数量与真空由机器判定）；缓存不命中再全量遍历
-     * {@code RecipeManager#getAllRecipesFor}（离心配方数量很少，且只在换输入时走这条路）。</p>
+     * <p>先按上次命中的<b>配方 id</b>从当前 {@code RecipeManager} 取回（兼容 {@code /reload}），
+     * 不命中再全量遍历 {@code getAllRecipesFor}（离心配方数量很少，且只在换输入时走这条路）。</p>
      */
     private CentrifugingRecipe findRecipe(ItemStack stack) {
         if (stack.isEmpty() || level == null) {
             return null;
         }
-        CentrifugingRecipe cached = lastRecipe;
-        if (cached != null && cached.matches(new SingleRecipeInput(stack), level)) {
-            return cached;
-        }
         SingleRecipeInput input = new SingleRecipeInput(stack);
+        if (lastRecipeId != null) {
+            RecipeHolder<?> cached = level.getRecipeManager().byKey(lastRecipeId).orElse(null);
+            if (cached != null && cached.value() instanceof CentrifugingRecipe recipe
+                    && recipe.matches(input, level)) {
+                return recipe;
+            }
+        }
         for (RecipeHolder<CentrifugingRecipe> holder
                 : level.getRecipeManager().getAllRecipesFor(ModRecipes.CENTRIFUGING_TYPE.get())) {
             CentrifugingRecipe recipe = holder.value();
             if (recipe.matches(input, level)) {
-                lastRecipe = recipe;
+                lastRecipeId = holder.id();
                 return recipe;
             }
         }
-        lastRecipe = null;
+        lastRecipeId = null;
         return null;
     }
 
-    /** 输入槽只接受「有离心配方」的物品（需求 3.1.3：输入物品后按对应离心配方加工）。 */
+    /**
+     * 输入槽只接受「有离心配方」的物品（需求 3.1.3：输入物品后按对应离心配方加工）。
+     *
+     * <p><b>客户端也要真的查配方</b>（WP-7.1）：客户端有自己的 {@code RecipeManager}
+     * （{@code ClientLevel#getRecipeManager} 就是同步下来的那一份），原来在客户端直接
+     * {@code return true} 会让 Shift-Click 在客户端先塞进输入槽、再由服务端拒绝，
+     * 表现就是物品塞进去又瞬间弹回背包。两边用同一套判定，抖动消失。</p>
+     */
     private boolean isValidInput(ItemStack stack) {
-        if (stack.isEmpty()) {
+        if (stack.isEmpty() || level == null) {
             return false;
-        }
-        if (level == null || level.isClientSide()) {
-            // 客户端只做展示：配方包可能还没到，门禁交给服务端（服务端会再校验一次 mayPlace）。
-            return true;
         }
         return findRecipe(stack) != null;
     }
@@ -373,41 +394,6 @@ public class TitaniumCentrifugeBlockEntity extends KineticBlockEntity implements
     // ------------------------------------------------------------------ 能力
 
     /** 物品能力：输入槽可插（只收有配方的物品）、外部不可抽；输出槽只能抽。 */
-    // ---------------------------------------------------------------- MachineOwner
-
-    @Override
-    public void acceptRelayedSpeed(float speed) {
-        this.relayedSpeed = speed;
-    }
-
-    @Override
-    public float relayedSpeed() {
-        return relayedSpeed;
-    }
-
-    @Override
-    public float ownSpeed() {
-        return getSpeed();
-    }
-
-    /** 应力归属：只有正在转的那一半收费，避免一台机器被扣两遍。 */
-    @Override
-    public float calculateStressApplied() {
-        if (Math.abs(getSpeed()) <= 0.001F && Math.abs(relayedSpeed) > 0.001F) {
-            this.lastStressApplied = 0.0F;
-            return 0.0F;
-        }
-        return super.calculateStressApplied();
-    }
-
-    /** 中继被拆掉后不能留着上一次的速度。 */
-    void refreshRelayPresence() {
-        if (relayedSpeed != 0.0F && level != null
-                && !(level.getBlockEntity(worldPosition.above()) instanceof MachineRelayBlockEntity)) {
-            relayedSpeed = 0.0F;
-        }
-    }
-
     public IItemHandler itemHandler() {
         return combinedInv;
     }
@@ -441,20 +427,33 @@ public class TitaniumCentrifugeBlockEntity extends KineticBlockEntity implements
         return status;
     }
 
+    /**
+     * 工程师护目镜信息：状态 / 进度 / 输出罐。真空配方在不在真空里工作也能直接看出来，
+     * 不用为了「为什么不动」专门开一次界面。
+     */
+    @Override
+    public boolean addToGoggleTooltip(List<net.minecraft.network.chat.Component> tooltip, boolean isPlayerSneaking) {
+        GoggleText.header(tooltip, "block.northstar_planet_addon.titanium_centrifuge");
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.machine.status",
+                net.minecraft.network.chat.Component.translatable(status.translationKey()));
+        if (processingTime > 0) {
+            GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.machine.progress",
+                    Math.round(Math.min(1.0F, progress / (float) processingTime) * 100.0F));
+        }
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.centrifuge.tank",
+                outputTank.getFluidAmount(), outputTank.getCapacity());
+        if (requiresVacuum) {
+            GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.centrifuge.vacuum_recipe");
+        }
+        return true;
+    }
+
     public boolean hasRecipe() {
         return hasRecipe;
     }
 
     public boolean requiresVacuumRecipe() {
         return requiresVacuum;
-    }
-
-    /** 转子渲染要覆盖上、下两格，所以把渲染包围盒拉到整台机器（默认只有一格）。 */
-    @Override
-    public AABB getRenderBoundingBox() {
-        return new AABB(worldPosition.getX(), worldPosition.getY(), worldPosition.getZ(),
-                worldPosition.getX() + 1.0D, worldPosition.getY() + 2.0D, worldPosition.getZ() + 1.0D)
-                .inflate(0.5D);
     }
 
     /** 方块被拆 / 被替换：把输入与输出都丢出来，避免内部缓存消失（需求 3.1.3 规则 9）。 */

@@ -1,0 +1,29 @@
+{
+  "display": {
+    "icon": {
+      "id": "northstar_planet_addon:star_core_heart",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.northstar_planet_addon.mars_ares.title"
+    },
+    "description": {
+      "translate": "advancement.northstar_planet_addon.mars_ares.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "northstar_planet_addon:mars_arrival",
+  "criteria": {
+    "kill": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "entity": {
+          "type": "northstar_planet_addon:ares"
+        }
+      }
+    }
+  }
+}

@@ -269,7 +269,7 @@ public class RocketLoadingPlatformScreen extends AbstractContainerScreen<RocketL
 
     @Nullable
     private RocketLoadingPlatformStatusPayload status() {
-        return RocketLoadingPlatformStatusCache.get(menu.pos());
+        return RocketLoadingPlatformStatusCache.get(ClientCacheKey.current(), menu.pos());
     }
 
     /** 进度（0..1）：等待阶段按剩余时间反推；已完成满格；正在搬运时接近满格。 */

@@ -215,8 +215,14 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
     private static final float BURST_DAMAGE = 20.0F;
     private static final double BURST_RADIUS = 12.0D;
 
-    /** 4 个蒸汽喷口相对 Boss 的水平偏移。 */
-    private static final int[][] VENTS = {{3, 0}, {-3, 0}, {0, 3}, {0, -3}};
+    /**
+     * 4 个蒸汽喷口相对 Boss 的水平偏移。
+     *
+     * <p>WP-6.3：原来是 ±3，而判定箱是 11×9.9 —— 喷口<b>全部落在自己的碰撞箱里</b>，
+     * 玩家根本没法在喷口上放方块封口（放不进去）。外扩到 ±7 才能让「压住喷口 = 封堵成功」
+     * 这套 P2 机制真正可执行。</p>
+     */
+    private static final int[][] VENTS = {{7, 0}, {-7, 0}, {0, 7}, {0, -7}};
 
     private int fistTicks = FIST_CD;
     private int slagTicks = SLAG_CD;
@@ -259,8 +265,15 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         return this.entityData.get(DATA_PLATE_MASK);
     }
 
-    /** 过载状态：炉盖锁定全开。 */
-    public boolean isOverloaded() {
+    /**
+     * 过载爆发之后的「炉盖锁定全开」表现状态。
+     *
+     * <p>WP-6.3：这里原来叫 {@code isOverloaded()}，把父类的<b>弱点过载</b>覆盖掉了 ——
+     * 父类的 {@code isOverloaded()} 决定「过载期间护甲板受伤 ×1.5」与弱点全开，
+     * 被覆盖成「P3 已爆发过」之后，玩家打满弱点也再拿不到任何收益。
+     * 现在改名，父语义恢复。</p>
+     */
+    public boolean isP3OverloadBurst() {
         return this.entityData.get(DATA_OVERLOADED);
     }
 
@@ -326,7 +339,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         }
         // 待机：过载之后炉盖锁定全开（overload_idle）；否则按阶段分三档
         RawAnimation idle;
-        if (this.isOverloaded()) {
+        if (this.isP3OverloadBurst()) {
             idle = ANIM_OVERLOAD_IDLE;
         } else {
             idle = switch (this.getPhase()) {
@@ -345,7 +358,9 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                 .add(Attributes.ATTACK_DAMAGE, 16.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.18D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
-                .add(Attributes.ARMOR, 30.0D)
+                // WP-6.3：ARMOR 归 0，减伤全部交给 BossDamagePipeline（固定 20%）。
+                // 原来 30 点原版护甲 ≈ 又一重减免，与管线叠在一起让实测伤害只有设计值的一半。
+                .add(Attributes.ARMOR, 0.0D)
                 .add(Attributes.FOLLOW_RANGE, 48.0D);
     }
 
@@ -459,12 +474,31 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         }
         Player nearest = this.level()
                 .getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(48.0D),
-                        player -> player.isAlive() && !player.isSpectator())
+                        player -> player.isAlive() && !player.isSpectator() && !player.isCreative())
                 .stream()
                 .min(java.util.Comparator.comparingDouble(player -> this.distanceToSqr(player)))
                 .orElse(null);
         if (nearest != null) {
             this.setTarget(nearest);
+        }
+    }
+
+    /** WP-6.3：把甲片掩码与炉盖状态落盘，重载后碎掉的甲片不会「长回来」。 */
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("HephaestusPlateMask", this.getPlateMask());
+        tag.putBoolean("HephaestusOverloaded", this.isP3OverloadBurst());
+    }
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("HephaestusPlateMask")) {
+            this.entityData.set(DATA_PLATE_MASK, tag.getInt("HephaestusPlateMask"));
+        }
+        if (tag.contains("HephaestusOverloaded")) {
+            this.entityData.set(DATA_OVERLOADED, tag.getBoolean("HephaestusOverloaded"));
         }
     }
 
@@ -566,6 +600,9 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, fist.x, fist.y, fist.z, 12, 0.7D, 0.5D, 0.7D, 0.0D);
         serverLevel.playSound(null, BlockPos.containing(fist), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 2.0F, 0.7F);
+        // WP-6.3：左右手交替。原来 meleeLeft 永远停在 false，招式表里的「横扫（backhand）」
+        // 一整场都播不出来。
+        this.meleeLeft = !this.meleeLeft;
     }
 
     /** 熔渣投掷：落点 3 格内 8 点伤害 + 点燃 4s。 */
@@ -751,13 +788,18 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             before[i] = this.getPlateHp(i);
         }
         float absorbed = super.damagePlates(amount);
+        boolean animPlayed = false;
         for (int i = 0; i < plates; i++) {
             if (before[i] > 0.0F && this.getPlateHp(i) <= 1.0E-4F) {
                 this.entityData.set(DATA_PLATE_MASK, this.getPlateMask() | (1 << i));
                 this.spawnPlateDebris(i);
-                this.setAction(ACTION_PLATE_BREAK);
-                this.actionTicks = ACTION_ANIM_TICKS[ACTION_PLATE_BREAK];
-                break;
+                // WP-6.3：原来这里 break —— 一次大伤害打碎两块板时，第二块的碎屑与掩码位就丢了
+                // （甲片会一直显示到死）。现在把所有新碎的板都处理完，动画只插播一次。
+                if (!animPlayed) {
+                    this.setAction(ACTION_PLATE_BREAK);
+                    this.actionTicks = ACTION_ANIM_TICKS[ACTION_PLATE_BREAK];
+                    animPlayed = true;
+                }
             }
         }
         return absorbed;

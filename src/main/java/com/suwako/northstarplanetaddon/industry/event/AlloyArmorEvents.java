@@ -158,6 +158,11 @@ public final class AlloyArmorEvents {
                 || source.is(DamageTypeTags.IS_FREEZING)) {
             return;
         }
+        // 无视无敌的伤害（/kill、虚空伤害、部分 Boss 的处决技）不能被闪避：
+        // 它们的设计意图就是"必中"，让 20% 闪避把它们挡掉会让这些机制彻底失效。
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return;
+        }
 
         int chancePercent = IndustryConfig.fullSetDodgeChancePercent();
         if (chancePercent <= 0) {

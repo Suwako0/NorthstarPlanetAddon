@@ -1,4 +1,4 @@
-﻿{
+{
   "type": "minecraft:block",
   "random_sequence": "northstar_planet_addon:blocks/messenger_arena_tile",
   "pools": [

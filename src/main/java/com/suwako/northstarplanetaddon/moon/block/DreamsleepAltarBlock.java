@@ -129,11 +129,15 @@ public class DreamsleepAltarBlock extends Block {
      * True from dusk to dawn. The Moon and the Overworld both run a real day cycle, so this is simply
      * {@link Level#isNight()}; a dimension frozen at a single time is judged by that time instead, so
      * an altar in such a dimension is consistently open or closed rather than never working.
+     * <p>
+     * The frozen-time window is an intersection ({@code &&}), not a union: night is the ticks that are
+     * both past dusk <em>and</em> before dawn. Written with {@code ||} the check was true for every
+     * tick except 23000…12999, i.e. it called broad daylight "night" for most of the day.
      */
     private static boolean isRitualHour(Level level) {
         if (level.dimensionType().hasFixedTime()) {
             long fixed = Math.floorMod(level.getDayTime(), 24000L);
-            return fixed >= NIGHT_START || fixed < NIGHT_END;
+            return fixed >= NIGHT_START && fixed < NIGHT_END;
         }
         return level.isNight();
     }

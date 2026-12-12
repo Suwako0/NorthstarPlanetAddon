@@ -1,7 +1,9 @@
 package com.suwako.northstarplanetaddon.moon.item;
 
 import com.suwako.northstarplanetaddon.moon.registry.NMABlocks;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -12,13 +14,17 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+
+import java.util.List;
 
 /**
  * Moon Pearl is an altar key, not a locator: right-click Dreamsleep Grass on Northstar's Moon to
@@ -37,6 +43,17 @@ public final class MoonPearlItem extends Item {
 
     public MoonPearlItem(Properties properties) {
         super(properties);
+    }
+
+    /** 用法提示：珠子是「祭坛钥匙」，不是定位器，玩家最容易在这里误解。 */
+    @Override
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip,
+                                TooltipFlag flag) {
+        tooltip.add(Component.translatable("tooltip.northstar_planet_addon.moon_pearl")
+                .withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("tooltip.northstar_planet_addon.moon_pearl.blocked")
+                .withStyle(ChatFormatting.DARK_GRAY));
+        super.appendHoverText(stack, context, tooltip, flag);
     }
 
     @Override
@@ -83,13 +100,30 @@ public final class MoonPearlItem extends Item {
         BlockPos rotatedAnchor = StructureTemplate.calculateRelativePosition(settings, DREAMSLEEP_ALTAR_ANCHOR);
         // Raise the entire ritual structure one block above the clicked Dreamsleep Grass.
         BlockPos templateOrigin = pos.subtract(rotatedAnchor).above();
+
+        // The altar is a 7×3×7 ritual platform, so placing it overwrites whatever occupies that box.
+        // Bedrock and other indestructible blocks, plus anything holding a block entity (chests,
+        // machines, banners…), must never be silently deleted by an item; refuse instead.
+        if (!canOverwrite(serverLevel, templateOrigin, template.getSize(rotation))) {
+            if (player != null) {
+                player.displayClientMessage(Component.translatable(
+                        "item.northstar_planet_addon.moon_pearl.blocked").withStyle(ChatFormatting.RED), true);
+            }
+            serverLevel.playSound(null, pos, SoundEvents.VILLAGER_NO, SoundSource.BLOCKS, 0.8F, 0.9F);
+            return InteractionResult.FAIL;
+        }
+
         boolean placed = template.placeInWorld(serverLevel, templateOrigin, templateOrigin, settings,
                 serverLevel.getRandom(), Block.UPDATE_CLIENTS);
         if (!placed) {
             return InteractionResult.FAIL;
         }
 
-        if (player == null || !player.getAbilities().instabuild) {
+        if (player == null) {
+            // Used from a dispenser or command context: there is no player to hand a broken pearl to,
+            // so the pearl is simply spent instead of throwing into a helper that cannot exist.
+            stack.shrink(1);
+        } else if (!player.getAbilities().instabuild) {
             replaceOneWithBrokenPearl(player, context.getHand(), stack);
         }
         level.gameEvent(GameEvent.BLOCK_PLACE, pos, GameEvent.Context.of(player));
@@ -98,6 +132,30 @@ public final class MoonPearlItem extends Item {
             player.swing(context.getHand(), true);
         }
         return InteractionResult.CONSUME;
+    }
+
+    /**
+     * True when every non-air cell of the box may be replaced by the ritual platform: neither
+     * indestructible ({@code destroySpeed < 0}, e.g. bedrock or barrier) nor the host of a block
+     * entity (which would destroy its contents together with the block).
+     */
+    private static boolean canOverwrite(ServerLevel level, BlockPos origin, Vec3i size) {
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int dx = 0; dx < size.getX(); dx++) {
+            for (int dy = 0; dy < size.getY(); dy++) {
+                for (int dz = 0; dz < size.getZ(); dz++) {
+                    cursor.setWithOffset(origin, dx, dy, dz);
+                    BlockState state = level.getBlockState(cursor);
+                    if (state.isAir()) {
+                        continue;
+                    }
+                    if (state.getDestroySpeed(level, cursor) < 0.0F || state.hasBlockEntity()) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /** Converts exactly the pearl used for altar placement, preserving any remaining pearl stack. */

@@ -24,7 +24,10 @@ public class CorrosionMobEffect extends MobEffect {
     @Override
     public boolean applyEffectTick(LivingEntity entity, int amplifier) {
         // 第 7.2 节：腐蚀每 2s 造成 1 点伤害（无视护甲）
-        entity.hurt(entity.damageSources().magic(), 1.0F);
+        // WP-6.3：伤害类型改走 #northstar_planet_addon:acid —— 原来用 magic，
+        // 抗酸套装 / 酸蚀减免 / 护甲板弱点分类全都认不出这是酸蚀伤害。
+        entity.hurt(com.suwako.northstarplanetaddon.venus.combat.ModDamageSources.acid(entity.level(), null),
+                1.0F);
         return true;
     }
 

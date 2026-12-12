@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.mercury.boss;
 
+import com.suwako.northstarplanetaddon.mercury.entity.SolarStormImmune;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -38,8 +39,11 @@ import java.util.UUID;
  *
  * <p>分身与真身共用一套「被打就疼」的机制，但它们不是 {@code AbstractBossEntity}：不占护甲板、
  * 不进 DPS 窗口、不触发 Boss 血条 —— 否则清分身会变成一场独立的小 Boss 战。</p>
+ *
+ * <p>它们也是 {@link SolarStormImmune}：真身住在水星的太阳风暴里，分身是同一套躯体，
+ * 被天气每秒灼烧会让「清分身换破防」这条机制在中途自己失效。</p>
  */
-public class MercuriusCloneEntity extends Monster implements GeoEntity {
+public class MercuriusCloneEntity extends Monster implements GeoEntity, SolarStormImmune {
 
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("walk");
@@ -156,8 +160,10 @@ public class MercuriusCloneEntity extends Monster implements GeoEntity {
     @Override
     public void die(DamageSource source) {
         MercuriusEntity owner = this.owner();
-        if (owner != null && this.ownerId != null) {
-            owner.onSummonDied(this.ownerId, this.decoy);
+        if (owner != null) {
+            // 报的是「自己」的 UUID：真身的 summons 表以分身 UUID 为键，
+            // 传 ownerId 等于让真身去删它自己的条目 —— 分身永远清不掉、破防永远不触发。
+            owner.onSummonDied(this.getUUID(), this.decoy);
         }
         super.die(source);
     }

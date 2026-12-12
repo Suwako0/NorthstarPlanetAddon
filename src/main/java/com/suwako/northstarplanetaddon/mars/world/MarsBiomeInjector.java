@@ -22,15 +22,18 @@ import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.level.LevelEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * 把本模组的 3 个火星群系注入 {@code northstar:mars} 维度的 multi-noise 群系源。
@@ -194,7 +197,18 @@ public final class MarsBiomeInjector {
             northstar("martian_dunes"), northstar("martian_highlands"), northstar("martian_peaks"));
 
 
-    private static boolean injectionAttempted;
+    /**
+     * 已经处理过的 {@link BiomeSource}（按对象身份）。
+     *
+     * <p><b>为什么不用一个静态 boolean</b>：那个写法有一个跨存档 bug —— 玩家退出世界再进另一个
+     * 存档（同一个 JVM）时标记仍然是 {@code true}，新世界里的火星群系**永远不会被注入**。
+     * 用 {@link WeakHashMap} 键控群系源既保持「同一个群系源只处理一次」，又会在旧群系源被回收后
+     * 自动允许新的群系源重新注入；{@link #onServerStopped} 再兜一层（服务器关停时清空）。</p>
+     */
+    private static final Set<BiomeSource> PROCESSED_SOURCES =
+            Collections.newSetFromMap(new WeakHashMap<>());
+
+    /** 只用来「失败日志只打一次」，避免每次维度加载都刷屏。 */
     private static boolean injectionFailed;
 
     /**
@@ -242,19 +256,34 @@ public final class MarsBiomeInjector {
         inject(level);
     }
 
+    /**
+     * 服务器关停后清空「已注入」记账与失败标记 —— 这是 WP-5.1 的「跨存档重置」。
+     *
+     * <p>旧实现用一个静态 {@code injectionAttempted} 布尔值，在同一个 JVM 里退出世界再进另一个存档
+     * 之后它仍然是 {@code true}，新存档的火星维度因此永远不会被注入（而玩家看到的就是
+     * 「换了存档以后火星群系不见了」）。现在群系源本身按对象身份记账（见 {@link #PROCESSED_SOURCES}），
+     * 这里再显式清一次，保证换世界后状态干净、失败信息也能在新世界里重新报一次。</p>
+     */
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent event) {
+        PROCESSED_SOURCES.clear();
+        injectionFailed = false;
+    }
+
     private static void inject(ServerLevel level) {
-        if (injectionAttempted) {
+        ChunkGenerator generator = level.getChunkSource().getGenerator();
+        BiomeSource source = generator.getBiomeSource();
+        // 同一个群系源只处理一次：注入是原地改对象，重复执行会把已经换过的盒子再换一遍。
+        // 这里按对象身份记账（WeakHashMap），换存档 / 卸载后重新加载维度都会拿到新的群系源 → 自动重新注入。
+        if (!PROCESSED_SOURCES.add(source)) {
             return;
         }
-        injectionAttempted = true;
 
         if (Boolean.getBoolean(DISABLE_PROPERTY)) {
             MarsModule.LOGGER.warn("Mars biome injection disabled via -D{}=true", DISABLE_PROPERTY);
             return;
         }
 
-        ChunkGenerator generator = level.getChunkSource().getGenerator();
-        BiomeSource source = generator.getBiomeSource();
         if (!(source instanceof MultiNoiseBiomeSource multiNoise)) {
             failOnce("northstar:mars no longer uses minecraft:multi_noise; Mars biomes were not injected");
             return;

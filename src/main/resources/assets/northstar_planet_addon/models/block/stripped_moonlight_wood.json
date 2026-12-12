@@ -1,6 +1,7 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:block/cube_column",
   "textures": {
-    "all": "northstar_planet_addon:block/stripped_moonlight_log"
+    "end": "northstar_planet_addon:block/stripped_moonlight_log",
+    "side": "northstar_planet_addon:block/stripped_moonlight_log"
   }
 }

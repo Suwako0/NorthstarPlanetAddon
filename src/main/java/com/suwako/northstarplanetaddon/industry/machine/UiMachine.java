@@ -54,17 +54,25 @@ public interface UiMachine extends IWrenchable {
     }
 
     /**
-     * 水平朝向绕 Y 轴顺时针转 90°；没有朝向属性（或朝向竖直）时原样返回。
+     * 水平朝向绕 Y 轴顺时针转 90°。
      *
      * <p>这些元件都只能水平放置，所以不管扳手点的是哪一面，都按「俯视顺时针」转，
      * 玩家不用记「点侧面才是转」这种隐藏规则。</p>
+     *
+     * <p><b>朝上 / 朝下的机器也要能转</b>：{@link Direction#getClockWise()} 对竖直方向会抛异常，
+     * 以前的实现直接把竖直朝向「原样返回」，于是朝天的机器怎么扳都纹丝不动。
+     * 现在把竖直朝向折回水平面（上 → 北、下 → 南），再继续按顺时针序列走：
+     * 玩家扳一次就离开竖直朝向，之后是正常的四向循环。</p>
      */
     static BlockState rotateHorizontally(BlockState state) {
         if (state.hasProperty(BlockStateProperties.FACING)) {
             Direction facing = state.getValue(BlockStateProperties.FACING);
-            return facing.getAxis() == Direction.Axis.Y
-                    ? state
-                    : state.setValue(BlockStateProperties.FACING, facing.getClockWise());
+            Direction next = switch (facing) {
+                case UP -> Direction.NORTH;
+                case DOWN -> Direction.SOUTH;
+                default -> facing.getClockWise();
+            };
+            return state.setValue(BlockStateProperties.FACING, next);
         }
         if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING)) {
             Direction facing = state.getValue(BlockStateProperties.HORIZONTAL_FACING);

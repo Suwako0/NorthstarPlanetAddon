@@ -1,5 +1,7 @@
 package com.suwako.northstarplanetaddon.mars.entity;
 
+import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
+import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
 import com.suwako.northstarplanetaddon.mars.MarsModule;
 import com.suwako.northstarplanetaddon.mars.registry.ModEffects;
 import com.suwako.northstarplanetaddon.mars.registry.ModEntities;
@@ -48,6 +50,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -82,8 +85,10 @@ import java.util.UUID;
  *     <li>{@code 500 ~ 1500°C} 正常；</li>
  *     <li>{@code < 500°C} 脆化：受到伤害 +200%、行动迟缓、核心暴露。</li>
  * </ul>
- * <p>v1.9 新增：{@code > 1500°C} 时展开**半透明护盾**（{@link #hasShield()}），护盾期间完全无敌且
+ * <p>v1.9 新增：{@code > 1800°C} 时展开**半透明护盾**（{@link #hasShield()}），护盾期间完全无敌且
  * 受击不再升温，破盾只能靠便携式冷却器降温；每次实际结算的伤害给核心温度 +20℃（{@link #HEAT_PER_HIT}）。
+ * WP-5.2 把护盾阈值从 1500℃ 抬到 1800℃，让 {@code 1500~1800℃} 成为「狂暴但仍可打（吃 40% 伤害）」
+ * 的窗口 —— 否则狂暴与护盾同阈值，那 60% 减伤是永远走不到的死代码。
  * 例外是处决类伤害 {@code DamageTypes.GENERIC_KILL}（{@code /kill}）：它无条件穿透护盾，见 {@link #hurt}。</p>
  * 玩家用便携式冷却器（水 / 液氧）右击降温。
  *
@@ -104,9 +109,15 @@ public class AresEntity extends IronGolem implements GeoEntity {
     public static final int BRITTLE_TEMPERATURE = 500;
 
     /**
-     * 护盾展开阈值（℃）：{@code coreTemperature > 1500} 时展开半透明护盾（与狂暴同阈值，见 {@link #hasShield()}）。
+     * 护盾展开阈值（℃）：{@code coreTemperature > 1800} 时展开半透明护盾（见 {@link #hasShield()}）。
+     *
+     * <p><b>WP-5.2：它不能再等于狂暴阈值 {@link #OVERHEAT_TEMPERATURE}</b>。以前两者都是 1500，
+     * 而 {@link #hurt(DamageSource, float)} 在护盾生效期间直接 {@code return false}，
+     * 于是「狂暴 60% 减伤」那段分支永远走不到 —— 狂暴 ⇔ 有护盾 ⇔ 无敌，减伤成了死代码。
+     * 现在护盾抬到 1800 ℃：<b>1500–1800 ℃ 是「狂暴但可打（只吃 40% 伤害）」的窗口</b>，
+     * 1800 ℃ 以上才展开护盾无敌；玩家用便携式冷却器把温度压到 1800 以下就能重新打出伤害。</p>
      */
-    public static final int SHIELD_TEMPERATURE = OVERHEAT_TEMPERATURE;
+    public static final int SHIELD_TEMPERATURE = 1800;
 
     /** v1.9：每次**实际结算**的伤害给核心温度加的温（℃），见 {@link #hurt(DamageSource, float)}。 */
     public static final int HEAT_PER_HIT = 20;
@@ -192,9 +203,13 @@ public class AresEntity extends IronGolem implements GeoEntity {
     private static final byte ACTION_SLAM = 5;
     private static final byte ACTION_SUMMON = 6;
     private static final byte ACTION_CORE_PURGE = 7;
+    /** 岩浆拳蓄力前摇动作（客户端据此在机械右拳聚集充能粒子）。 */
+    public static final byte ACTION_MELEE_WINDUP = 8;
 
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("walk");
+    private static final RawAnimation ANIM_MELEE_WINDUP =
+            RawAnimation.begin().then("melee_windup", Animation.LoopType.PLAY_ONCE);
     private static final RawAnimation ANIM_ATTACK =
             RawAnimation.begin().then("attack", Animation.LoopType.PLAY_ONCE);
     private static final RawAnimation ANIM_ERUPTION =
@@ -225,11 +240,23 @@ public class AresEntity extends IronGolem implements GeoEntity {
      */
     private static final EntityDataAccessor<Boolean> DATA_SHIELD =
             SynchedEntityData.defineId(AresEntity.class, EntityDataSerializers.BOOLEAN);
+    /** 实时核心温度（同步给客户端星核发光层与环境粒子）。 */
+    private static final EntityDataAccessor<Integer> DATA_TEMPERATURE =
+            SynchedEntityData.defineId(AresEntity.class, EntityDataSerializers.INT);
+    /** 是否处于冷却击落后的脆弱期（同步给客户端冷雾与短路电弧）。 */
+    private static final EntityDataAccessor<Boolean> DATA_VULNERABLE =
+            SynchedEntityData.defineId(AresEntity.class, EntityDataSerializers.BOOLEAN);
+    /** 护盾受击/冷却闪光剩余 tick（0–10）。 */
+    private static final EntityDataAccessor<Integer> DATA_SHIELD_FLASH =
+            SynchedEntityData.defineId(AresEntity.class, EntityDataSerializers.INT);
 
     private final AnimatableInstanceCache animatableCache = GeckoLibUtil.createInstanceCache(this);
 
     /** 仅服务端使用的动作倒计时。 */
     private int actionTicks;
+    /** 护盾受击闪光与波纹节流（仅服务端）。 */
+    private int shieldFlashTicks;
+    private int shieldRippleCooldown;
 
     private int coreTemperature = DEFAULT_CORE_TEMPERATURE;
     private int phase = 1;
@@ -312,11 +339,19 @@ public class AresEntity extends IronGolem implements GeoEntity {
         @Override
         public boolean canUse() {
             LivingEntity target = this.ares.getTarget();
-            return target != null && target.isAlive();
+            // WP-5.2：脆弱期（被冷却器打落）、悬停（阶段二风暴形态）、过载（阶段三）都不该再走动挥拳。
+            // 旧实现只看目标是否活着 —— 于是「脆弱期坠地」「阶段二悬空」「阶段三站桩」时
+            // Boss 依旧一边走一边挥拳，玩家看到的就是「明明打下来了还在追人」。
+            return target != null && target.isAlive()
+                    && this.ares.vulnerabilityTicks <= 0
+                    && !this.ares.hovering
+                    && this.ares.phase != 3;
         }
 
         @Override
         public boolean canContinueToUse() {
+            // 同一套条件复用到「继续使用」：中途被打落 / 升空 / 进入过载要立刻收手，
+            // 否则会带着已经起手的前摇继续追人（stop() 会清掉 windup）。
             return this.canUse();
         }
 
@@ -385,7 +420,7 @@ public class AresEntity extends IronGolem implements GeoEntity {
     }
 
     /**
-     * v1.9 护盾是否展开：{@code coreTemperature > 1500℃}（{@link #SHIELD_TEMPERATURE}）。
+     * v1.9 护盾是否展开：{@code coreTemperature > 1800℃}（{@link #SHIELD_TEMPERATURE}）。
      *
      * <p>读的是**同步数据** {@code DATA_SHIELD}，所以服务端（无敌判定）与客户端（护盾渲染）
      * 看到的是同一个值；服务端每 tick 在 {@link #aiStep()} 里刷新它。</p>
@@ -403,6 +438,40 @@ public class AresEntity extends IronGolem implements GeoEntity {
     private void setCoreTemperature(int value) {
         this.coreTemperature = Mth.clamp(value, 0, MAX_CORE_TEMPERATURE);
         this.entityData.set(DATA_SHIELD, this.coreTemperature > SHIELD_TEMPERATURE);
+        this.entityData.set(DATA_TEMPERATURE, this.coreTemperature);
+    }
+
+    /** 客户端可读的实时核心温度。 */
+    public int getSyncedTemperature() {
+        return this.entityData.get(DATA_TEMPERATURE);
+    }
+
+    /** 客户端可读的脆弱期状态。 */
+    public boolean isVulnerable() {
+        return this.entityData.get(DATA_VULNERABLE);
+    }
+
+    /** 客户端护盾受击/冷却闪光强度（0.0 ~ 1.0）。 */
+    public float getShieldFlashRatio(float partialTick) {
+        int ticks = this.entityData.get(DATA_SHIELD_FLASH);
+        if (ticks <= 0) {
+            return 0.0F;
+        }
+        return Mth.clamp((ticks - partialTick) / 10.0F, 0.0F, 1.0F);
+    }
+
+    private void triggerShieldFeedback(boolean playDeflectSound) {
+        this.shieldFlashTicks = 10;
+        this.entityData.set(DATA_SHIELD_FLASH, 10);
+        if (this.shieldRippleCooldown <= 0 && this.level() instanceof ServerLevel serverLevel) {
+            this.shieldRippleCooldown = playDeflectSound ? 6 : 10;
+            VfxNetwork.shieldRipple(serverLevel, this.getX(), this.getY() + 2.8D, this.getZ(),
+                    2.6F, 10, playDeflectSound ? 0x38E8FF : 0x88F4FF, 0xFFF2C0);
+            if (playDeflectSound) {
+                serverLevel.playSound(null, this.getX(), this.getY() + 2.5D, this.getZ(),
+                        SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.HOSTILE, 0.55F, 1.55F);
+            }
+        }
     }
 
     public int getPhase() {
@@ -482,6 +551,9 @@ public class AresEntity extends IronGolem implements GeoEntity {
         builder.define(DATA_COUNTDOWN, 0);
         builder.define(DATA_ACTION, ACTION_NONE);
         builder.define(DATA_SHIELD, false);
+        builder.define(DATA_TEMPERATURE, DEFAULT_CORE_TEMPERATURE);
+        builder.define(DATA_VULNERABLE, false);
+        builder.define(DATA_SHIELD_FLASH, 0);
     }
 
     @Override
@@ -520,6 +592,10 @@ public class AresEntity extends IronGolem implements GeoEntity {
 
     private PlayState actionController(AnimationState<AresEntity> state) {
         byte action = this.getAction();
+        if (action == ACTION_MELEE_WINDUP) {
+            state.getController().setAnimation(ANIM_MELEE_WINDUP);
+            return PlayState.CONTINUE;
+        }
         if (action == ACTION_ATTACK) {
             state.getController().setAnimation(ANIM_ATTACK);
             return PlayState.CONTINUE;
@@ -561,17 +637,15 @@ public class AresEntity extends IronGolem implements GeoEntity {
 
     /** 便携式冷却器调用：降低核心温度。 */
     public void applyCoolant(String coolant, int amount) {
+        boolean hadShield = this.hasShield();
         this.setCoreTemperature(this.coreTemperature - amount);
-        // v1.9：按用户要求削减受击反馈特效 —— 冷却命中原来是 1.2 音量 + 40 个 CLOUD 粒子，
-        // 而冷却枪每 2 tick 就命中一次（≈每秒 400 个粒子），视觉/听觉都过载；
-        // 现在音量减到 0.45、粒子砍到 12（约 1/3），保留「打中了」的反馈但不再刷屏。
-        //
-        // v1.9 二次削减（本轮）：粒子再砍一半 12 → 6，并**删掉** Boss 自己那条 FIRE_EXTINGUISH ——
-        // 冷却枪每次命中已经在玩家侧播了 GENERIC_SPLASH（0.20），Boss 再加一条每 2 tick 一次的
-        // 灭火音纯属重复刷屏。命中反馈现在只剩 6 个 CLOUD 粒子 + 枪自己的水花声。
         if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.CLOUD,
-                    this.getX(), this.getY() + 1.5D, this.getZ(), 6, 0.8D, 0.8D, 0.8D, 0.06D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.glowTranslucent(0x88F4FF, 0xE6FFFF, 0.28F, 0.52F, 14, -0.02F),
+                    this.getX(), this.getY() + 2.2D, this.getZ(), 5, 0.9D, 0.9D, 0.9D, 0.04D);
+            if (hadShield) {
+                this.triggerShieldFeedback(false);
+            }
         }
     }
 
@@ -588,6 +662,15 @@ public class AresEntity extends IronGolem implements GeoEntity {
         this.updateCoreTemperature();
         // v1.9：护盾状态刷新（温度可能刚被本 tick 的自然升温 / 冷却改变），再同步给客户端渲染
         this.entityData.set(DATA_SHIELD, this.coreTemperature > SHIELD_TEMPERATURE);
+        this.entityData.set(DATA_TEMPERATURE, this.coreTemperature);
+        this.entityData.set(DATA_VULNERABLE, this.vulnerabilityTicks > 0);
+        if (this.shieldFlashTicks > 0) {
+            this.shieldFlashTicks--;
+            this.entityData.set(DATA_SHIELD_FLASH, this.shieldFlashTicks);
+        }
+        if (this.shieldRippleCooldown > 0) {
+            this.shieldRippleCooldown--;
+        }
         this.updateStatusEffects();
         this.updateBossBar();
         // v1.11：Boss 领域（祭坛 48 格）与飞行中的追踪鳞粉
@@ -604,8 +687,9 @@ public class AresEntity extends IronGolem implements GeoEntity {
             this.vulnerabilityTicks--;
             this.getNavigation().stop();
             if (this.tickCount % 10 == 0) {
-                serverLevel.sendParticles(ParticleTypes.LAVA,
-                        this.getX(), this.getY() + 1.0D, this.getZ(), 8, 0.6D, 0.6D, 0.6D, 0.0D);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.arc(0xE8FFFF, 0x38E8FF, 0.65F, 6),
+                        this.getX(), this.getY() + 2.2D, this.getZ(), 4, 0.9D, 0.9D, 0.9D, 0.02D);
             }
             return;
         }
@@ -619,7 +703,13 @@ public class AresEntity extends IronGolem implements GeoEntity {
 
     private void updatePhase(ServerLevel level) {
         float ratio = this.getHealth() / this.getMaxHealth();
-        int newPhase = ratio > 0.66F ? 1 : (ratio > 0.33F ? 2 : 3);
+        int computedPhase = ratio > 0.66F ? 1 : (ratio > 0.33F ? 2 : 3);
+        // WP-5.2：阶段**单调递增**，绝不倒退。
+        // 阶段二（悬停形态）每 10 tick 回 5 HP，血量比例因此可能被推回 66% 以上；旧代码会把
+        // phase 改回 1，但 hovering / noGravity / 沙尘暴都没清 —— Boss 于是永久悬空、
+        // 既不进阶段一的逻辑也不再进阶段二（浮空软锁，玩家只能 /kill 收场）。
+        // 现在阶段只升不降，回血不会再把它拽回阶段一。
+        int newPhase = Math.max(this.phase, computedPhase);
 
         if (newPhase == this.phase) {
             return;
@@ -844,12 +934,16 @@ public class AresEntity extends IronGolem implements GeoEntity {
 
     /** 岩浆拳前摇（由 {@link AresMeleeGoal} 在挥拳前 0.8 秒调用）。 */
     private void beginMeleeWindup() {
+        this.startAction(ACTION_MELEE_WINDUP, MELEE_WINDUP_TICKS + 2);
         Level level = this.level();
         level.playSound(null, this.getX(), this.getY(), this.getZ(),
-                SoundEvents.BLAZE_BURN, SoundSource.HOSTILE, 1.4F, 0.6F);
+                SoundEvents.BLAZE_BURN, SoundSource.HOSTILE, 1.3F, 0.65F);
+        level.playSound(null, this.getX(), this.getY() + 2.0D, this.getZ(),
+                SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 0.85F, 1.7F);
         if (level instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.FLAME,
-                    this.getX(), this.getY() + 2.5D, this.getZ(), 24, 0.8D, 0.8D, 0.8D, 0.03D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.spark(0xFFF2C0, 0xFF6A1A, 0.24F, 0.04F, 12, 0.01F),
+                    this.getX(), this.getY() + 2.8D, this.getZ(), 18, 1.1D, 0.9D, 1.1D, 0.08D);
         }
     }
 
@@ -908,7 +1002,7 @@ public class AresEntity extends IronGolem implements GeoEntity {
 
     // ------------------------------------------------------------------ v1.11：前摇调度
 
-    /** 起一次前摇：站定、播动作、记下已经选好的落点。 */
+    /** 起一次前摇：站定、播动作、记下已经选好的落点，并同步科技风雷达/跃迁预警特效。 */
     private void startWindup(byte skill, int ticks, List<BlockPos> targets) {
         this.pendingSkill = skill;
         this.pendingTargets.clear();
@@ -917,26 +1011,65 @@ public class AresEntity extends IronGolem implements GeoEntity {
         this.startAction(skill, ticks + 12);
         this.getNavigation().stop();
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                SoundEvents.BLAZE_BURN, SoundSource.HOSTILE, 1.6F, 0.7F);
+                SoundEvents.BLAZE_BURN, SoundSource.HOSTILE, 1.5F, 0.7F);
+
+        if (this.level() instanceof ServerLevel serverLevel) {
+            switch (skill) {
+                case ACTION_ERUPTION -> {
+                    serverLevel.playSound(null, this.getX(), this.getY() + 2.0D, this.getZ(),
+                            SoundEvents.CONDUIT_ACTIVATE, SoundSource.HOSTILE, 1.4F, 1.65F);
+                    for (BlockPos pos : targets) {
+                        VfxNetwork.targetBeacon(serverLevel,
+                                pos.getX() + 0.5D, pos.getY() + 0.04D, pos.getZ() + 0.5D,
+                                (float) ERUPTION_RADIUS, 20.0F, ticks, 0xFF3B1F, 0x38E8FF);
+                    }
+                }
+                case ACTION_CORE_PURGE -> {
+                    serverLevel.playSound(null, this.getX(), this.getY() + 2.0D, this.getZ(),
+                            SoundEvents.CONDUIT_ACTIVATE, SoundSource.HOSTILE, 1.5F, 1.9F);
+                    for (BlockPos pos : targets) {
+                        VfxNetwork.targetBeacon(serverLevel,
+                                pos.getX() + 0.5D, pos.getY() + 0.04D, pos.getZ() + 0.5D,
+                                (float) OVERLOAD_RADIUS, 24.0F, ticks, 0xFF1E1E, 0xFFF2C0);
+                    }
+                }
+                case ACTION_SUMMON -> {
+                    serverLevel.playSound(null, this.getX(), this.getY() + 2.0D, this.getZ(),
+                            SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 1.4F, 1.35F);
+                    VfxNetwork.warpMatrix(serverLevel, this.getX(), this.getY() + 0.05D, this.getZ(),
+                            4.6F, 8.5F, ticks + 16, 0x38E8FF, 0xFF7A1A);
+                }
+                case ACTION_STORM -> {
+                    serverLevel.playSound(null, this.getX(), this.getY() + 2.0D, this.getZ(),
+                            SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 1.5F, 1.4F);
+                    VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 1.5D, this.getZ(),
+                            1.0F, 6.5F, 0.9F, ticks, 0x38E8FF, 0xFFB03A, 0.22F, 24.0F);
+                }
+                default -> {
+                }
+            }
+        }
     }
 
-    /** 前摇期间每 5 tick 画一次预警：落点冒烟、Boss 身边起鳞粉。 */
+    /** 前摇期间每 5 tick 补一轮科技风火花与电弧，强化空间可读性。 */
     private void windupTelegraph(ServerLevel level) {
         switch (this.pendingSkill) {
             case ACTION_ERUPTION, ACTION_CORE_PURGE -> {
+                int c0 = this.pendingSkill == ACTION_CORE_PURGE ? 0xFFF2C0 : 0x38E8FF;
+                int c1 = 0xFF3B1F;
                 for (BlockPos pos : this.pendingTargets) {
-                    level.sendParticles(ParticleTypes.SMOKE,
+                    VfxNetwork.forceParticles(level,
+                            TechParticleOptions.spark(c0, c1, 0.22F, 0.04F, 10, -0.02F),
                             pos.getX() + 0.5D, pos.getY() + 0.25D, pos.getZ() + 0.5D,
-                            4, 0.45D, 0.1D, 0.45D, 0.01D);
-                    level.sendParticles(ParticleTypes.LAVA,
-                            pos.getX() + 0.5D, pos.getY() + 0.25D, pos.getZ() + 0.5D,
-                            1, 0.3D, 0.05D, 0.3D, 0.0D);
+                            5, 0.65D, 0.15D, 0.65D, 0.06D);
                 }
             }
-            case ACTION_SUMMON -> level.sendParticles(ParticleTypes.CRIMSON_SPORE,
-                    this.getX(), this.getY() + 1.5D, this.getZ(), 40, 2.5D, 1.0D, 2.5D, 0.02D);
-            case ACTION_STORM -> level.sendParticles(ParticleTypes.CRIMSON_SPORE,
-                    this.getX(), this.getY() + 2.0D, this.getZ(), 60, 5.0D, 2.0D, 5.0D, 0.05D);
+            case ACTION_SUMMON -> VfxNetwork.forceParticles(level,
+                    TechParticleOptions.spark(0x38E8FF, 0xFF7A1A, 0.24F, 0.05F, 14, -0.03F),
+                    this.getX(), this.getY() + 1.8D, this.getZ(), 18, 2.6D, 1.2D, 2.6D, 0.05D);
+            case ACTION_STORM -> VfxNetwork.forceParticles(level,
+                    TechParticleOptions.arc(0xFFF2C0, 0x38E8FF, 0.65F, 6),
+                    this.getX(), this.getY() + 2.4D, this.getZ(), 10, 3.6D, 1.8D, 3.6D, 0.04D);
             default -> {
             }
         }
@@ -1021,8 +1154,15 @@ public class AresEntity extends IronGolem implements GeoEntity {
             double x = pos.getX() + 0.5D;
             double y = pos.getY() + 0.5D;
             double z = pos.getZ() + 0.5D;
-            level.sendParticles(ParticleTypes.LAVA, x, y, z, 25, radius * 0.3D, 0.8D, radius * 0.3D, 0.0D);
-            level.sendParticles(ParticleTypes.FLAME, x, y, z, 15, radius * 0.25D, 1.0D, radius * 0.25D, 0.02D);
+            // 高能轨道热熔光柱 + 等离子飞溅火花
+            VfxNetwork.plasmaPillar(level, x, pos.getY() + 0.05D, z,
+                    (float) radius * 0.72F, 16.0F, 18, 0xFFF2C0, 0xFF5A14, 0.35F);
+            VfxNetwork.forceParticles(level,
+                    TechParticleOptions.spark(0xFFF2C0, 0xFF5A14, 0.28F, 0.04F, 16, 0.04F),
+                    x, y + 0.4D, z, 18, radius * 0.4D, 1.4D, radius * 0.4D, 0.18D);
+            VfxNetwork.forceParticles(level,
+                    TechParticleOptions.glow(0xFF9426, 0xFF2B12, 0.36F, 0.06F, 14, -0.02F),
+                    x, y + 0.8D, z, 10, radius * 0.35D, 1.8D, radius * 0.35D, 0.08D);
             level.playSound(null, pos, SoundEvents.LAVA_POP, SoundSource.HOSTILE, 1.0F, 0.8F);
 
             for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class,
@@ -1047,11 +1187,19 @@ public class AresEntity extends IronGolem implements GeoEntity {
             if (moth == null) {
                 continue;
             }
-            moth.moveTo(this.getX() + this.random.nextDouble() * 6.0D - 3.0D, this.getY() + 2.0D,
-                    this.getZ() + this.random.nextDouble() * 6.0D - 3.0D, this.random.nextFloat() * 360.0F, 0.0F);
+            double mx = this.getX() + this.random.nextDouble() * 6.0D - 3.0D;
+            double my = this.getY() + 2.0D;
+            double mz = this.getZ() + this.random.nextDouble() * 6.0D - 3.0D;
+            moth.moveTo(mx, my, mz, this.random.nextFloat() * 360.0F, 0.0F);
             moth.markSummoned();   // v1.10：Boss 的召唤物掉落与经验一律为无
             moth.setPhantomSize(3);
             level.addFreshEntity(moth);
+            // 召唤落点光子传送柱
+            VfxNetwork.plasmaPillar(level, mx, this.getY() + 0.05D, mz,
+                    0.55F, 7.5F, 12, 0xE6FFFF, 0x38E8FF, 0.0F);
+            VfxNetwork.forceParticles(level,
+                    TechParticleOptions.ring(0x38E8FF, 0xFF7A1A, 0.35F, 1.25F, 10),
+                    mx, my, mz, 2, 0.1D, 0.1D, 0.1D, 0.0D);
         }
         MarsModule.LOGGER.info("Ares summoned {} demon moths", amount);
     }
@@ -1063,8 +1211,9 @@ public class AresEntity extends IronGolem implements GeoEntity {
      * 对应文档「反制：躲避、掩体」。</p>
      */
     private void scaleStorm(ServerLevel level) {
-        level.sendParticles(ParticleTypes.CRIMSON_SPORE,
-                this.getX(), this.getY() + 2.0D, this.getZ(), 240, 6.0D, 3.0D, 6.0D, 0.05D);
+        VfxNetwork.forceParticles(level,
+                TechParticleOptions.spark(0xFFB03A, 0x38E8FF, 0.30F, 0.05F, 18, 0.0F),
+                this.getX(), this.getY() + 2.4D, this.getZ(), 48, 4.5D, 2.0D, 4.5D, 0.18D);
         level.playSound(null, this.blockPosition(), SoundEvents.PHANTOM_FLAP, SoundSource.HOSTILE, 2.0F, 0.5F);
         // 仅表现：storm 动作 + 半径上的沙尘环
         this.startAction(ACTION_STORM, 30);
@@ -1124,6 +1273,9 @@ public class AresEntity extends IronGolem implements GeoEntity {
             BlockHitResult blockHit = level.clip(new ClipContext(from, to,
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
             if (blockHit.getType() != HitResult.Type.MISS) {
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.spark(0x38E8FF, 0xFF7A1A, 0.22F, 0.03F, 8, 0.02F),
+                        mark.x, mark.y, mark.z, 6, 0.15D, 0.15D, 0.15D, 0.10D);
                 iterator.remove();
                 continue;
             }
@@ -1135,6 +1287,12 @@ public class AresEntity extends IronGolem implements GeoEntity {
                     player.addEffect(new MobEffectInstance(ModEffects.CORROSION,
                             SCALE_MARK_CORROSION_TICKS, 1), this);
                 }
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.ring(0xFF5A14, 0xFFF2C0, 0.25F, 1.15F, 8),
+                        mark.x, mark.y, mark.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.arc(0xFFF2C0, 0xFF3B1F, 0.55F, 6),
+                        mark.x, mark.y, mark.z, 3, 0.25D, 0.25D, 0.25D, 0.04D);
                 iterator.remove();
                 continue;
             }
@@ -1143,8 +1301,15 @@ public class AresEntity extends IronGolem implements GeoEntity {
             mark.x += step.x;
             mark.y += step.y;
             mark.z += step.z;
-            level.sendParticles(ParticleTypes.CRIMSON_SPORE, mark.x, mark.y, mark.z,
-                    3, 0.08D, 0.08D, 0.08D, 0.0D);
+            // 高能纳米追踪弹尾迹（外焰橙红 + 偶发青蓝追踪火花）
+            VfxNetwork.forceParticles(level,
+                    TechParticleOptions.glow(0xFFF2C0, 0xFF3B1F, 0.26F, 0.05F, 7, 0.0F),
+                    mark.x, mark.y, mark.z, 2, 0.05D, 0.05D, 0.05D, 0.01D);
+            if (mark.age % 3 == 0) {
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.spark(0x38E8FF, 0xFF7A1A, 0.16F, 0.02F, 8, 0.0F),
+                        mark.x, mark.y, mark.z, 1, 0.08D, 0.08D, 0.08D, 0.03D);
+            }
         }
     }
 
@@ -1171,14 +1336,6 @@ public class AresEntity extends IronGolem implements GeoEntity {
     /** 单次技能特效用到的粒子总量上限。 */
     private static final int FX_PARTICLE_BUDGET = 1500;
 
-    /** 熔火系三层同心冲击波：由内到外 LAVA / FLAME / LARGE_SMOKE。 */
-    private static final ParticleOptions[] RING_HOT =
-            {ParticleTypes.LAVA, ParticleTypes.FLAME, ParticleTypes.LARGE_SMOKE};
-
-    /** 沙尘系三层同心冲击波：由内到外 WHITE_ASH / CLOUD / SMOKE。 */
-    private static final ParticleOptions[] RING_DUST =
-            {ParticleTypes.WHITE_ASH, ParticleTypes.CLOUD, ParticleTypes.SMOKE};
-
     /** 三层同心冲击波的半径（格），依次 3 / 7 / 12。 */
     private static final double[] RING_RADII = {3.0D, 7.0D, 12.0D};
 
@@ -1188,35 +1345,9 @@ public class AresEntity extends IronGolem implements GeoEntity {
     /** 每个采样点撒出的粒子数：(60 + 72 + 120) * 2 = 504 个。 */
     private static final int RING_PER_POINT = 2;
 
-    /** 冲击波粒子的扩散速度。 */
-    private static final double RING_SPEED = 0.03D;
-
     /** 垂直喷柱高度（格）与每格粒子数：8 * 3 = 24 个。 */
     private static final int JET_HEIGHT = 8;
     private static final int JET_PER_LEVEL = 3;
-
-    /** 核心过载的螺旋上升：72 步 * 3 = 216 个粒子。 */
-    private static final int OVERLOAD_SPIRAL_STEPS = 72;
-    private static final int OVERLOAD_SPIRAL_PER_STEP = 3;
-
-    /** 核心过载的膨胀环：内外两圈半径（格）与采样点数 → (84 + 60) * 2 = 288 个粒子。 */
-    private static final double[] OVERLOAD_RING_RADII = {3.0D, 7.0D};
-    private static final int[] OVERLOAD_RING_POINTS = {84, 60};
-    private static final int OVERLOAD_RING_PER_POINT = 2;
-
-    /** 核心过载的强闪光 / 爆点 / 浓烟：4 + 3 + 60 个粒子。 */
-    private static final int OVERLOAD_FLASH_COUNT = 4;
-    private static final int OVERLOAD_EMITTER_COUNT = 3;
-    private static final int OVERLOAD_SMOKE_COUNT = 60;
-
-    /** 召唤的螺旋臂：3 条 * 36 步 * 2 = 216 个粒子（臂的半径与高度都渐变）。 */
-    private static final int SUMMON_ARMS = 3;
-    private static final int SUMMON_ARM_STEPS = 36;
-    private static final int SUMMON_ARM_PER_STEP = 2;
-
-    /** 召唤的地面法阵：外圈 REVERSE_PORTAL + 内圈 PORTAL，72 * 2 * 2 = 288 个粒子。 */
-    private static final int SUMMON_CIRCLE_POINTS = 72;
-    private static final int SUMMON_CIRCLE_PER_POINT = 2;
 
     // 各技能的实发粒子数（集中写清楚，并由 particleCountOf 做预算自检）
     private static final int FX_PARTICLES_ERUPT = 528;           // 冲击波 504 + 喷柱 24
@@ -1283,99 +1414,97 @@ public class AresEntity extends IronGolem implements GeoEntity {
         }
         switch (fx) {
             case ERUPT -> {
-                // 熔岩环爆：三层同心冲击波（LAVA / FLAME / LARGE_SMOKE）+ 垂直火柱，共 528 个粒子
+                // 科技风热核环爆：双层贴地等离子冲击波 + 高压火花与镜头震动
                 level.playSound(null, x, y + 1.0D, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.0F, 0.7F);
                 level.playSound(null, x, y + 1.0D, z, SoundEvents.BLAZE_SHOOT, SoundSource.HOSTILE, 1.6F, 0.6F);
-                level.playSound(null, x, y + 1.0D, z, SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 1.2F, 1.5F);
-                this.shockwaveRings(level, y + 0.4D, RING_HOT, RING_SPEED);
-                this.verticalJet(level, ParticleTypes.FLAME, 0.06D);
+                level.playSound(null, x, y + 1.0D, z, SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 1.4F, 0.65F);
+                VfxNetwork.shockwave(level, x, y + 0.1D, z, 1.2F, 11.5F, 1.1F, 18,
+                        0xFF5A14, 0xFFF2C0, 0.55F, 36.0F);
+                VfxNetwork.shockwave(level, x, y + 0.15D, z, 0.8F, 7.0F, 0.6F, 12,
+                        0x38E8FF, 0xFFFFFF, 0.0F, 0.0F);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.spark(0xFFF2C0, 0xFF5A14, 0.30F, 0.05F, 20, 0.03F),
+                        x, y + 1.6D, z, 42, 2.2D, 1.4D, 2.2D, 0.24D);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.arc(0xFFF2C0, 0xFF7A1A, 0.75F, 7),
+                        x, y + 2.2D, z, 12, 2.6D, 1.6D, 2.6D, 0.04D);
             }
             case SUMMON -> {
-                // 暗红漩涡：3 条半径渐变的螺旋臂 + 地面法阵（REVERSE_PORTAL / PORTAL），共 504 个粒子
-                level.playSound(null, x, y + 1.5D, z, SoundEvents.EVOKER_CAST_SPELL, SoundSource.HOSTILE, 2.0F, 0.6F);
-                level.playSound(null, x, y + 1.5D, z, SoundEvents.WITHER_SHOOT, SoundSource.HOSTILE, 1.4F, 0.5F);
-                level.playSound(null, x, y + 1.5D, z, SoundEvents.ENDER_DRAGON_GROWL, SoundSource.HOSTILE, 0.9F, 1.4F);
-                for (int arm = 0; arm < SUMMON_ARMS; arm++) {
-                    double armOffset = arm * (Math.PI * 2.0D / SUMMON_ARMS);
-                    for (int i = 0; i < SUMMON_ARM_STEPS; i++) {
-                        double t = i / (double) SUMMON_ARM_STEPS;
-                        // 角度随步数递增 ≈ 1.5 圈，半径 1.2 → 4.8 格，同时螺旋上升
-                        double angle = armOffset + t * Math.PI * 3.0D;
-                        double radius = 1.2D + t * 3.6D;
-                        double px = x + Math.cos(angle) * radius;
-                        double pz = z + Math.sin(angle) * radius;
-                        double py = y + 0.4D + t * 3.2D;
-                        level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, px, py, pz,
-                                SUMMON_ARM_PER_STEP, 0.05D, 0.05D, 0.05D, 0.0D);
-                    }
-                }
-                for (int i = 0; i < SUMMON_CIRCLE_POINTS; i++) {
-                    double angle = i * (Math.PI * 2.0D / SUMMON_CIRCLE_POINTS);
-                    level.sendParticles(ParticleTypes.REVERSE_PORTAL,
-                            x + Math.cos(angle) * 3.5D, y + 0.15D, z + Math.sin(angle) * 3.5D,
-                            SUMMON_CIRCLE_PER_POINT, 0.05D, 0.05D, 0.05D, 0.0D);
-                    level.sendParticles(ParticleTypes.PORTAL,
-                            x + Math.cos(-angle) * 2.2D, y + 0.25D, z + Math.sin(-angle) * 2.2D,
-                            SUMMON_CIRCLE_PER_POINT, 0.05D, 0.05D, 0.05D, 0.02D);
-                }
+                // 全息跃迁矩阵爆发：青橙色立体跃迁环 + 电弧与脉冲光环（取代旧传送门风格）
+                level.playSound(null, x, y + 1.5D, z, SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 2.0F, 1.2F);
+                level.playSound(null, x, y + 1.5D, z, SoundEvents.WITHER_SHOOT, SoundSource.HOSTILE, 1.3F, 0.55F);
+                level.playSound(null, x, y + 1.5D, z, SoundEvents.CONDUIT_ACTIVATE, SoundSource.HOSTILE, 1.5F, 1.5F);
+                VfxNetwork.shockwave(level, x, y + 0.15D, z, 1.0F, 9.0F, 1.2F, 16,
+                        0x38E8FF, 0xFFF2C0, 0.35F, 32.0F);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.spark(0x38E8FF, 0xFF7A1A, 0.28F, 0.05F, 20, -0.02F),
+                        x, y + 1.8D, z, 48, 2.8D, 1.8D, 2.8D, 0.16D);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.arc(0xE6FFFF, 0x38E8FF, 0.85F, 8),
+                        x, y + 2.4D, z, 14, 2.5D, 1.5D, 2.5D, 0.05D);
             }
             case STORM -> {
-                // 沙尘环：三层同心（WHITE_ASH / CLOUD / SMOKE）+ 垂直尘柱，共 528 个粒子
+                // 电磁鳞粉脉冲：青橙双层电磁环 + 空气扰动电弧
                 level.playSound(null, x, y + 2.0D, z, SoundEvents.PHANTOM_FLAP, SoundSource.HOSTILE, 2.0F, 1.4F);
                 level.playSound(null, x, y + 2.0D, z, SoundEvents.WITHER_AMBIENT, SoundSource.HOSTILE, 1.0F, 1.3F);
                 level.playSound(null, x, y + 2.0D, z, SoundEvents.BLAZE_BURN, SoundSource.HOSTILE, 0.8F, 0.7F);
-                this.shockwaveRings(level, y + 0.8D, RING_DUST, 0.04D);
-                this.verticalJet(level, ParticleTypes.WHITE_ASH, 0.05D);
+                VfxNetwork.shockwave(level, x, y + 1.8D, z, 1.2F, 12.5F, 1.4F, 18,
+                        0xFF7A1A, 0x38E8FF, 0.45F, 36.0F);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.arc(0xFFF2C0, 0x38E8FF, 0.80F, 7),
+                        x, y + 2.4D, z, 16, 3.2D, 1.6D, 3.2D, 0.06D);
             }
             case PHASE_SHOCKWAVE -> {
-                // 阶段二入场：三层同心冲击波 + 垂直尘柱 + 1 次强闪光，共 529 个粒子
+                // 阶段二入场：多轴陀螺能量爆发 + 双层冲击波 + 强震屏
                 level.playSound(null, x, y + 1.0D, z, SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 3.0F, 0.6F);
                 level.playSound(null, x, y + 1.0D, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.5F, 0.5F);
-                level.playSound(null, x, y + 1.0D, z, SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 1.4F, 0.5F);
-                this.shockwaveRings(level, y + 0.6D, RING_HOT, RING_SPEED);
-                this.verticalJet(level, ParticleTypes.LARGE_SMOKE, 0.05D);
-                level.sendParticles(ParticleTypes.FLASH, x, y + 1.6D, z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                level.playSound(null, x, y + 1.0D, z, SoundEvents.BEACON_ACTIVATE, SoundSource.HOSTILE, 2.0F, 0.85F);
+                VfxNetwork.energyBurst(level, x, y + 2.8D, z, 7.5F, 22.0F, 26,
+                        0xFF7A1A, 0x38E8FF, 0.95F, 48.0F);
+                VfxNetwork.shockwave(level, x, y + 0.15D, z, 1.0F, 16.0F, 1.6F, 22,
+                        0xFF5A14, 0xFFF2C0, 0.0F, 0.0F);
+                VfxNetwork.shockwave(level, x, y + 0.25D, z, 0.8F, 11.0F, 1.1F, 16,
+                        0x38E8FF, 0xFFFFFF, 0.0F, 0.0F);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.spark(0xFFF2C0, 0xFF5A14, 0.34F, 0.05F, 24, 0.02F),
+                        x, y + 2.4D, z, 60, 3.0D, 2.0D, 3.0D, 0.30D);
+                level.sendParticles(ParticleTypes.FLASH, x, y + 2.6D, z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
             }
             case CORE_OVERLOAD -> {
-                // 阶段三入场：核心位置螺旋上升 + 膨胀环 + 强闪光，共 571 个粒子
+                // 阶段三入场：星核超载多轴爆发 + 贯穿天际白热光柱 + 剧烈震屏
                 level.playSound(null, x, y + 1.5D, z, SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 2.5F, 0.7F);
                 level.playSound(null, x, y + 1.5D, z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 2.2F, 0.6F);
                 level.playSound(null, x, y + 1.5D, z, SoundEvents.BLAZE_SHOOT, SoundSource.HOSTILE, 1.8F, 0.4F);
-                double coreY = y + 1.8D; // 模型上的星核（core）位置
-                for (int i = 0; i < OVERLOAD_SPIRAL_STEPS; i++) {
-                    double t = i / (double) OVERLOAD_SPIRAL_STEPS;
-                    double angle = t * Math.PI * 6.0D; // 3 圈，角度随循环变量递增
-                    double radius = 0.6D + t * 2.4D;
-                    double px = x + Math.cos(angle) * radius;
-                    double pz = z + Math.sin(angle) * radius;
-                    double py = coreY - 0.6D + t * 4.0D;
-                    level.sendParticles(ParticleTypes.LAVA, px, py, pz,
-                            OVERLOAD_SPIRAL_PER_STEP, 0.05D, 0.05D, 0.05D, 0.02D);
-                }
-                for (int ring = 0; ring < OVERLOAD_RING_RADII.length; ring++) {
-                    double radius = OVERLOAD_RING_RADII[ring];
-                    int points = OVERLOAD_RING_POINTS[ring];
-                    for (int i = 0; i < points; i++) {
-                        double angle = i * (Math.PI * 2.0D / points);
-                        level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME,
-                                x + Math.cos(angle) * radius, y + 0.5D, z + Math.sin(angle) * radius,
-                                OVERLOAD_RING_PER_POINT, 0.2D, 0.2D, 0.2D, 0.05D);
-                    }
-                }
-                level.sendParticles(ParticleTypes.FLASH, x, coreY, z,
-                        OVERLOAD_FLASH_COUNT, 0.6D, 0.6D, 0.6D, 0.0D);
-                level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, coreY, z,
-                        OVERLOAD_EMITTER_COUNT, 1.0D, 0.6D, 1.0D, 0.0D);
-                level.sendParticles(ParticleTypes.LARGE_SMOKE, x, coreY, z,
-                        OVERLOAD_SMOKE_COUNT, 1.2D, 1.2D, 1.2D, 0.03D);
+                double coreY = y + 3.2D;
+                VfxNetwork.energyBurst(level, x, coreY, z, 9.5F, 28.0F, 32,
+                        0xFF2814, 0xFFF2C0, 1.15F, 56.0F);
+                VfxNetwork.shockwave(level, x, y + 0.15D, z, 1.2F, 18.0F, 2.0F, 26,
+                        0xFF3B1F, 0xFFF2C0, 0.0F, 0.0F);
+                VfxNetwork.shockwave(level, x, y + 0.3D, z, 0.8F, 13.0F, 1.2F, 18,
+                        0x38E8FF, 0xFFFFFF, 0.0F, 0.0F);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.arc(0xFFFFFF, 0xFF3B1F, 1.05F, 9),
+                        x, coreY, z, 22, 3.2D, 2.5D, 3.2D, 0.08D);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.spark(0xFFF2C0, 0xFF2814, 0.36F, 0.05F, 26, 0.02F),
+                        x, coreY, z, 72, 2.5D, 2.2D, 2.5D, 0.35D);
+                level.sendParticles(ParticleTypes.FLASH, x, coreY, z, 2, 0.6D, 0.6D, 0.6D, 0.0D);
             }
             case SLAM -> {
-                // 落地砸击：贴地三层同心尘浪 + 垂直尘柱，共 528 个粒子
+                // 冷却打落坠机冲击波：冰蓝失压电弧内环 + 焦橙冲击外环 + 强震屏
                 level.playSound(null, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.HOSTILE, 2.0F, 0.6F);
                 level.playSound(null, x, y, z, SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE, 1.8F, 0.7F);
                 level.playSound(null, x, y, z, SoundEvents.ANVIL_LAND, SoundSource.HOSTILE, 2.0F, 0.8F);
-                this.shockwaveRings(level, y + 0.2D, RING_DUST, 0.05D);
-                this.verticalJet(level, ParticleTypes.LARGE_SMOKE, 0.04D);
+                VfxNetwork.shockwave(level, x, y + 0.12D, z, 1.0F, 13.5F, 1.3F, 20,
+                        0x7AF4FF, 0xFFFFFF, 0.85F, 40.0F);
+                VfxNetwork.shockwave(level, x, y + 0.08D, z, 1.6F, 16.0F, 0.9F, 24,
+                        0xFF7A1A, 0xFFF2C0, 0.0F, 0.0F);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.arc(0xE8FFFF, 0x38E8FF, 0.90F, 8),
+                        x, y + 1.5D, z, 18, 2.8D, 1.4D, 2.8D, 0.06D);
+                VfxNetwork.forceParticles(level,
+                        TechParticleOptions.glowTranslucent(0x88F4FF, 0xE6FFFF, 0.45F, 0.85F, 24, -0.02F),
+                        x, y + 0.8D, z, 32, 3.2D, 0.8D, 3.2D, 0.12D);
             }
         }
     }
@@ -1385,6 +1514,14 @@ public class AresEntity extends IronGolem implements GeoEntity {
         this.selfDestructed = true;
         BlockPos pos = this.blockPosition();
         MarsModule.LOGGER.info("Ares self-destructed at {}", pos);
+        // 核爆级科技风演出：多轴陀螺坍缩 + 28 格巨型热核冲击波 + 强震屏
+        VfxNetwork.energyBurst(level, this.getX(), this.getY() + 3.0D, this.getZ(),
+                16.0F, 36.0F, 36, 0xFF1E1E, 0xFFF2C0, 1.45F, 64.0F);
+        VfxNetwork.shockwave(level, this.getX(), this.getY() + 0.2D, this.getZ(),
+                1.5F, 28.0F, 3.2F, 32, 0xFF5A14, 0xFFFFFF, 0.0F, 0.0F);
+        VfxNetwork.forceParticles(level,
+                TechParticleOptions.spark(0xFFFFFF, 0xFF2814, 0.45F, 0.06F, 32, 0.02F),
+                this.getX(), this.getY() + 2.5D, this.getZ(), 96, 3.5D, 2.5D, 3.5D, 0.55D);
         // 爆炸威力 6 = 文档的「摧毁周围 6 格方块」；实体的爆炸免疫仍然靠
         // DemonMothEntity#isInvulnerableTo（level.explode 无法按实体过滤）。
         level.explode(this, this.getX(), this.getY() + 1.0D, this.getZ(), SELF_DESTRUCT_POWER,
@@ -1456,9 +1593,30 @@ public class AresEntity extends IronGolem implements GeoEntity {
         if (target instanceof DemonMothEntity) {
             return false;
         }
-        boolean hurt = super.doHurtTarget(target);
-        float bonus = this.isEnraged() ? 0.5F : 0.0F;
-        this.startAction(ACTION_ATTACK, 14);
+        // WP-5.2：狂暴的 +50% 必须**并进同一次伤害结算**。
+        // 旧写法是先 super.doHurtTarget(target) 打基础伤害、再补一次 hurt(基础 × 0.5)；
+        // 但 LivingEntity 命中后会把 invulnerableTime 设为 20，而第二段伤害又低于第一段，
+        // 于是被无敌帧整个吞掉 —— 狂暴的近战加成实际从未生效过。
+        // 这里复刻原版 IronGolem#doHurtTarget 的伤害分布（ATTACK_DAMAGE 的 50%~150% 随机），
+        // 只乘一次狂暴倍率、只调一次 hurt。
+        float baseDamage = (float) this.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        float damage = (int) baseDamage > 0
+                ? baseDamage / 2.0F + (float) this.random.nextInt((int) baseDamage)
+                : baseDamage;
+        if (this.isEnraged()) {
+            damage *= 1.5F;
+        }
+        DamageSource melee = this.damageSources().mobAttack(this);
+        boolean hurt = target.hurt(melee, damage);
+
+        this.startAction(ACTION_ATTACK, 16);
+        if (this.level() instanceof ServerLevel serverLevel) {
+            VfxNetwork.slashArc(serverLevel, this.getX(), this.getY() + 2.1D, this.getZ(),
+                    this.yBodyRot, 4.8F, 145.0F, 9, 0xFF6A1A, 0xFFF2C0);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.spark(0xFFF2C0, 0xFF4514, 0.26F, 0.04F, 12, 0.03F),
+                    target.getX(), target.getY() + 1.0D, target.getZ(), 18, 0.9D, 0.7D, 0.9D, 0.20D);
+        }
 
         for (LivingEntity entity : this.level().getEntitiesOfClass(LivingEntity.class,
                 this.getBoundingBox().inflate(3.0D), e -> e != this && e != target)) {
@@ -1475,10 +1633,21 @@ public class AresEntity extends IronGolem implements GeoEntity {
         // 同上：主目标也不再击飞（原来这里是 knockUp(living)）。
         // 注意：击飞只是从**普通攻击**里去掉；技能（slam / eruption / storm 等）的位移表现
         // 不经过本方法，未做任何改动。
-        if (hurt && bonus > 0.0F && target instanceof LivingEntity living) {
-            living.hurt(this.damageSources().mobAttack(this),
-                    (float) this.getAttributeValue(Attributes.ATTACK_DAMAGE) * bonus);
+        if (hurt) {
+            // 保留原版铁傀儡命中后的「轻击退 + 附魔/状态后效」：这些以前是 super.doHurtTarget 做的，
+            // 现在自己结算伤害，需要在这里补齐，否则近战会连击退与附魔特效一起消失。
+            double resistance = target instanceof LivingEntity living
+                    ? living.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) : 0.0D;
+            double factor = Math.max(0.0D, 1.0D - resistance);
+            target.setDeltaMovement(target.getDeltaMovement().add(0.0D, 0.4F * factor, 0.0D));
+            // 全局约定：服务端给实体改速度后必须置 hurtMarked，否则 ServerEntity 不会广播
+            // ClientboundSetEntityMotionPacket，玩家端看不到/吃不到这记击退。
+            target.hurtMarked = true;
+            if (this.level() instanceof ServerLevel serverLevel) {
+                EnchantmentHelper.doPostAttackEffects(serverLevel, target, melee);
+            }
         }
+        this.playSound(SoundEvents.IRON_GOLEM_ATTACK, 1.0F, 1.0F);
         return hurt;
     }
 
@@ -1518,12 +1687,15 @@ public class AresEntity extends IronGolem implements GeoEntity {
         // 「被打 → 升温 → 护盾 → 免疫 → 温度不掉 → 永远无敌」；现在破盾的唯一手段是便携式冷却器降温
         // （applyCoolant 由物品直接调用，不经过 hurt，所以护盾期间依然有效）。
         if (this.hasShield()) {
+            this.triggerShieldFeedback(true);
             return false;
         }
         float modified = amount;
         if (this.vulnerabilityTicks > 0 || this.isBrittle()) {
             modified *= 3.0F;
         } else if (this.isEnraged()) {
+            // 狂暴 60% 减伤（WP-5.2：护盾阈值抬到 1800℃ 之后这一段才真正可达）。
+            // 1500–1800℃：没护盾但吃 40% 伤害；>1800℃：上面已经因护盾 return false。
             modified *= 0.4F;
         }
         // v1.9 任务 1：每次「伤害判定」给核心温度 +20℃（仍受 MAX_CORE_TEMPERATURE 上限约束，
@@ -1597,6 +1769,12 @@ public class AresEntity extends IronGolem implements GeoEntity {
         compound.putInt("VulnerabilityTicks", this.vulnerabilityTicks);
         compound.putBoolean("Hovering", this.hovering);
         compound.putBoolean("SelfDestructed", this.selfDestructed);
+        // WP-5.2：领域中心必须进存档。以前它只活在内存里，读档后由 enforceDomain() 重新取
+        // 「第一次 tick 的位置」—— 也就是 Boss 读档时站的地方，48 格领域整体跟着平移
+        //（玩家明明在祭坛边，读档后却被判成「领域外」而脱战）。
+        if (this.domainCenter != null) {
+            compound.putLong("DomainCenter", this.domainCenter.asLong());
+        }
     }
 
     @Override
@@ -1621,10 +1799,20 @@ public class AresEntity extends IronGolem implements GeoEntity {
         if (compound.contains("SelfDestructed")) {
             this.selfDestructed = compound.getBoolean("SelfDestructed");
         }
+        if (compound.contains("DomainCenter")) {
+            this.domainCenter = BlockPos.of(compound.getLong("DomainCenter"));
+        }
+        // WP-5.2：阶段三的「核心暴露」用的是 transient 属性修饰符，它不会跟着 NBT 走；
+        // 读档后必须重新挂上，否则重载一次存档就能白嫖 20 点护甲（难度凭空下降）。
+        if (this.phase >= 3) {
+            this.breakArmor();
+        }
         // 同步给客户端动画的状态
         this.entityData.set(DATA_PHASE, this.phase);
         this.entityData.set(DATA_HOVERING, this.hovering);
         this.entityData.set(DATA_COUNTDOWN, Math.max(0, this.selfDestructTimer / 20));
+        this.entityData.set(DATA_TEMPERATURE, this.coreTemperature);
+        this.entityData.set(DATA_VULNERABLE, this.vulnerabilityTicks > 0);
     }
 
     @Override

@@ -49,9 +49,14 @@ public class VacuumPumpMenu extends AbstractContainerMenu {
 
             @Override
             public int get(int index) {
-                BlockEntity blockEntity = inventory.player.level().getBlockEntity(pos);
-                if (blockEntity instanceof VacuumPumpBlockEntity pump) {
-                    return read(pump, index);
+                // 服务端读方块实体（权威值），客户端读推送过来的数据槽（原版 DataSlot 语义）。
+                // 客户端直接读方块实体的字段是错的：那些字段只有 sendData() 才会同步，
+                // 而本机每 tick 显示的状态/空间/容量并不全部在同步包里，读出来是上一次的旧值。
+                if (!inventory.player.level().isClientSide()) {
+                    BlockEntity blockEntity = inventory.player.level().getBlockEntity(pos);
+                    if (blockEntity instanceof VacuumPumpBlockEntity pump) {
+                        return read(pump, index);
+                    }
                 }
                 return index >= 0 && index < values.length ? values[index] : 0;
             }
@@ -133,7 +138,7 @@ public class VacuumPumpMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        if (player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > 64.0D * 64.0D) {
+        if (player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > 64.0D) {
             return false;
         }
         return player.level().getBlockEntity(pos) instanceof VacuumPumpBlockEntity;

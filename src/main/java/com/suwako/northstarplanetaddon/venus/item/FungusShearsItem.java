@@ -47,6 +47,9 @@ public class FungusShearsItem extends ShearsItem {
             return InteractionResult.PASS;
         }
         level.setBlock(target, state, 2);
+        // WP-6.2：移植必须把原方块拿走。原来只在目标位置放一份、源头留着，
+        // 每右键一次净赚一个方块（刷方块漏洞）。
+        level.removeBlock(pos, false);
         if (context.getPlayer() != null && !context.getPlayer().getAbilities().instabuild) {
             context.getItemInHand().hurtAndBreak(1, context.getPlayer(),
                     LivingEntity.getSlotForHand(context.getHand()));

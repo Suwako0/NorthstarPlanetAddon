@@ -32,7 +32,10 @@ public final class ModCommands {
     public static void onRegisterCommands(RegisterCommandsEvent event) {
         LiteralArgumentBuilder<CommandSourceStack> root = sandstorm();
         event.getDispatcher().register(Commands.literal("northstarmars").then(root));
-        event.getDispatcher().register(Commands.literal("sandstorm").then(sandstorm()));
+        // 顶层别名直接注册 sandstorm() 本身：以前这里又包了一层
+        // Commands.literal("sandstorm").then(sandstorm())，于是游戏里只认得
+        // `/sandstorm sandstorm start`（重复前缀），`/sandstorm start` 反而报错。
+        event.getDispatcher().register(sandstorm());
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> sandstorm() {

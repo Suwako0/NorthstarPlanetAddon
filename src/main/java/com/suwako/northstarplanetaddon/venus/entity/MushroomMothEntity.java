@@ -18,7 +18,7 @@ public class MushroomMothEntity extends Bee {
 
     public MushroomMothEntity(EntityType<? extends MushroomMothEntity> type, Level level) {
         super(type, level);
-        this.setPersistenceRequired();
+        // 常规怪不设 setPersistenceRequired：否则它们永不自然消失，世界里的实体只增不减。
     }
 
     public static AttributeSupplier.Builder createAttributes() {

@@ -78,18 +78,27 @@ public class SulfurFlamethrowerItem extends Item {
             living.releaseUsingItem();
             return;
         }
-        SulfurBackpackItem.consume(player, FUEL_PER_TICK * BURN_INTERVAL);
+        // WP-6.2：扣燃料必须在 !isClientSide 之后 —— 客户端也扣的话，两边各扣一次、
+        // 而且客户端扣完还能继续喷；顺带补上耐久消耗（原来这把喷枪永不磨损）。
         if (level.isClientSide) {
             return;
         }
+        SulfurBackpackItem.consume(player, FUEL_PER_TICK * BURN_INTERVAL);
+        stack.hurtAndBreak(1, player, LivingEntity.getSlotForHand(player.getUsedItemHand()));
 
         Vec3 look = living.getLookAngle();
         Vec3 origin = living.getEyePosition();
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
                 living.getBoundingBox().inflate(RANGE), candidate -> candidate != living && candidate.isAlive())) {
-            Vec3 toTarget = target.position().subtract(origin).normalize();
-            if (look.dot(toTarget) > 0.55D && target.distanceTo(living) <= RANGE) {
-                target.hurt(level.damageSources().playerAttack((Player) living), DAMAGE_PER_BURN);
+            // 瞄准碰撞箱中心（不是脚底），并做一次视线遮挡检查，隔着墙不该烧到人
+            Vec3 toTarget = target.getBoundingBox().getCenter().subtract(origin);
+            if (toTarget.lengthSqr() < 1.0E-4D) {
+                continue;
+            }
+            Vec3 direction = toTarget.normalize();
+            if (look.dot(direction) > 0.55D && target.distanceTo(living) <= RANGE
+                    && living.hasLineOfSight(target)) {
+                target.hurt(level.damageSources().playerAttack(player), DAMAGE_PER_BURN);
                 target.igniteForSeconds(3.0F);
             }
         }

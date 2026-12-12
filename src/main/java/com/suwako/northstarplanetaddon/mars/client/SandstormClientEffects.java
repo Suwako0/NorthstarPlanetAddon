@@ -3,7 +3,6 @@ package com.suwako.northstarplanetaddon.mars.client;
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
 
 import com.suwako.northstarplanetaddon.mars.MarsModule;
-import com.suwako.northstarplanetaddon.mars.registry.ModItems;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -12,7 +11,6 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -70,13 +68,16 @@ public final class SandstormClientEffects {
         }
         tick++;
 
-        boolean goggles = player.getItemBySlot(EquipmentSlot.HEAD).is(ModItems.SANDSTORM_GOGGLES.get());
+        // 护目镜 / 熔核头盔：粒子密度降到 1/4（视野被保护，但沙尘暴本身还看得见）
+        boolean shielded = ClientSandstormState.visionShielded(player);
         int count = ClientSandstormState.intense() ? INTENSE_PARTICLES : CALM_PARTICLES;
-        if (goggles) {
+        if (shielded) {
             count = Math.max(1, count / 4);
         }
 
-        if (tick % PARTICLE_INTERVAL == 0) {
+        // 室内（头顶看不到天空）不撒沙尘：沙尘暴不进房子（WP-5.1）。
+        // 风声仍然保留 —— 隔着墙听见风声反而是对的。
+        if (tick % PARTICLE_INTERVAL == 0 && !ClientSandstormState.indoors(player)) {
             // 风向：0° = 正北（-Z），顺时针；粒子朝风吹的方向漂
             double radians = Math.toRadians(ClientSandstormState.windDegrees());
             double windX = Math.sin(radians);
@@ -105,7 +106,8 @@ public final class SandstormClientEffects {
      * 屏幕沙尘罩：在 HUD 之前铺一层半透明沙色。
      *
      * <p>为什么不只靠雾：雾只影响地形，抬头看天或站在基地窗口时几乎看不出来；
-     * 罩一层屏幕色是「视野受阻」最直观的提示。戴护目镜时完全不铺（护目镜的价值就在于视野）。</p>
+     * 罩一层屏幕色是「视野受阻」最直观的提示。戴护目镜 / 熔核头盔时完全不铺（它们的价值就在于视野），
+     * 室内也不铺 —— 沙尘暴是露天的天气，罩进房子只会像「特效穿墙」（WP-5.1）。</p>
      */
     @SubscribeEvent
     public static void onRenderGuiPre(RenderGuiEvent.Pre event) {
@@ -114,7 +116,9 @@ public final class SandstormClientEffects {
         if (player == null || minecraft.options.hideGui || !ClientSandstormState.active()) {
             return;
         }
-        if (player.getItemBySlot(EquipmentSlot.HEAD).is(ModItems.SANDSTORM_GOGGLES.get())) {
+        // 室内不铺沙尘罩：站在基地里被染成红褐色＝特效穿墙（WP-5.1）；
+        // 护目镜与熔核头盔同等免疫（visionShielded 已包含两者）。
+        if (ClientSandstormState.visionShielded(player) || ClientSandstormState.indoors(player)) {
             return;
         }
         GuiGraphics graphics = event.getGuiGraphics();

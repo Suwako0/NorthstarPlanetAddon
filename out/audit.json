@@ -1,0 +1,959 @@
+{
+ "file": "temple.nbt",
+ "build_band": [
+  2,
+  27
+ ],
+ "interior": {
+  "file": "temple.nbt",
+  "size": [
+   61,
+   48,
+   54
+  ],
+  "build": [
+   2,
+   27
+  ],
+  "storeys": [
+   {
+    "storey": 1,
+    "ya": 2,
+    "yb": 16,
+    "height": 14,
+    "sampleY": 8,
+    "rooms": 5,
+    "area": 1090
+   }
+  ],
+  "storeyCount": 1,
+  "rooms": 5,
+  "roomAreaTotal": 1087,
+  "roomAreaMedian": 25,
+  "roomAreaMax": 933,
+  "ceilMedian": 5,
+  "ceilMin": 5,
+  "ceilAreaShare": {
+   "2": 0,
+   "3": 0,
+   "4": 0,
+   "5": 14.2,
+   "6+": 85.8
+  },
+  "doorBlocks": 6,
+  "openings": 3104,
+  "furnInside": 414,
+  "furnOutside": 65,
+  "furnInsideMix": {
+   "饰": 76,
+   "照明": 309,
+   "储": 13,
+   "读": 8,
+   "工艺": 8
+  },
+  "furnOutsideMix": {
+   "照明": 63,
+   "灶": 2
+  },
+  "useDist": {
+   "照明为主": 3,
+   "储藏": 1,
+   "展厅/起居": 1
+  },
+  "areaProfile": [
+   402,
+   429,
+   418,
+   903,
+   1066,
+   1060,
+   1090,
+   1062,
+   1037,
+   1074,
+   677,
+   541,
+   494,
+   340,
+   253,
+   186,
+   124,
+   70,
+   23,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ]
+ },
+ "metrics": {
+  "file": "temple.nbt",
+  "scene": [
+   61,
+   48,
+   54
+  ],
+  "build_band": [
+   2,
+   27
+  ],
+  "solid": 9257,
+  "light_source_block": 0,
+  "light_source_per_100": 0,
+  "W": 61,
+  "D": 54,
+  "H": 25,
+  "hw": 0.41,
+  "fill": 0.11,
+  "shell": 0.76,
+  "roof": {
+   "band": [
+    14,
+    27
+   ],
+   "ridge_y": 26,
+   "eave_y": 14,
+   "cols": 1123,
+   "extent": [
+    52,
+    28
+   ],
+   "rise_per_run": 0.86,
+   "layers": 13,
+   "frac_of_H": 0.52,
+   "grad_median": 1,
+   "slope_deg": 45,
+   "overhang": 6,
+   "overhang_cols": 649,
+   "wall_bbox": [
+    48,
+    27
+   ]
+  },
+  "tier_period": 11,
+  "tier_score": 0.14,
+  "distinct": 51,
+  "top1": 0.15,
+  "top3": 0.33,
+  "families": {
+   "stone": 0.59,
+   "other": 0.22,
+   "vegetation": 0.08,
+   "wood_other": 0.05,
+   "light": 0.04,
+   "functional": 0.02
+  },
+  "shape": 0.33,
+  "detail": 0.08,
+  "lights": 372,
+  "veg": 783,
+  "top_blocks": [
+   {
+    "b": "deepslate_tile_stairs",
+    "n": 1361,
+    "pct": 14.7
+   },
+   {
+    "b": "moonlight_planks",
+    "n": 891,
+    "pct": 9.6
+   },
+   {
+    "b": "moon_stone",
+    "n": 832,
+    "pct": 9
+   },
+   {
+    "b": "deepslate_tile_slab",
+    "n": 737,
+    "pct": 8
+   },
+   {
+    "b": "moon_stone_bricks",
+    "n": 711,
+    "pct": 7.7
+   },
+   {
+    "b": "polished_moon_stone",
+    "n": 635,
+    "pct": 6.9
+   },
+   {
+    "b": "stripped_moonlight_log",
+    "n": 616,
+    "pct": 6.7
+   },
+   {
+    "b": "wilter_planks",
+    "n": 407,
+    "pct": 4.4
+   },
+   {
+    "b": "moon_stone_brick_slab",
+    "n": 381,
+    "pct": 4.1
+   },
+   {
+    "b": "glowstone_lamp",
+    "n": 330,
+    "pct": 3.6
+   },
+   {
+    "b": "moonlight_leaves",
+    "n": 325,
+    "pct": 3.5
+   },
+   {
+    "b": "dark_oak_fence",
+    "n": 290,
+    "pct": 3.1
+   }
+  ],
+  "sym_x": 0.65,
+  "sym_z": 0.15,
+  "facade": {
+   "x_min": {
+    "layers": 9,
+    "max": 56,
+    "offsets": [
+     1,
+     2,
+     7,
+     8,
+     10,
+     13,
+     14,
+     15,
+     16
+    ]
+   },
+   "x_max": {
+    "layers": 7,
+    "max": 60,
+    "offsets": [
+     40,
+     41,
+     45,
+     46,
+     55,
+     58,
+     59
+    ]
+   },
+   "z_min": {
+    "layers": 8,
+    "max": 49,
+    "offsets": [
+     0,
+     1,
+     2,
+     5,
+     7,
+     8,
+     9,
+     13
+    ]
+   },
+   "z_max": {
+    "layers": 7,
+    "max": 53,
+    "offsets": [
+     13,
+     15,
+     18,
+     19,
+     21,
+     26,
+     51
+    ]
+   }
+  },
+  "facade_min": 7,
+  "ground_cover": 1
+ },
+ "shape": {
+  "file": "temple.nbt",
+  "build_band": [
+   2,
+   27
+  ],
+  "roof_from": 14,
+  "solid": 9257,
+  "shaped": 3100,
+  "shaped_share": 33.5,
+  "kinds": {
+   "stairs": 1377,
+   "slab": 1118,
+   "fence": 300,
+   "trapdoor": 168,
+   "wall": 131,
+   "door": 6
+  },
+  "stairs": {
+   "n": 1377,
+   "share": 14.9,
+   "shape": {
+    "straight": 1326,
+    "outer_left": 26,
+    "outer_right": 25
+   },
+   "half": {
+    "bottom": 998,
+    "top": 379
+   },
+   "facing": {
+    "north": 551,
+    "south": 530,
+    "east": 148,
+    "west": 148
+   },
+   "top12": {
+    "north/bottom/straight": 398,
+    "south/bottom/straight": 373,
+    "south/top/straight": 132,
+    "north/top/straight": 127,
+    "east/bottom/straight": 94,
+    "west/bottom/straight": 94,
+    "east/top/straight": 54,
+    "west/top/straight": 54,
+    "south/bottom/outer_left": 10,
+    "north/bottom/outer_right": 10,
+    "north/bottom/outer_left": 10,
+    "south/bottom/outer_right": 9
+   },
+   "corner_n": 51,
+   "corner_share": 3.7,
+   "inverted_share": 27.5,
+   "half_y_rel_roof": {
+    "bottom": {
+     "0": 134,
+     "1": 174,
+     "2": 166,
+     "3": 94,
+     "4": 86,
+     "5": 132,
+     "6": 70,
+     "7": 62,
+     "8": 55,
+     "9": 25
+    },
+    "top": {
+     "0": 185,
+     "1": 160,
+     "3": 32,
+     "11": 2
+    }
+   }
+  },
+  "slab": {
+   "n": 1118,
+   "share": 12.1,
+   "type": {
+    "top": 583,
+    "bottom": 535
+   },
+   "y_rel_roof": {
+    "bottom": {
+     "0": 72,
+     "1": 186,
+     "3": 44,
+     "10": 1,
+     "11": 11,
+     "-12": 8,
+     "-11": 31,
+     "-10": 182
+    },
+    "top": {
+     "2": 50,
+     "3": 50,
+     "4": 124,
+     "5": 66,
+     "6": 58,
+     "7": 51,
+     "8": 25,
+     "-10": 158,
+     "-9": 1
+    }
+   }
+  },
+  "wall": {
+   "n": 131,
+   "share": 1.4,
+   "up": {
+    "true": 125,
+    "(无属性)": 6
+   },
+   "connected_sides": {
+    "0": 20,
+    "2": 111
+   }
+  },
+  "fence": {
+   "n": 300,
+   "share": 3.2,
+   "connected_sides": {
+    "0": 300
+   }
+  },
+  "trapdoor": {
+   "n": 168,
+   "share": 1.8,
+   "half_open": {
+    "top/false": 168
+   }
+  },
+  "door": {
+   "n": 6,
+   "half_hinge": {
+    "upper/left": 3,
+    "lower/left": 2,
+    "upper/right": 1
+   }
+  },
+  "pane": null,
+  "stairs_chains": {
+   "2": 171,
+   "3": 120,
+   "4": 37,
+   "5": 86,
+   "6": 1
+  }
+ },
+ "deco": {
+  "file": "temple.nbt",
+  "build_band": [
+   2,
+   27
+  ],
+  "roof_from": 14,
+  "solid": 9257,
+  "motifs": [
+   {
+    "id": "overgrowth",
+    "name": "植被覆盖（叶/藤/草/花）",
+    "count": 783,
+    "share": 8.5,
+    "levels": "y2×208 y6×152 y7×112 y5×111 y3×66 y4×59 y8×53 y9×20",
+    "run": "-",
+    "spacing": "-",
+    "note": "最高爬到 y10（建筑带顶 y26）—— 爬到檐口以上就是\"被自然重新占领\"",
+    "example": [
+     9,
+     2,
+     6
+    ]
+   },
+   {
+    "id": "plain_light",
+    "name": "朴素光源（火把/萤石/末地烛/蛙明灯）",
+    "count": 372,
+    "share": 4,
+    "levels": "y11×65 y12×56 y6×55 y10×52 y7×50 y8×50 y3×10 y19×6",
+    "run": "-",
+    "spacing": "1格×156, 2格×24, 5格×5, 24格×4, 4格×3, 6格×3",
+    "note": "25414 这种小体量微缩件不用灯笼，直接用火把+萤石压节奏",
+    "example": [
+     19,
+     3,
+     26
+    ]
+   },
+   {
+    "id": "balustrade",
+    "name": "栏杆/檐下格栅（栅栏成段）",
+    "count": 290,
+    "share": 3.1,
+    "levels": "y10×60 y13×58 y7×56 y6×24 y9×24 y11×24 y12×24 y8×20",
+    "run": "-",
+    "spacing": "2格×88, 1格×56, 4格×20",
+    "note": "45215 檐下 y10/y16 各 126/155 个栅栏，当\"椽子\"用",
+    "example": [
+     17,
+     6,
+     7
+    ]
+   },
+   {
+    "id": "eave_fascia",
+    "name": "檐口封边（活板门成带）",
+    "count": 168,
+    "share": 1.8,
+    "levels": "y13×128 y16×40",
+    "run": "y13:39/27  y16:11/11",
+    "spacing": "1格×84",
+    "note": "活板门同层成排 = 檐口/腰线的\"封边条\"，比放整块薄一档",
+    "example": [
+     8,
+     13,
+     0
+    ]
+   },
+   {
+    "id": "merlon",
+    "name": "垛口（墙方块 up=true 成排）",
+    "count": 125,
+    "share": 1.4,
+    "levels": "y5×97 y12×20 y16×6 y25×2",
+    "run": "-",
+    "spacing": "1格×69, 26格×2, 38格×1",
+    "note": "22296 屋顶护栏用了 423 个深板岩砖墙；up=true 才有垛头",
+    "example": [
+     10,
+     5,
+     3
+    ]
+   },
+   {
+    "id": "roof_studs",
+    "name": "瓦钉（屋顶上的按钮）",
+    "count": 30,
+    "share": 0.3,
+    "levels": "y15×30",
+    "run": "-",
+    "spacing": "4格×13, 3格×4",
+    "note": "43725 的屋顶靠按钮当瓦钉，把平面读成\"瓦片\"",
+    "example": [
+     11,
+     15,
+     0
+    ]
+   },
+   {
+    "id": "clutter",
+    "name": "生活件（桶/箱/书架/讲台/织机/陶罐）",
+    "count": 24,
+    "share": 0.3,
+    "levels": "y5×12 y7×6 y6×3 y8×3",
+    "run": "-",
+    "spacing": "-",
+    "note": "摆在室外墙根与室内，是最便宜的\"有人住\"信号",
+    "example": [
+     36,
+     5,
+     9
+    ]
+   },
+   {
+    "id": "hanging_lantern",
+    "name": "吊灯（hanging 灯笼 + 锁链）",
+    "count": 18,
+    "share": 0.2,
+    "levels": "y11×11 y13×5 y14×2",
+    "run": "-",
+    "spacing": "1格×7, 5格×4, 4格×3, 2格×2, 34格×1",
+    "note": "锁链 17 个；间距见右",
+    "example": [
+     20,
+     11,
+     9
+    ]
+   },
+   {
+    "id": "standing_lantern",
+    "name": "立灯（非 hanging 灯笼）",
+    "count": 18,
+    "share": 0.2,
+    "levels": "y3×10 y4×3 y6×3 y5×2",
+    "run": "-",
+    "spacing": "2格×7, 8格×3, 6格×3, 3格×2, 5格×1, 4格×1",
+    "note": "放在地面/台面上当灯",
+    "example": [
+     19,
+     3,
+     26
+    ]
+   },
+   {
+    "id": "rafter_gate",
+    "name": "椽头/格栅（打开的栅栏门成排）",
+    "count": 10,
+    "share": 0.1,
+    "levels": "y9×10",
+    "run": "y9×10",
+    "spacing": "1格×8, 11格×1, 5格×1",
+    "note": "23074 用了 1500+ 个；open=true 的闸门是斜撑，成排就是椽头或格栅",
+    "example": [
+     40,
+     9,
+     11
+    ]
+   }
+  ],
+  "light_source_blocks": 0
+ },
+ "rules": {
+  "file": "temple.nbt",
+  "build_band": [
+   2,
+   27
+  ],
+  "metrics": {
+   "file": "temple.nbt",
+   "scene": [
+    61,
+    48,
+    54
+   ],
+   "build_band": [
+    2,
+    27
+   ],
+   "solid": 9257,
+   "light_source_block": 0,
+   "light_source_per_100": 0,
+   "W": 61,
+   "D": 54,
+   "H": 25,
+   "hw": 0.41,
+   "fill": 0.11,
+   "shell": 0.76,
+   "roof": {
+    "band": [
+     14,
+     27
+    ],
+    "ridge_y": 26,
+    "eave_y": 14,
+    "cols": 1123,
+    "extent": [
+     52,
+     28
+    ],
+    "rise_per_run": 0.86,
+    "layers": 13,
+    "frac_of_H": 0.52,
+    "grad_median": 1,
+    "slope_deg": 45,
+    "overhang": 6,
+    "overhang_cols": 649,
+    "wall_bbox": [
+     48,
+     27
+    ]
+   },
+   "tier_period": 11,
+   "tier_score": 0.14,
+   "distinct": 51,
+   "top1": 0.15,
+   "top3": 0.33,
+   "families": {
+    "stone": 0.59,
+    "other": 0.22,
+    "vegetation": 0.08,
+    "wood_other": 0.05,
+    "light": 0.04,
+    "functional": 0.02
+   },
+   "shape": 0.33,
+   "detail": 0.08,
+   "lights": 372,
+   "veg": 783,
+   "top_blocks": [
+    {
+     "b": "deepslate_tile_stairs",
+     "n": 1361,
+     "pct": 14.7
+    },
+    {
+     "b": "moonlight_planks",
+     "n": 891,
+     "pct": 9.6
+    },
+    {
+     "b": "moon_stone",
+     "n": 832,
+     "pct": 9
+    },
+    {
+     "b": "deepslate_tile_slab",
+     "n": 737,
+     "pct": 8
+    },
+    {
+     "b": "moon_stone_bricks",
+     "n": 711,
+     "pct": 7.7
+    },
+    {
+     "b": "polished_moon_stone",
+     "n": 635,
+     "pct": 6.9
+    },
+    {
+     "b": "stripped_moonlight_log",
+     "n": 616,
+     "pct": 6.7
+    },
+    {
+     "b": "wilter_planks",
+     "n": 407,
+     "pct": 4.4
+    },
+    {
+     "b": "moon_stone_brick_slab",
+     "n": 381,
+     "pct": 4.1
+    },
+    {
+     "b": "glowstone_lamp",
+     "n": 330,
+     "pct": 3.6
+    },
+    {
+     "b": "moonlight_leaves",
+     "n": 325,
+     "pct": 3.5
+    },
+    {
+     "b": "dark_oak_fence",
+     "n": 290,
+     "pct": 3.1
+    }
+   ],
+   "sym_x": 0.65,
+   "sym_z": 0.15,
+   "facade": {
+    "x_min": {
+     "layers": 9,
+     "max": 56,
+     "offsets": [
+      1,
+      2,
+      7,
+      8,
+      10,
+      13,
+      14,
+      15,
+      16
+     ]
+    },
+    "x_max": {
+     "layers": 7,
+     "max": 60,
+     "offsets": [
+      40,
+      41,
+      45,
+      46,
+      55,
+      58,
+      59
+     ]
+    },
+    "z_min": {
+     "layers": 8,
+     "max": 49,
+     "offsets": [
+      0,
+      1,
+      2,
+      5,
+      7,
+      8,
+      9,
+      13
+     ]
+    },
+    "z_max": {
+     "layers": 7,
+     "max": 53,
+     "offsets": [
+      13,
+      15,
+      18,
+      19,
+      21,
+      26,
+      51
+     ]
+    }
+   },
+   "facade_min": 7,
+   "ground_cover": 1
+  },
+  "rules": [
+   {
+    "id": "R1",
+    "name": "碎片率（非主体连通块占比）",
+    "value": "12.8%",
+    "threshold": "≤15%",
+    "verdict": "PASS",
+    "src": "九栋 0~21%（25414 的塔尖/装饰件、23074 的浮空树冠都是独立件）；>30% 说明方块在飘",
+    "note": ""
+   },
+   {
+    "id": "R2",
+    "name": "材质种类",
+    "value": "51 种",
+    "threshold": "≥18（<1200 块可放宽到 8）",
+    "verdict": "PASS",
+    "src": "九栋 20~110 种；旧的\"6~22 种\"是拿原版生成结构当样本得出的，偏低",
+    "note": ""
+   },
+   {
+    "id": "R3",
+    "name": "主材占比",
+    "value": "15%",
+    "threshold": "≤60%",
+    "verdict": "PASS",
+    "src": "九栋 7~24%；25414 微缩 84% 是刻意的单材堆砌（风格选择）",
+    "note": ""
+   },
+   {
+    "id": "R4",
+    "name": "造型块率（楼梯/半砖/墙/栅栏/活板门）",
+    "value": "33%",
+    "threshold": "≥10%",
+    "verdict": "PASS",
+    "src": "九栋常规建筑 19~42%；<10% 的立面基本是贴纸",
+    "note": ""
+   },
+   {
+    "id": "R5",
+    "name": "细节块率（活板门/栅栏/墙/牌/花盆/地毯/灯）",
+    "value": "8%",
+    "threshold": "≥4%（克制的实用建筑可到 2%）",
+    "verdict": "PASS",
+    "src": "九栋 2~34%；11671 风车 3%（刻意克制）、23074 神社 34%",
+    "note": ""
+   },
+   {
+    "id": "R6",
+    "name": "屋面带层数 / 建筑总高",
+    "value": "52%",
+    "threshold": "15%~95%",
+    "verdict": "PASS",
+    "src": "九栋 21~89%；<15% 说明屋顶被压扁成一块板，宝塔/重檐可以到 90%",
+    "note": ""
+   },
+   {
+    "id": "R7",
+    "name": "挑檐（屋面挑出墙身）",
+    "value": "6 格",
+    "threshold": "≥1 格（坡屋顶）",
+    "verdict": "PASS",
+    "src": "九栋 1~6 格；坡屋顶没有挑檐 = 屋顶像贴在墙上的盖子",
+    "note": ""
+   },
+   {
+    "id": "R8",
+    "name": "屋面坡度（顶面梯度反算）",
+    "value": "45°",
+    "threshold": "45 / 63 / 72° 三档（1:1、2:1、3:1）",
+    "verdict": "PASS",
+    "src": "九栋只有 45° 和 63~72° 两种；<27° 属平缓屋面",
+    "note": ""
+   },
+   {
+    "id": "R9",
+    "name": "可辨识檐口线",
+    "value": "1 条（逆增 1 处）",
+    "threshold": "1 条以上；逆增只说\"有檐\"",
+    "verdict": "INFO",
+    "src": "51424 四层檐 ≈ 11 处逆增，45215 双重檐 ≈ 6 处",
+    "note": ""
+   },
+   {
+    "id": "R10",
+    "name": "立面主导进深档数（四面取最小）",
+    "value": "7 档",
+    "threshold": "≥2 档",
+    "verdict": "PASS",
+    "src": "九栋 1~4；1 档 = 单层贴纸立面，0 档 = 该面全是格栅/百叶（折算成 1）",
+    "note": ""
+   },
+   {
+    "id": "R11",
+    "name": "轴对称度 X / Z",
+    "value": "65% / 15%",
+    "threshold": "报告项",
+    "verdict": "INFO",
+    "src": "九栋 30~82%；30~60% 是\"生活感\"区，>85% 是纪念性/宗教性区，都不是缺陷",
+    "note": ""
+   },
+   {
+    "id": "R12",
+    "name": "底层占最宽层比",
+    "value": "100%",
+    "threshold": "报告项",
+    "verdict": "INFO",
+    "src": "九栋 0~100%；浮空岛/吊脚楼天然 0，靠 R1 碎片率兜底",
+    "note": ""
+   },
+   {
+    "id": "R13",
+    "name": "层间周期（逐层块数自相关）",
+    "value": "11 格",
+    "threshold": "4~8 格",
+    "verdict": "WARN",
+    "src": "九栋 4~8；宝塔檐距 8",
+    "note": ""
+   },
+   {
+    "id": "R14",
+    "name": "光源密度（灯具 + minecraft:light）",
+    "value": "4.02 / 百块",
+    "threshold": "报告项",
+    "verdict": "INFO",
+    "src": "九栋 0~9；要放进夜里/洞里的建筑，低于 0.3 会刷怪",
+    "note": ""
+   },
+   {
+    "id": "R15",
+    "name": "壳率（表面块 / 实体块）",
+    "value": "76%",
+    "threshold": "≥55%",
+    "verdict": "PASS",
+    "src": "九栋 61~97%；低 = 实心大块，里面没有空间",
+    "note": ""
+   },
+   {
+    "id": "R16",
+    "name": "等宽层数（竖向连续墙身）",
+    "value": "3 层",
+    "threshold": "≥2 层",
+    "verdict": "PASS",
+    "src": "墙身要有一段等宽的竖向体量，否则整栋像洋葱",
+    "note": ""
+   },
+   {
+    "id": "R17",
+    "name": "无规则浮空块（不接地的碎片团）",
+    "value": "0 块 / 0 团",
+    "threshold": "0 块（26 栋中 10 栋做到）",
+    "verdict": "PASS",
+    "src": "无浮空；有承托的悬挑不受此限",
+    "note": ""
+   },
+   {
+    "id": "R18",
+    "name": "立面起伏覆盖率（四面取最差）",
+    "value": "74%（最差面 -X，档数 6）",
+    "threshold": "四面各 ≥35% 且档数 ≥2，**或**该面另有材质/装饰替代读点",
+    "verdict": "PASS",
+    "src": "起伏够：立面有凹凸，不是一层贴纸",
+    "note": ""
+   }
+  ],
+  "fails": 0,
+  "warns": 1
+ },
+ "todo": [
+  {
+   "level": "WARN",
+   "what": "R13 层间周期（逐层块数自相关） = 11 格（参考 4~8 格）",
+   "doc": "rules.md",
+   "act": "对照 rules.md 的同编号规则"
+  },
+  {
+   "level": "INFO",
+   "p": "P1 终止面",
+   "what": "活板门 open=true 只占 0%（传统语汇参考 25~60%）",
+   "doc": "decoration.md §2.10",
+   "act": "至少一部分改成 open=true：斜挑 45° 当檐口翻边/雨棚，全关闭就是一条平线"
+  }
+ ]
+}

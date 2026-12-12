@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "C": {
+      "item": "create:copper_backtank"
+    },
+    "E": {
+      "item": "northstar_planet_addon:caduceus_core"
+    },
+    "F": {
+      "item": "northstar_planet_addon:messenger_feather"
+    },
+    "X": {
+      "item": "northstar_planet_addon:cosmic_alloy_ingot"
+    }
+  },
+  "pattern": [
+    "FXF",
+    "XEX",
+    "CXC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:cosmic_alloy_chestplate"
+  }
+}

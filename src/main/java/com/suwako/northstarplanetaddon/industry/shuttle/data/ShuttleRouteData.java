@@ -67,6 +67,15 @@ public final class ShuttleRouteData {
     private boolean redstonePowered = true;
     /** 关闭请求待执行：飞回 A 端后停止（见 {@link #stopAfterReturn()}）。 */
     private boolean stopAfterReturn;
+    /**
+     * 「控制器已拆、等落地再清理」标记。
+     *
+     * <p>控制器方块被拆时，如果火箭正在飞行（或原生倒计时中），<b>不能</b>立刻删掉航线数据：
+     * 状态机是全局驱动的，它还要负责观察这次飞行、清理返程票、记录着陆端。
+     * 删掉数据会让火箭在另一个维度落地后再也没人管（强加载票据一起消失，实体可能跟着丢）。
+     * 所以先记下这个标记，等落地（非飞行状态）后由状态机完成真正的清理。</p>
+     */
+    private boolean pendingCleanupAfterLanding;
     private int dwellTicks;
     /**
      * 应急余量：按本程原生需求的百分比记（0–100）。
@@ -218,6 +227,15 @@ public final class ShuttleRouteData {
         this.stopAfterReturn = stopAfterReturn;
     }
 
+    /** 控制器已拆除、等火箭安全落地后再清理本航线（见字段说明）。 */
+    public boolean pendingCleanupAfterLanding() {
+        return pendingCleanupAfterLanding;
+    }
+
+    public void setPendingCleanupAfterLanding(boolean pendingCleanupAfterLanding) {
+        this.pendingCleanupAfterLanding = pendingCleanupAfterLanding;
+    }
+
     /** 应急余量百分比（0–100）。 */
     public int reservePercent() {
         return reservePercent;
@@ -318,6 +336,7 @@ public final class ShuttleRouteData {
         tag.putBoolean("Enabled", enabled);
         tag.putBoolean("RedstonePowered", redstonePowered);
         tag.putBoolean("StopAfterReturn", stopAfterReturn);
+        tag.putBoolean("PendingCleanup", pendingCleanupAfterLanding);
         tag.putInt("DwellTicks", dwellTicks);
         tag.putInt("ReservePercent", reservePercent);
         tag.putString("State", state.name());
@@ -356,6 +375,7 @@ public final class ShuttleRouteData {
         data.enabled = tag.getBoolean("Enabled");
         data.redstonePowered = !tag.contains("RedstonePowered", Tag.TAG_BYTE) || tag.getBoolean("RedstonePowered");
         data.stopAfterReturn = tag.getBoolean("StopAfterReturn");
+        data.pendingCleanupAfterLanding = tag.getBoolean("PendingCleanup");
         data.state = orDefault(ShuttleState.byName(tag.getString("State")), ShuttleState.DISABLED);
         data.error = orDefault(ShuttleError.byName(tag.getString("Error")), ShuttleError.NONE);
         data.remainingDwellTicks = tag.getLong("RemainingDwell");

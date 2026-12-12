@@ -66,7 +66,9 @@ public class SulfurBackpackItem extends ArmorItem {
         InteractionHand other = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
         ItemStack additive = player.getItemInHand(other);
         if (!additive.is(ModItems.SULFUR_CRYSTAL.get())) {
-            return InteractionResultHolder.pass(pack);
+            // WP-6.2：默认分支必须交回给底层（ArmorItem / IItemExtension 的右键穿戴），
+            // 原来直接 pass 会让「手持背负罐右键」这一下被吞掉，罐子永远穿不上。
+            return super.use(level, player, hand);
         }
         int fuel = pack.getOrDefault(ModComponents.CHARGE, 0);
         if (fuel >= FUEL_CAPACITY) {

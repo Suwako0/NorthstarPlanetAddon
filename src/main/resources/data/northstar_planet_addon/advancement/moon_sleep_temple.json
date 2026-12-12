@@ -1,0 +1,38 @@
+{
+  "display": {
+    "icon": {
+      "id": "northstar_planet_addon:dreamsleep_altar",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.northstar_planet_addon.moon_sleep_temple.title"
+    },
+    "description": {
+      "translate": "advancement.northstar_planet_addon.moon_sleep_temple.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "northstar_planet_addon:moon_arrival",
+  "criteria": {
+    "loc": {
+      "trigger": "minecraft:location",
+      "conditions": {
+        "player": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "location": {
+                "dimension": "northstar:moon",
+                "structures": "northstar_planet_addon:moon_sleep_temple"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

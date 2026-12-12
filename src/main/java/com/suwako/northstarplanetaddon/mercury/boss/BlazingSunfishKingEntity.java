@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.mercury.boss;
 
+import com.suwako.northstarplanetaddon.mercury.MercuryModule;
 import com.suwako.northstarplanetaddon.mercury.entity.BlazingSunfishEntity;
 import com.suwako.northstarplanetaddon.mercury.registry.MNASounds;
 import com.suwako.northstarplanetaddon.mercury.world.SolarStormManager;
@@ -8,6 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -15,6 +17,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.Level;
@@ -31,7 +35,18 @@ import net.minecraft.world.level.Level;
  * </ol>
  *
  * <p>它不是 {@code AbstractBossEntity}：没有护甲板、没有 Boss 血条、不进 DPS 窗口。
- * 破防对它只表示「护甲归零 + 受伤 ×1.5」，在 {@link #hurt} 里直接算。</p>
+ * 破防对它只表示「护甲归零 + 受伤 ×1.5」。</p>
+ *
+ * <h2>WP-4.1 的三处修正</h2>
+ * <ul>
+ *   <li><b>不再吃沐浴阳光休战</b>：{@link #respectsSunbath()} 返回 false。原来玩家只要站在太阳底下
+ *       它就永远不还手，「风暴庇护 + 玩家搬阳光」两条规则叠在一起能把这场战斗变成不可进行。</li>
+ *   <li><b>破防期真的把护甲清零</b>：用临时 {@link AttributeModifier} 把 {@code ARMOR} 减到 0
+ *       （原来只在 {@link #hurt} 里乘 1.5，护甲 4 依然在减伤，「破防」名不副实）。</li>
+ *   <li><b>不再永久持存</b>：去掉 {@code setPersistenceRequired()}，改成「脱战
+ *       {@value #DESPAWN_AFTER_IDLE_TICKS} tick（3 分钟）后自然消失」—— 否则一次风暴刷出来的鱼王
+ *       会永远漂在某片空域里，下一次风暴永远刷不出新的。</li>
+ * </ul>
  */
 public class BlazingSunfishKingEntity extends BlazingSunfishEntity {
 
@@ -49,6 +64,13 @@ public class BlazingSunfishKingEntity extends BlazingSunfishEntity {
     /** 冻僵时长：4 秒。 */
     public static final int FROZEN_TICKS = 80;
 
+    /** 脱战多久（tick）允许自然消失：3 分钟。 */
+    private static final int DESPAWN_AFTER_IDLE_TICKS = 20 * 180;
+
+    /** 破防期护甲归零用的具名修饰符（临时修饰符，不写进存档）。 */
+    private static final ResourceLocation EXPOSED_ARMOR_ID =
+            ResourceLocation.fromNamespaceAndPath(MercuryModule.NAMESPACE, "sunfish_king_exposed_armor");
+
     private static final EntityDataAccessor<Integer> DATA_EXPOSED =
             SynchedEntityData.defineId(BlazingSunfishKingEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_REGEN_BLOCKED =
@@ -56,12 +78,22 @@ public class BlazingSunfishKingEntity extends BlazingSunfishEntity {
 
     private int exposedTicks;
     private int regenBlockedTicks;
+    /** 连续多少 tick 没有目标：到 {@link #DESPAWN_AFTER_IDLE_TICKS} 就消失。 */
+    private int idleTicks;
 
     public BlazingSunfishKingEntity(EntityType<? extends BlazingSunfishKingEntity> type, Level level) {
         super(type, level);
         this.xpReward = 80;
-        // 精英：比普通炽烈太阳鱼大一圈，属性在 createAttributes 里覆盖
-        this.setPersistenceRequired();
+        // 精英：比普通炽烈太阳鱼大一圈，属性在 createAttributes 里覆盖。
+        // 刻意不调用 setPersistenceRequired()：风暴刷出来的鱼王必须能在脱战后消失（见类注释）。
+    }
+
+    /**
+     * 精英战不吃「沐浴阳光」免战：白天躲太阳是它的回血手段，不是玩家的免疫手段。
+     */
+    @Override
+    protected boolean respectsSunbath() {
+        return false;
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -94,6 +126,7 @@ public class BlazingSunfishKingEntity extends BlazingSunfishEntity {
         }
         this.entityData.set(DATA_EXPOSED, this.exposedTicks);
         this.entityData.set(DATA_REGEN_BLOCKED, this.regenBlockedTicks);
+        this.syncExposedArmor();
 
         // 风暴庇护：只在「水星 + 风暴生效 + 未被断光」时每秒回 2 HP
         if (this.tickCount % REGEN_INTERVAL == 0 && this.getHealth() < this.getMaxHealth()
@@ -110,6 +143,57 @@ public class BlazingSunfishKingEntity extends BlazingSunfishEntity {
                     this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(),
                     6, this.getBbWidth() * 0.4D, this.getBbHeight() * 0.3D, this.getBbWidth() * 0.4D, 0.05D);
         }
+        this.tickIdleDespawn();
+    }
+
+    /**
+     * 破防期把护甲真的减到 0（WP-4.1）。
+     *
+     * <p>用 {@link AttributeModifier.Operation#ADD_VALUE} 的临时修饰符扣掉全部护甲，退出破防时移除。
+     * 临时修饰符不写进存档，所以断线重连 / 存档重载后状态由 {@code exposedTicks} 重新推导，
+     * 不会残留一个永久 −4 护甲的幽灵修饰符。</p>
+     */
+    private void syncExposedArmor() {
+        AttributeInstance armor = this.getAttribute(Attributes.ARMOR);
+        if (armor == null) {
+            return;
+        }
+        boolean shouldZero = this.exposedTicks > 0;
+        boolean hasModifier = armor.hasModifier(EXPOSED_ARMOR_ID);
+        if (shouldZero && !hasModifier) {
+            // 按当前基准值精确归零：写成常量 -4 在属性被外部（数据包 / 事件）改过时会变成负护甲，
+            // 反而放大伤害。
+            double reduction = Math.max(0.0D, Math.min(KING_ARMOR, armor.getBaseValue()));
+            if (reduction <= 0.0D) {
+                return;
+            }
+            armor.addTransientModifier(new AttributeModifier(
+                    EXPOSED_ARMOR_ID, -reduction, AttributeModifier.Operation.ADD_VALUE));
+        } else if (!shouldZero && hasModifier) {
+            armor.removeModifier(EXPOSED_ARMOR_ID);
+        }
+    }
+
+    /**
+     * 脱战消失：连续 {@value #DESPAWN_AFTER_IDLE_TICKS} tick（3 分钟）没有目标就移除自己。
+     *
+     * <p>它不再是「永久持存」的生物：一次风暴最多刷一只，风暴结束后它要么被打死、要么漂到
+     * 下一场风暴里挡住刷新名额 —— 所以给一条超时退场。</p>
+     */
+    private void tickIdleDespawn() {
+        if (this.getTarget() != null) {
+            this.idleTicks = 0;
+            return;
+        }
+        if (++this.idleTicks < DESPAWN_AFTER_IDLE_TICKS) {
+            return;
+        }
+        this.idleTicks = 0;
+        if (this.level() instanceof ServerLevel server) {
+            server.sendParticles(ParticleTypes.END_ROD,
+                    this.getX(), this.getY() + 0.6D, this.getZ(), 24, 0.8D, 0.5D, 0.8D, 0.06D);
+        }
+        this.discard();
     }
 
     private boolean isInSolarStorm() {
@@ -169,7 +253,7 @@ public class BlazingSunfishKingEntity extends BlazingSunfishEntity {
         if (source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) {
             return super.hurt(source, amount);
         }
-        // 破防：受伤 ×1.5（护甲由属性承载，破防期由这里补足「护甲归零」的体感）
+        // 破防：护甲已由 syncExposedArmor() 用临时修饰符减到 0，这里只补「受伤 ×1.5」
         if (this.exposedTicks > 0) {
             amount *= 1.5F;
         }

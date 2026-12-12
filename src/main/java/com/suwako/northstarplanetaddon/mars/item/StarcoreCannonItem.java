@@ -9,7 +9,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -98,7 +98,8 @@ public class StarcoreCannonItem extends Item {
 
         StarcoreBombardment.start(serverLevel, target, player);
         player.getCooldowns().addCooldown(stack.getItem(), COOLDOWN_TICKS);
-        stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+        // WP-5.3：按实际使用的手扣耐久（写死 MAINHAND 时副手开炮不消耗耐久）。
+        stack.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
         player.swing(hand, true);
         serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 1.4F, 0.5F);

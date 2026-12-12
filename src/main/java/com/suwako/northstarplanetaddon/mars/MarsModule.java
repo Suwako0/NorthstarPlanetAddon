@@ -3,6 +3,7 @@ package com.suwako.northstarplanetaddon.mars;
 import com.mojang.logging.LogUtils;
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
 import com.suwako.northstarplanetaddon.mars.registry.ModArmorMaterials;
+import com.suwako.northstarplanetaddon.mars.registry.ModAttachments;
 import com.suwako.northstarplanetaddon.mars.registry.ModBlocks;
 import com.suwako.northstarplanetaddon.mars.registry.ModComponents;
 import com.suwako.northstarplanetaddon.mars.registry.ModEffects;
@@ -41,6 +42,7 @@ public final class MarsModule {
 
     /** 由 {@link NorthstarPlanetAddon} 在模组构造期间调用一次。 */
     public static void init(IEventBus modBus) {
+        ModAttachments.ATTACHMENT_TYPES.register(modBus);
         ModBlocks.BLOCKS.register(modBus);
         ModItems.ITEMS.register(modBus);
         ModArmorMaterials.ARMOR_MATERIALS.register(modBus);

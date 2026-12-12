@@ -2,6 +2,7 @@ package com.suwako.northstarplanetaddon.mars.item;
 
 import com.suwako.northstarplanetaddon.mars.entity.AresEntity;
 import com.suwako.northstarplanetaddon.mars.registry.ModComponents;
+import com.suwako.northstarplanetaddon.mars.registry.ModItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -24,6 +25,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -94,6 +96,7 @@ public class PortableCoolerItem extends Item {
                 stack.set(ModComponents.COOLANT, kind);
                 stack.set(ModComponents.COOLANT_CHARGES, TANK_CAPACITY);
                 player.getOffhandItem().shrink(1);
+                refundEmptyTank(player);
                 level.playSound(null, player.getX(), player.getY(), player.getZ(),
                         SoundEvents.BUCKET_EMPTY, SoundSource.PLAYERS, 0.7F, 1.4F);
             }
@@ -266,6 +269,9 @@ public class PortableCoolerItem extends Item {
      * <p>优先装手上的冷却器；手上没有就找背包里的。</p>
      *
      * <p>v1.13：**冷却器已满时直接返回 {@link ReloadResult#ALREADY_FULL}，不消耗任何罐子**。</p>
+     *
+     * <p>v1.15（WP-5.3）：换弹成功后把用掉的那只满罐**返还成空罐**（见 {@link #refundEmptyTank}），
+     * 创造模式不返还。</p>
      */
     public static ReloadResult reloadFromInventory(Player player) {
         ItemStack coolerStack = null;
@@ -298,10 +304,24 @@ public class PortableCoolerItem extends Item {
                 coolerStack.set(ModComponents.COOLANT, kind);
                 coolerStack.set(ModComponents.COOLANT_CHARGES, TANK_CAPACITY);
                 candidate.shrink(1);
+                refundEmptyTank(player);
             }
             return ReloadResult.RELOADED;
         }
         return ReloadResult.NO_TANK;
+    }
+
+    /**
+     * WP-5.3：换弹时把用掉的那只满罐**返还成一个空罐**。
+     *
+     * <p>罐子是可循环使用的容器（空罐 → 机械动力注液 → 满罐），旧实现直接 {@code shrink(1)} 把满罐
+     * 连罐体一起吞了 —— 玩家每换一次弹就永久损失一个铁罐。创造模式不返还，避免变成刷罐器。</p>
+     */
+    private static void refundEmptyTank(Player player) {
+        if (player.getAbilities().instabuild) {
+            return;
+        }
+        ItemHandlerHelper.giveItemToPlayer(player, new ItemStack(ModItems.COOLANT_TANK.get()));
     }
 
     public static String getCoolant(ItemStack stack) {

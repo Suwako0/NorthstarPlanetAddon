@@ -41,6 +41,21 @@
                                           "weight":  15,
                                           "name":  "northstar_planet_addon:acid_sac",
                                           "type":  "minecraft:item"
+                                      },
+                                      {
+                                          "functions":  [
+                                                            {
+                                                                "function":  "minecraft:set_count",
+                                                                "count":  {
+                                                                              "min":  1,
+                                                                              "type":  "minecraft:uniform",
+                                                                              "max":  3
+                                                                          }
+                                                            }
+                                                        ],
+                                          "weight":  20,
+                                          "name":  "northstar_planet_addon:acid_vegetable_seeds",
+                                          "type":  "minecraft:item"
                                       }
                                   ],
                       "rolls":  3

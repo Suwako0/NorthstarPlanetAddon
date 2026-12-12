@@ -6,6 +6,7 @@ import com.suwako.northstarplanetaddon.venus.registry.ModEffects;
 import com.suwako.northstarplanetaddon.venus.registry.ModEntities;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -73,6 +74,8 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
     private static final int ACID_NEEDLE_WINDUP = 10;
     private static final float ACID_NEEDLE_DAMAGE = 6.0F;
     private static final int ACID_NEEDLE_SHOTS = 3;
+    /** 酸针的逐发间隔（tick）：必须 > 原版 10 tick 受击无敌帧，否则后几发全被吞。 */
+    private static final int ACID_NEEDLE_INTERVAL = 12;
 
     private static final int FIRE_RING_CD = 240;
     private static final int FIRE_RING_WINDUP = 30;
@@ -161,6 +164,9 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
     private double acidBaseY;
     private int enrageTicks = ENRAGE_TICKS;
     private int windowTimerTicks = 300;
+    /** 酸针连射：剩余发数与计时（WP-6.3：改成跨 tick 逐发结算）。 */
+    private int needleShotsLeft;
+    private int needleCooldownTicks;
 
     public AphroditeEntity(EntityType<? extends AphroditeEntity> type, Level level) {
         super(type, level, 4, 200.0F, BossEvent.BossBarColor.PURPLE);
@@ -247,12 +253,19 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
                 .add(Attributes.MAX_HEALTH, 1000.0D)
                 .add(Attributes.ATTACK_DAMAGE, 12.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.25D)
-                .add(Attributes.ARMOR, 24.0D)
+                // WP-6.3：ARMOR 归 0，减伤只由 BossDamagePipeline 的固定 20% 负责（避免双重减免）
+                .add(Attributes.ARMOR, 0.0D)
                 .add(Attributes.FOLLOW_RANGE, 48.0D);
     }
 
     private boolean isGiant() {
         return this.getPhase() >= 3;
+    }
+
+    /** WP-6.3：P3 体型翻倍，弱点偏移必须同步缩放，否则判定球会飘在身体外面。 */
+    @Override
+    protected double weakPointScale() {
+        return this.isGiant() ? 2.0D : 1.0D;
     }
 
     /** P1/P2 体型 6×9×6，P3 巨大化 12×18×12（数据放大约 2 倍以便命中判定）。 */
@@ -280,6 +293,9 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         }
         if (to == 3) {
             this.cocooned = false;
+            // WP-6.3：结茧同步位必须一起清，否则 P3 的客户端还在画茧壳
+            this.entityData.set(DATA_COCOONED, false);
+            this.entityData.set(DATA_COCOON_HP, 0.0F);
             this.actionTicks = 0;
             this.acidLevel = 0.0D;
             this.refreshDimensions();
@@ -371,6 +387,8 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             this.tickCocoon();
             return;
         }
+        // 酸针是跨 tick 连射：不在前摇里也要继续把剩下的针打完
+        this.tickAcidNeedles();
         if (this.getPhase() >= 3) {
             this.tickEnrage();
         }
@@ -438,7 +456,9 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             for (Player player : serverLevel.getPlayers(p -> p.isAlive() && !p.isSpectator()
                     && p.distanceToSqr(this) < 32.0D * 32.0D)) {
                 if (player.getY() < acidY) {
-                    player.hurt(serverLevel.damageSources().magic(), 2.0F);
+                    // WP-6.3：酸位伤害也走酸蚀类型，抗酸套装与腐蚀体系才对得上
+                    player.hurt(com.suwako.northstarplanetaddon.venus.combat.ModDamageSources.acid(serverLevel, null),
+                            2.0F);
                     player.addEffect(new MobEffectInstance(ModEffects.CORROSION, 100, 1));
                 }
             }
@@ -455,13 +475,27 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             return;
         }
         if (--this.enrageTicks > 0) {
+            // WP-6.3：狂暴前 60/30/10 秒各给一次动作条倒计时，玩家才知道要抢输出
+            int remaining = this.enrageTicks;
+            if (remaining == 1200 || remaining == 600 || remaining == 200) {
+                Component warning = net.minecraft.network.chat.Component.translatable(
+                                "message.northstar_planet_addon.aphrodite_enrage_warning", remaining / 20)
+                        .withStyle(net.minecraft.ChatFormatting.RED);
+                for (Player player : serverLevel.getPlayers(p -> p.isAlive()
+                        && p.distanceToSqr(this) < 48.0D * 48.0D)) {
+                    player.displayClientMessage(warning, true);
+                }
+                serverLevel.playSound(null, this.blockPosition(), SoundEvents.WITHER_AMBIENT,
+                        SoundSource.HOSTILE, 2.0F, 0.7F);
+            }
             return;
         }
         // 4 分钟超时：全场 999 酸爆
         this.enrageTicks = ENRAGE_TICKS;
         AABB area = this.getBoundingBox().inflate(32.0D);
         for (Player player : serverLevel.getEntitiesOfClass(Player.class, area, Player::isAlive)) {
-            player.hurt(serverLevel.damageSources().magic(), 999.0F);
+            player.hurt(com.suwako.northstarplanetaddon.venus.combat.ModDamageSources.acid(serverLevel, this),
+                    999.0F);
         }
         SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY() + 5.0D, this.getZ(),
                 20, 10.0D, 4.0D, 10.0D, 0.0D);
@@ -498,12 +532,13 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             default -> 66.0D;
         };
         double localZ = index < 2 ? -6.0D : 0.0D;
+        // WP-6.3：模型单位 → 方块单位必须除 16，原来把 58 当格用，粒子炸在头顶 58 格高空
         double yaw = Math.toRadians(this.yBodyRot);
         double cos = Math.cos(yaw);
         double sin = Math.sin(yaw);
-        double wx = this.getX() + localX * cos + localZ * sin;
-        double wz = this.getZ() - localX * sin + localZ * cos;
-        double wy = this.getY() + localY;
+        double wx = this.getX() + (localX / 16.0D) * cos + (localZ / 16.0D) * sin;
+        double wz = this.getZ() - (localX / 16.0D) * sin + (localZ / 16.0D) * cos;
+        double wy = this.getY() + localY / 16.0D;
         SkillFx.broadcast(serverLevel, ParticleTypes.CRIT, wx, wy, wz, 26, 0.7D, 0.7D, 0.7D, 0.28D);
         SkillFx.broadcast(serverLevel, ParticleTypes.END_ROD, wx, wy, wz, 12, 0.45D, 0.45D, 0.45D, 0.06D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.GLASS_BREAK, SoundSource.HOSTILE, 1.6F, 0.8F);
@@ -556,7 +591,8 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         for (LivingEntity victim : serverLevel.getEntitiesOfClass(LivingEntity.class, area,
                 entity -> entity != this && entity.isAlive() && !(entity instanceof AbstractBossEntity)
                         && this.isInFront(entity, ACID_WAVE_REACH))) {
-            victim.hurt(serverLevel.damageSources().mobAttack(this), ACID_WAVE_DAMAGE);
+            victim.hurt(com.suwako.northstarplanetaddon.venus.combat.ModDamageSources.acid(serverLevel, this),
+                    ACID_WAVE_DAMAGE);
             victim.addEffect(new MobEffectInstance(ModEffects.CORROSION, ACID_WAVE_CORROSION * 20, 2));
         }
         // 酸浪（2026-11 特效加强）：沿朝向推进的扇形波，10 tick 内从 0 推到 ACID_WAVE_REACH。
@@ -578,14 +614,38 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         return this.getLookAngle().dot(toEntity) > 0.3D && this.distanceTo(entity) <= reach;
     }
 
-    /** 酸针：3 段追踪伤害。 */
+    /**
+     * 酸针：跨 tick 逐发结算（WP-6.3）。
+     *
+     * <p>原来在一个 tick 里连着 {@code target.hurt()} 3 次 —— 后两发必然撞上 10 tick 的
+     * 受击无敌帧，实际只吃到 1 发的伤害。现在改成每 {@value #ACID_NEEDLE_INTERVAL} tick 发一支，
+     * 每支都重新校验距离与视线，玩家走位/躲柱子可以真的躲掉。</p>
+     */
     private void acidNeedles(LivingEntity target) {
+        this.needleShotsLeft = ACID_NEEDLE_SHOTS;
+        this.needleCooldownTicks = 0;
+    }
+
+    private void tickAcidNeedles() {
+        if (this.needleShotsLeft <= 0) {
+            return;
+        }
+        if (++this.needleCooldownTicks < ACID_NEEDLE_INTERVAL) {
+            return;
+        }
+        this.needleCooldownTicks = 0;
+        this.needleShotsLeft--;
+        LivingEntity target = this.getTarget();
+        if (target == null || !target.isAlive()
+                || this.distanceTo(target) > 24.0D || !this.hasLineOfSight(target)) {
+            this.needleShotsLeft = 0;
+            return;
+        }
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        for (int shot = 0; shot < ACID_NEEDLE_SHOTS; shot++) {
-            target.hurt(serverLevel.damageSources().mobAttack(this), ACID_NEEDLE_DAMAGE);
-        }
+        target.hurt(com.suwako.northstarplanetaddon.venus.combat.ModDamageSources.acid(serverLevel, this),
+                ACID_NEEDLE_DAMAGE);
         SkillFx.broadcast(serverLevel, ParticleTypes.SNEEZE, target.getX(), target.getY() + 1.0D, target.getZ(),
                 20, 0.4D, 0.6D, 0.4D, 0.05D);
         serverLevel.playSound(null, target.blockPosition(), SoundEvents.ARROW_HIT, SoundSource.HOSTILE,
@@ -638,7 +698,16 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        for (int i = 0; i < 2; i++) {
+        // WP-6.3：召唤上限 + 免掉落标记（防止拖时间把场地填满、也防止刷酸囊）
+        this.summons.removeIf(id -> {
+            net.minecraft.world.entity.Entity entity = serverLevel.getEntity(id);
+            return entity == null || !entity.isAlive();
+        });
+        if (this.summons.size() >= MAX_SUMMONS) {
+            return;
+        }
+        int count = Math.min(2, MAX_SUMMONS - this.summons.size());
+        for (int i = 0; i < count; i++) {
             var jelly = ModEntities.ACID_JELLY.get().create(serverLevel);
             if (jelly == null) {
                 continue;
@@ -646,9 +715,16 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             double angle = this.random.nextDouble() * Math.PI * 2.0D;
             jelly.moveTo(this.getX() + Math.cos(angle) * 3.0D, this.getY() + 1.0D,
                     this.getZ() + Math.sin(angle) * 3.0D, this.random.nextFloat() * 360.0F, 0.0F);
+            jelly.addTag(SUMMON_TAG);
             serverLevel.addFreshEntity(jelly);
+            this.summons.add(jelly.getUUID());
         }
     }
+
+    /** 同时存在的召唤物上限。 */
+    private static final int MAX_SUMMONS = 4;
+    /** 本场战斗召唤出来的水母 UUID。 */
+    private final java.util.List<java.util.UUID> summons = new java.util.ArrayList<>();
 
     // ================================================================== 掉落
     @Override
@@ -659,9 +735,49 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         this.spawnAtLocation(new ItemStack(ModItems.APHRODITE_TEAR.get(), 1 + this.random.nextInt(2)));
         this.spawnAtLocation(new ItemStack(ModItems.PRE_CIVILIZATION_ALLOY.get(), 4 + this.random.nextInt(3)));
         this.spawnAtLocation(new ItemStack(ModItems.SULFUR_CRYSTAL.get(), 2 + this.random.nextInt(3)));
-        if (this.random.nextFloat() < 0.35F) {
+        // WP-6.3：首杀 100% 掉启明星核（原来只有 35% 概率，而 phosphoros_* 终局护甲全靠它，
+        // 单人玩家可能要刷三次才凑得齐一套）。首杀标记落盘在 VenusWorldState。
+        com.suwako.northstarplanetaddon.venus.world.VenusWorldState state =
+                com.suwako.northstarplanetaddon.venus.world.VenusWorldState.get(level);
+        boolean firstKill = !state.isAphroditeFirstKillDone();
+        if (firstKill) {
+            state.setAphroditeFirstKillDone(true);
+        }
+        if (firstKill || this.random.nextFloat() < 0.35F) {
             this.spawnAtLocation(new ItemStack(ModItems.PHOSPHOROS_CORE.get(), 1));
         }
+    }
+
+    // ================================================================== 持久化（WP-6.3）
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putBoolean("AphroditeCocooned", this.cocooned);
+        tag.putFloat("AphroditeCocoonHealth", this.cocoonHealth);
+        tag.putDouble("AphroditeAcidBaseY", this.acidBaseY);
+        tag.putDouble("AphroditeAcidLevel", this.acidLevel);
+        tag.putInt("AphroditeEnrageTicks", this.enrageTicks);
+        tag.putInt("AphroditeCocoonTicks", this.cocoonTicks);
+    }
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        this.cocooned = tag.getBoolean("AphroditeCocooned");
+        this.cocoonHealth = tag.getFloat("AphroditeCocoonHealth");
+        this.acidBaseY = tag.getDouble("AphroditeAcidBaseY");
+        this.acidLevel = tag.getDouble("AphroditeAcidLevel");
+        this.enrageTicks = tag.contains("AphroditeEnrageTicks")
+                ? tag.getInt("AphroditeEnrageTicks") : ENRAGE_TICKS;
+        this.cocoonTicks = tag.getInt("AphroditeCocoonTicks");
+        // P3 不可能还在茧里：读档时一致性修正
+        if (this.getPhase() >= 3) {
+            this.cocooned = false;
+            this.cocoonHealth = 0.0F;
+        }
+        this.entityData.set(DATA_COCOONED, this.cocooned);
+        this.entityData.set(DATA_COCOON_HP, Math.max(0.0F, this.cocoonHealth));
+        this.refreshDimensions();
     }
 
     @Override

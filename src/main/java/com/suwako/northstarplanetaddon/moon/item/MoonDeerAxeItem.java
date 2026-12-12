@@ -7,6 +7,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Tier;
 import net.minecraft.world.level.Level;
@@ -23,11 +24,27 @@ import net.minecraft.world.level.Level;
  */
 public class MoonDeerAxeItem extends AxeItem {
 
-    /** Re-applied every tick while held; short enough to fade quickly once it is put away. */
-    private static final int RESISTANCE_TICKS = 40;
+    /** 抗性 I 的持续时间；足够长，刷新之间不会出现"闪断"。 */
+    private static final int RESISTANCE_TICKS = 60;
+
+    /** 常规刷新节拍：每 10 tick 才补一次，而不是每个 tick 发一个效果包。 */
+    private static final int REFRESH_INTERVAL = 10;
+
+    /** 剩余时间低于这个值就无视节拍立刻续上，防止节拍与到期错开导致 buff 掉档。 */
+    private static final int LOW_WATER_TICKS = 25;
 
     public MoonDeerAxeItem(Tier tier, Properties properties) {
         super(tier, properties);
+    }
+
+    /** 被动写进 tooltip：抗性 I 是「持握即生效」，不写玩家不会知道它不只是把斧头。 */
+    @Override
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, java.util.List<net.minecraft.network.chat.Component> tooltip,
+                                net.minecraft.world.item.TooltipFlag flag) {
+        tooltip.add(net.minecraft.network.chat.Component.translatable(
+                        "tooltip.northstar_planet_addon.moon_deer_axe")
+                .withStyle(net.minecraft.ChatFormatting.GRAY));
+        super.appendHoverText(stack, context, tooltip, flag);
     }
 
     @Override
@@ -36,10 +53,26 @@ public class MoonDeerAxeItem extends AxeItem {
         if (!(entity instanceof Player player) || !isHeld(player, stack)) {
             return;
         }
-        if (!level.isClientSide()) {
-            player.addEffect(new MobEffectInstance(
-                    MobEffects.DAMAGE_RESISTANCE, RESISTANCE_TICKS, 0, false, false, true));
+        if (level.isClientSide() || !shouldRenew(player)) {
+            return;
         }
+        player.addEffect(new MobEffectInstance(
+                MobEffects.DAMAGE_RESISTANCE, RESISTANCE_TICKS, 0, false, false, true));
+    }
+
+    /**
+     * 只在「快到期」或「每 10 tick 的节拍点」补效果。
+     * <p>
+     * 旧实现每 tick 都 {@code addEffect}，等于每秒给玩家推 20 个效果同步包——服务器线程与网络带宽
+     * 都白白消耗在一件常驻道具上。抗性 I 只要不断档就够，没必要每 tick 重发。
+     * </p>
+     */
+    private static boolean shouldRenew(Player player) {
+        MobEffectInstance active = player.getEffect(MobEffects.DAMAGE_RESISTANCE);
+        if (active == null || active.getDuration() <= LOW_WATER_TICKS) {
+            return true;
+        }
+        return player.tickCount % REFRESH_INTERVAL == 0;
     }
 
     private static boolean isHeld(Player player, ItemStack stack) {

@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.mercury.world;
 
 import com.suwako.northstarplanetaddon.mercury.MercuryModule;
+import com.suwako.northstarplanetaddon.mercury.block.BossAltarBlock;
 import com.suwako.northstarplanetaddon.mercury.entity.MeteorEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.SolarStormImmune;
 import com.suwako.northstarplanetaddon.mercury.network.SolarStormPayload;
@@ -37,6 +38,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.TagKey;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 
@@ -58,6 +61,10 @@ public final class SolarStormManager {
     private static final String DATA_NAME = MercuryModule.NAMESPACE + "_solar_storm";
     private static final SavedData.Factory<SolarStormData> DATA_FACTORY =
             new SavedData.Factory<>(SolarStormData::new, SolarStormData::load);
+
+    /** 水星 Boss 场地标签（与 {@code data/.../tags/block/boss_arena.json} 对应）。 */
+    private static final TagKey<Block> BOSS_ARENA = BlockTags.create(
+            ResourceLocation.fromNamespaceAndPath(MercuryModule.NAMESPACE, "boss_arena"));
 
     /**
      * Countdown to the next meteorite volley. Deliberately transient: it is not saved, so a restart
@@ -262,6 +269,15 @@ public final class SolarStormManager {
     /**
      * Carves a shallow dish: the horizontal radius is deliberately larger than the depth, so a strike
      * leaves a crater to explore without gutting the terrain around it.
+     *
+     * <p><b>陨石保护清单（WP-4.2）</b>：陨石是自然天气，不能拆玩家的家，也不能拆 Boss 场地。
+     * 下列方块一律跳过：</p>
+     * <ul>
+     *   <li>不可破坏方块（{@code getDestroySpeed < 0}，基岩 / 场地砖 / 祭坛都在这一档）；</li>
+     *   <li>{@code #northstar_planet_addon:boss_arena} 标签里的场地方块；</li>
+     *   <li>{@link BossAltarBlock} 祭坛——它带着召唤冷却的方块实体，挖掉等于删了玩家的钥匙；</li>
+     *   <li>任何带 {@code BlockEntity} 的方块：箱子 / 机器 / 刷怪笼，一发热浪不该把它们连同库存一起抹掉。</li>
+     * </ul>
      */
     private static void carveCrater(ServerLevel level, BlockPos center, RandomSource random) {
         int radius = SolarStormSettings.CRATER_MIN_RADIUS
@@ -289,7 +305,7 @@ public final class SolarStormManager {
                         continue;
                     }
                     BlockState existing = level.getBlockState(pos);
-                    if (existing.isAir() || existing.is(Blocks.BEDROCK)) {
+                    if (existing.isAir() || isMeteorProtected(level, pos, existing)) {
                         continue;
                     }
 
@@ -337,19 +353,46 @@ public final class SolarStormManager {
                 center, radius, depth, oresPlaced);
     }
 
+    /**
+     * 陨石不该挖掉的方块（见 {@link #carveCrater} 的清单）。
+     */
+    private static boolean isMeteorProtected(ServerLevel level, BlockPos pos, BlockState state) {
+        // 基岩 / 场地砖 / 祭坛：getDestroySpeed < 0 即「挖不动」，陨石同样挖不动。
+        if (state.getDestroySpeed(level, pos) < 0.0F) {
+            return true;
+        }
+        if (state.is(BOSS_ARENA)) {
+            return true;
+        }
+        if (state.getBlock() instanceof BossAltarBlock) {
+            return true;
+        }
+        // 带方块实体的方块：箱子 / 机器 / 刷怪笼，连库存一起消失的损失玩家赔不起。
+        return state.hasBlockEntity();
+    }
+
+    /**
+     * 落地伤害与击退。
+     *
+     * <p>只作用于<b>活着的非创造 / 非旁观生物</b>：原来的过滤器把掉落物、船、矿车也一起 hurt + push，
+     * 一发热浪能把刚打死的 Boss 掉落物推进岩浆。推出速度后必须置 {@code hurtMarked}，
+     * 否则服务端算出来的冲量不会发给客户端，玩家看到的只是「站着自己跳了一下」。</p>
+     */
     private static void damageAroundImpact(ServerLevel level, BlockPos center) {
         DamageSource source = MNADamageTypes.source(level, MNADamageTypes.METEOR);
         Vec3 impactCenter = Vec3.atCenterOf(center);
         AABB area = new AABB(center).inflate(SolarStormSettings.IMPACT_RADIUS);
 
-        for (Entity entity : level.getEntities((Entity) null, area,
-                candidate -> candidate.isAlive() && !(candidate instanceof Player player && player.isCreative()))) {
+        for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, area,
+                candidate -> candidate.isAlive() && !candidate.isSpectator()
+                        && !(candidate instanceof Player player && player.isCreative()))) {
             Vec3 away = entity.position().subtract(impactCenter);
             double horizontal = Math.max(away.horizontalDistance(), 0.4D);
             entity.hurt(source, SolarStormSettings.IMPACT_DAMAGE);
             entity.setRemainingFireTicks(SolarStormSettings.IMPACT_FIRE_SECONDS * 20);
             entity.push(away.x / horizontal * SolarStormSettings.IMPACT_KNOCKBACK, 0.35D,
                     away.z / horizontal * SolarStormSettings.IMPACT_KNOCKBACK);
+            entity.hurtMarked = true;
         }
     }
 

@@ -1,6 +1,8 @@
 package com.suwako.northstarplanetaddon.industry.compat.jei;
 
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
+import com.suwako.northstarplanetaddon.industry.client.screen.PureMinerScreen;
+import com.suwako.northstarplanetaddon.industry.client.screen.TitaniumCentrifugeScreen;
 import com.suwako.northstarplanetaddon.industry.miner.DrillPoolTier;
 import com.suwako.northstarplanetaddon.industry.miner.MinerPools;
 import com.suwako.northstarplanetaddon.industry.recipe.CentrifugingRecipe;
@@ -8,6 +10,7 @@ import com.suwako.northstarplanetaddon.industry.registry.ModItems;
 import com.suwako.northstarplanetaddon.industry.registry.ModRecipes;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
@@ -64,6 +67,28 @@ public final class IndustryJeiPlugin implements IModPlugin {
             registration.addRecipes(CentrifugingCategory.TYPE, recipes);
         }
         registration.addRecipes(MinerOutputCategory.TYPE, minerEntries());
+    }
+
+    /**
+     * 界面里的「进度条点击区域」。
+     *
+     * <p>没有这段注册时，玩家在钛离心机 / 纯净集矿器的界面里点进度条箭头，JEI 不知道那里是
+     * 「该配方的进度」，按 R 也只能在物品上取配方。区域坐标与两个 Screen 的
+     * {@code BAR_X / BAR_Y / BAR_W / BAR_H} 常量一一对应（面板左上角为原点）。</p>
+     */
+    @Override
+    public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        if (!FMLEnvironment.dist.isClient()) {
+            return;
+        }
+        registration.addRecipeClickArea(TitaniumCentrifugeScreen.class,
+                TitaniumCentrifugeScreen.PROGRESS_BAR_X, TitaniumCentrifugeScreen.PROGRESS_BAR_Y,
+                TitaniumCentrifugeScreen.PROGRESS_BAR_W, TitaniumCentrifugeScreen.PROGRESS_BAR_H,
+                CentrifugingCategory.TYPE);
+        registration.addRecipeClickArea(PureMinerScreen.class,
+                PureMinerScreen.PROGRESS_BAR_X, PureMinerScreen.PROGRESS_BAR_Y,
+                PureMinerScreen.PROGRESS_BAR_W, PureMinerScreen.PROGRESS_BAR_H,
+                MinerOutputCategory.TYPE);
     }
 
     @Override

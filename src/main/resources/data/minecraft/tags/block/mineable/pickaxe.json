@@ -5,6 +5,22 @@
     "northstar_planet_addon:vacuum_sensor",
     "northstar_planet_addon:titanium_centrifuge",
     "northstar_planet_addon:pure_miner",
-    "northstar_planet_addon:cosmic_alloy_block"
+    "northstar_planet_addon:cosmic_alloy_block",
+    "northstar_planet_addon:refueling_dock",
+    "northstar_planet_addon:shuttle_controller",
+    "northstar_planet_addon:rocket_loading_platform",
+    "northstar_planet_addon:red_ironstone",
+    "northstar_planet_addon:star_core",
+    "northstar_planet_addon:ares_altar_casing",
+    "northstar_planet_addon:dry_ice",
+    "northstar_planet_addon:mars_ice",
+    "northstar_planet_addon:dreamsleep_altar",
+    "northstar_planet_addon:moon_spirit_altar",
+    "northstar_planet_addon:sulfur_crystal_block",
+    "northstar_planet_addon:cloud_stone",
+    "northstar_planet_addon:tungsten_anchor_pin",
+    "northstar_planet_addon:tungsten_heater_plate",
+    "northstar_planet_addon:mercurius_altar",
+    "northstar_planet_addon:janus_altar"
   ]
 }

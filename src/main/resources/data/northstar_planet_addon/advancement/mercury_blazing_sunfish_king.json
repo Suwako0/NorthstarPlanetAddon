@@ -1,0 +1,29 @@
+{
+  "display": {
+    "icon": {
+      "id": "northstar_planet_addon:corona_scale",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.northstar_planet_addon.mercury_blazing_sunfish_king.title"
+    },
+    "description": {
+      "translate": "advancement.northstar_planet_addon.mercury_blazing_sunfish_king.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "northstar_planet_addon:mercury_sunbath",
+  "criteria": {
+    "kill": {
+      "trigger": "minecraft:player_killed_entity",
+      "conditions": {
+        "entity": {
+          "type": "northstar_planet_addon:blazing_sunfish_king"
+        }
+      }
+    }
+  }
+}

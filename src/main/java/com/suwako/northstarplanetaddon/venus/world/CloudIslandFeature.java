@@ -30,7 +30,9 @@ public class CloudIslandFeature extends Feature<NoneFeatureConfiguration> {
         BlockPos origin = context.origin();
         BlockState cloudStone = ModBlocks.CLOUD_STONE.get().defaultBlockState();
 
-        int radius = 6 + random.nextInt(13);          // 直径 13–36 格
+        // WP-6.4：半径上限钳到 15 格。原来 6..18 的浮空岛在大群系里会互相穿插，
+        // 也与「特征里直接 setBlock」这种轻量生成方式不匹配（18 格半径单片要写 ~1000 方块）。
+        int radius = 6 + random.nextInt(10);          // 直径 13–31 格（半径 6..15）
         int plateau = 2 + random.nextInt(3);          // 顶面厚度
         boolean placedAnything = false;
 

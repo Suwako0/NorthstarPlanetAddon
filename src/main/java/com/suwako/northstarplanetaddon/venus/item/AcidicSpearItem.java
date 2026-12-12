@@ -148,7 +148,10 @@ public class AcidicSpearItem extends SwordItem {
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
                     SoundEvents.TRIDENT_THROW.value(), SoundSource.PLAYERS, 1.0F, 1.1F);
             // 三叉戟同款：矛离开手上，变成飞行体；落点掉出本体供捡回
-            stack.shrink(1);
+            // 创造模式不消耗（否则每次试投都要重新拿一把）
+            if (!player.getAbilities().instabuild) {
+                stack.shrink(1);
+            }
         }
         player.awardStat(net.minecraft.stats.Stats.ITEM_USED.get(this));
     }

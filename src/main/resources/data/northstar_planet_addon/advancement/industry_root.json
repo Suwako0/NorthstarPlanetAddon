@@ -1,0 +1,31 @@
+{
+  "display": {
+    "icon": {
+      "id": "northstar_planet_addon:lunar_silicate_residue",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.northstar_planet_addon.industry_root.title"
+    },
+    "description": {
+      "translate": "advancement.northstar_planet_addon.industry_root.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "northstar_planet_addon:root",
+  "criteria": {
+    "inv": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "northstar_planet_addon:lunar_silicate_residue"
+          }
+        ]
+      }
+    }
+  }
+}

@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.state.BlockState;
  *
  * <p>转子的自转轴 = 方块 {@code FACING} 轴（观察窗法线方向），所以先摆朝向、再叠加自转，
  * 两者都绕方块中心进行。状态语义沿用原实现：只有 {@link CentrifugeStatus#isRunning()} 时转，
- * 转速取 {@code effectiveSpeed()}（含动能中继值）。</p>
+ * 转速取 {@code getSpeed()}（单体机器只有自身网络速度）。</p>
  */
 public class TitaniumCentrifugeRenderer implements BlockEntityRenderer<TitaniumCentrifugeBlockEntity> {
 
@@ -51,7 +51,8 @@ public class TitaniumCentrifugeRenderer implements BlockEntityRenderer<TitaniumC
 
         CentrifugeStatus status = blockEntity.status();
         // 转动只看「有没有应力」：按 status 驱动会让机器在"待料 / 非真空 / 缓存满"时看起来卡死。
-        float speed = blockEntity.effectiveSpeed();
+        // 单体 1×1×1 机器：转速就是自身的网络速度（两格高时代的中继转发已随 WP-8.1 删除）。
+        float speed = blockEntity.getSpeed();
         boolean powered = Math.abs(speed) > 0.001F;
         float time = blockEntity.getLevel() == null
                 ? partialTick

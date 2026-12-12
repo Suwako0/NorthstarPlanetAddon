@@ -173,9 +173,4 @@ public final class VacuumApi {
         }
         return false;
     }
-
-    /** 两格高机器（下半格锚点）是否处于真空：上下半格各自的邻格都算。 */
-    public static boolean isVacuumAtMachine(Level level, BlockPos lowerPos) {
-        return isVacuumAround(level, lowerPos) || isVacuumAround(level, lowerPos.above());
-    }
 }

@@ -1,18 +1,23 @@
 package com.suwako.northstarplanetaddon.industry.block;
 
+import com.lightning.northstar.contraption.rocket.RocketContraptionEntity;
 import com.mojang.serialization.MapCodec;
+import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.blockentity.ShuttleControllerBlockEntity;
 import com.suwako.northstarplanetaddon.industry.machine.UiMachine;
 import com.suwako.northstarplanetaddon.industry.menu.ShuttleControllerMenu;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
+import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleStateMachine;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.RocketLoadingPlatformRegistry;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteSavedData;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState;
+import com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarRocketAdapter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -97,24 +102,48 @@ public class ShuttleControllerBlock extends BaseEntityBlock implements UiMachine
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        // 控制器被破坏/替换时暂停航线：方块没了就没有界面可以再关掉它。
+        // 控制器被破坏/替换时处理航线：方块没了就没有界面可以再关掉它。
         if (!state.is(newState.getBlock()) && level instanceof ServerLevel serverLevel) {
-            ShuttleRouteSavedData data = ShuttleRouteSavedData.get(serverLevel.getServer());
+            MinecraftServer server = serverLevel.getServer();
+            ShuttleRouteSavedData data = ShuttleRouteSavedData.get(server);
             ShuttleRouteData route = data.byController(GlobalPos.of(level.dimension(), pos));
             if (route != null) {
-                // 顺便把装卸平台绑定一起清掉：控制器没了，平台不该继续声称"被绑定"。
+                // 先记下「飞行中」这个事实：下面会把状态改成 DISABLED，改完就看不出来了。
+                boolean inFlight = route.state().inFlightLike() || isFlightInProgress(server, route);
+
+                // 顺便把装卸平台绑定解除：控制器没了，平台不该继续声称"被绑定"。
+                // 注意**不要**在这里清 route.loadingPlatformPos()：清理时要靠它释放平台那一格的
+                // 强加载票据，清早了就再也找不到那个区块了（成了永久占用）。
                 GlobalPos platform = route.loadingPlatformPos();
                 if (platform != null) {
-                    RocketLoadingPlatformRegistry.get(serverLevel.getServer())
-                            .unbind(platform, GlobalPos.of(level.dimension(), pos));
+                    RocketLoadingPlatformRegistry.get(server).unbind(platform, GlobalPos.of(level.dimension(), pos));
                 }
-                route.setLoadingPlatformPos(null);
-                route.setEnabled(false);
-                route.setState(ShuttleState.DISABLED);
-                data.markDirty();
+
+                if (inFlight) {
+                    // 火箭还在飞 / 原生倒计时中：立刻删数据会让它落到另一个维度后再没人管，
+                    // 强加载票据也一起消失（实体可能跟着丢）。记标记，等落地后由状态机清理。
+                    route.setPendingCleanupAfterLanding(true);
+                    route.setEnabled(false);
+                    data.markDirty();
+                    IndustryModule.LOGGER.warn(
+                            "[industry] 航线 {} 的控制器在飞行途中被拆除：保留航线数据与强加载，待火箭落地后自动清理",
+                            route.routeId());
+                } else {
+                    // 地面状态：立刻清理 —— 释放强加载票据、解除接口绑定、清火箭快照、删除航线数据。
+                    ShuttleStateMachine.discardRoute(server, data, route);
+                }
             }
         }
         super.onRemove(state, level, pos, newState, movedByPiston);
+    }
+
+    /**
+     * 状态字段说“不在飞”，但真实火箭可能还挂在 Northstar 的倒计时/飞行里
+     * （例如玩家点重试把状态刷回 DISABLED）。这里以实体实际状态为准再确认一次。
+     */
+    private static boolean isFlightInProgress(MinecraftServer server, ShuttleRouteData route) {
+        RocketContraptionEntity rocket = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
+        return rocket != null && !NorthstarRocketAdapter.isLanded(rocket);
     }
 
     @Override

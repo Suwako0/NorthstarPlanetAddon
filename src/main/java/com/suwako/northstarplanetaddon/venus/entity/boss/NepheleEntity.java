@@ -4,6 +4,7 @@ import com.suwako.northstarplanetaddon.venus.fx.SkillFx;
 import com.suwako.northstarplanetaddon.venus.combat.WeakPoint;
 import com.suwako.northstarplanetaddon.venus.registry.ModEntities;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
+import com.suwako.northstarplanetaddon.venus.world.VenusWorldState;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -39,6 +40,8 @@ import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
+
+import static com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.SUMMON_TAG;
 
 /**
  * 涅斐勒，云鲸（设计草案 4.2 节）。
@@ -115,6 +118,12 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
     private int windupTicks;
     private int windupMove;
     private Vec3 diveDirection = Vec3.ZERO;
+    /** 云爆弹锁定的落点：在蓄力开始那一刻定格，玩家看着预警圈还有机会走开（WP-6.3）。 */
+    private Vec3 bombTarget = Vec3.ZERO;
+    /** 召唤上场的云帆鳐（用于计算同时存在数）。 */
+    private final java.util.List<java.util.UUID> summons = new java.util.ArrayList<>();
+    /** 同时存在的召唤物上限。 */
+    private static final int MAX_SUMMONS = 4;
 
     public NepheleEntity(EntityType<? extends NepheleEntity> type, Level level) {
         super(type, level, 4, 120.0F, BossEvent.BossBarColor.PURPLE);
@@ -204,7 +213,9 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
                 .add(Attributes.MAX_HEALTH, 520.0D)
                 .add(Attributes.ATTACK_DAMAGE, 8.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.35D)
-                .add(Attributes.FLYING_SPEED, 0.35D);
+                .add(Attributes.FLYING_SPEED, 0.35D)
+                // WP-6.3：ARMOR 归 0，减伤只由 BossDamagePipeline 的固定 20% 负责（消除双重减免）
+                .add(Attributes.ARMOR, 0.0D);
     }
 
     @Override
@@ -235,6 +246,14 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         if (this.windupTicks > 0) {
             this.windupTicks--;
             this.setDeltaMovement(this.getDeltaMovement().scale(0.8D));
+            // 云爆弹的落点预警：蓄力期间每 4 tick 在锁定点上画一圈收缩的云团
+            if (this.windupMove == 0 && this.windupTicks % 4 == 0 && this.level() instanceof ServerLevel serverLevel) {
+                double radius = CLOUD_BOMB_RADIUS * (this.windupTicks / (double) CLOUD_BOMB_WINDUP);
+                SkillFx.ring(serverLevel, ParticleTypes.CLOUD, this.bombTarget.x, this.bombTarget.y + 0.1D,
+                        this.bombTarget.z, Math.max(0.6D, radius), 28, 0.02D);
+                SkillFx.broadcast(serverLevel, ParticleTypes.SNOWFLAKE, this.bombTarget.x, this.bombTarget.y + 0.3D,
+                        this.bombTarget.z, 4, 0.3D, 0.1D, 0.3D, 0.0D);
+            }
             if (this.windupTicks == 0) {
                 this.executeWindup(target);
             }
@@ -271,6 +290,10 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
     private void startWindup(LivingEntity target, int ticks, int move) {
         this.windupTicks = ticks;
         this.windupMove = move;
+        if (move == 0) {
+            // 蓄力一开始就把落点定死：预警圈画在哪里，炸弹就落在哪里
+            this.bombTarget = target.position();
+        }
         this.playAction(move == 1 ? ACTION_DIVE : ACTION_BOMB, ticks);
         if (this.level() instanceof ServerLevel serverLevel) {
             // 前摇提示：白烟 / 云团（同时也是弱点暴露的视觉提示）
@@ -289,12 +312,12 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         }
     }
 
-    /** 云爆弹：落点 4 格圆内 8 点伤害。 */
+    /** 云爆弹：落点 4 格圆内 8 点伤害。落点是蓄力开始那一刻锁定的 {@link #bombTarget}。 */
     private void cloudBomb(LivingEntity target) {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        Vec3 center = target.position();
+        Vec3 center = this.bombTarget;
         AABB area = new AABB(center.add(-CLOUD_BOMB_RADIUS, -2.0D, -CLOUD_BOMB_RADIUS),
                 center.add(CLOUD_BOMB_RADIUS, 2.0D, CLOUD_BOMB_RADIUS));
         List<LivingEntity> victims = serverLevel.getEntitiesOfClass(LivingEntity.class, area,
@@ -333,30 +356,69 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
                 2.0F, 0.6F);
     }
 
-    /** 俯冲：沿直线 20 格，撞到的目标 16 点伤害。 */
+    /**
+     * 俯冲：沿直线分段推进（WP-6.3）。
+     *
+     * <p>原来直接 {@code setPos(end)} 一步跳 20 格 —— 会穿过山体、穿出云海浮空岛、
+     * 甚至把自己塞进实心方块里窒息。现在按 1 格步进做碰撞检测，撞到东西就停在最后一格安全位；
+     * 伤害用「扫过体积」一次性结算，避免同一目标被逐段反复打。</p>
+     */
     private void dive(LivingEntity target) {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        Vec3 end = this.position().add(this.diveDirection.scale(20.0D));
-        AABB path = this.getBoundingBox().expandTowards(this.diveDirection.scale(20.0D)).inflate(2.0D);
+        Vec3 direction = this.diveDirection.lengthSqr() > 1.0E-4D
+                ? this.diveDirection.normalize() : this.getLookAngle();
+        Vec3 start = this.position();
+        Vec3 end = start;
+        for (int step = 0; step < 20; step++) {
+            Vec3 candidate = end.add(direction.scale(1.0D));
+            if (candidate.y <= serverLevel.getMinBuildHeight() + 3.0D
+                    || candidate.y >= serverLevel.getMaxBuildHeight() - 3.0D) {
+                break;
+            }
+            net.minecraft.world.phys.AABB box = this.getBoundingBox().move(candidate.subtract(start));
+            if (!serverLevel.noCollision(this, box)) {
+                break;
+            }
+            end = candidate;
+        }
+        net.minecraft.world.phys.AABB path = this.getBoundingBox()
+                .expandTowards(end.subtract(start))
+                .inflate(2.0D);
         for (LivingEntity victim : serverLevel.getEntitiesOfClass(LivingEntity.class, path,
                 entity -> entity != this && entity.isAlive() && !(entity instanceof AbstractBossEntity))) {
             victim.hurt(serverLevel.damageSources().mobAttack(this), DIVE_DAMAGE);
         }
         this.setPos(end.x, end.y, end.z);
+        this.setDeltaMovement(Vec3.ZERO);
         SkillFx.broadcast(serverLevel, ParticleTypes.CLOUD, end.x, end.y, end.z, 40, 2.0D, 2.0D, 2.0D, 0.2D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.PHANTOM_SWOOP, SoundSource.HOSTILE,
                 3.0F, 0.6F);
     }
 
-    /** 召唤 3 只云帆鳐（第 2.4 节「枪械清场」职责的靶子）。 */
+    /** 召唤 3 只云帆鳐（第 2.4 节「枪械清场」职责的靶子），带同时存在数上限。 */
     private void summonRays() {
-        this.playAction(ACTION_SUMMON, 20);
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        for (int i = 0; i < 3; i++) {
+        int alive = 0;
+        for (java.util.UUID id : this.summons) {
+            net.minecraft.world.entity.Entity entity = serverLevel.getEntity(id);
+            if (entity != null && entity.isAlive()) {
+                alive++;
+            }
+        }
+        this.summons.removeIf(id -> {
+            net.minecraft.world.entity.Entity entity = serverLevel.getEntity(id);
+            return entity == null || !entity.isAlive();
+        });
+        if (alive >= MAX_SUMMONS) {
+            return;
+        }
+        this.playAction(ACTION_SUMMON, 20);
+        int count = Math.min(3, MAX_SUMMONS - alive);
+        for (int i = 0; i < count; i++) {
             var ray = ModEntities.CLOUD_RAY.get().create(serverLevel);
             if (ray == null) {
                 continue;
@@ -364,7 +426,10 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
             double angle = this.random.nextDouble() * Math.PI * 2.0D;
             ray.moveTo(this.getX() + Math.cos(angle) * 3.0D, this.getY() - 1.0D,
                     this.getZ() + Math.sin(angle) * 3.0D, this.random.nextFloat() * 360.0F, 0.0F);
+            // 召唤物打不死也刷不完：标记为「召唤」，死亡不掉落（见 CloudRayEntity#shouldDropLoot）
+            ray.addTag(SUMMON_TAG);
             serverLevel.addFreshEntity(ray);
+            this.summons.add(ray.getUUID());
         }
         SkillFx.broadcast(serverLevel, ParticleTypes.CLOUD, this.getX(), this.getY(), this.getZ(),
                 24, 3.0D, 1.0D, 3.0D, 0.05D);
@@ -380,6 +445,27 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         if (this.random.nextFloat() < 0.25F) {
             this.spawnAtLocation(new ItemStack(ModItems.AEROSTAT_CORE.get(), 1));
         }
+    }
+
+    /**
+     * 击杀涅斐勒 = 解锁「穿云下潜到金星地表」的权限（WP-6.4）。
+     *
+     * <p>标记落在 {@link com.suwako.northstarplanetaddon.venus.world.VenusWorldState}
+     * （主世界 SavedData），跨重启保留；没有它，玩家一重启就会被云海重新截留，等于进度清零。</p>
+     */
+    @Override
+    public void die(DamageSource source) {
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel serverLevel) {
+            VenusWorldState state = VenusWorldState.get(serverLevel);
+            if (!state.isNepheleDefeated()) {
+                state.setNepheleDefeated(true);
+                serverLevel.players().forEach(player -> player.displayClientMessage(
+                        net.minecraft.network.chat.Component.translatable(
+                                        "message.northstar_planet_addon.venus_surface_unlocked")
+                                .withStyle(net.minecraft.ChatFormatting.AQUA), false));
+            }
+        }
+        super.die(source);
     }
 
     @Override

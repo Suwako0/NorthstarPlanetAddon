@@ -3,6 +3,7 @@ package com.suwako.northstarplanetaddon.mars.event;
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
 
 import com.suwako.northstarplanetaddon.mars.MarsModule;
+import com.suwako.northstarplanetaddon.mars.registry.ModAttachments;
 import com.suwako.northstarplanetaddon.mars.registry.ModItems;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -54,18 +55,25 @@ public final class ArmorEvents {
      * <p>v1.13：以前是「每 200 tick 续一次 300 tick」—— 虽然事实上也常驻，但那是靠不断续期堆出来的，
      * HUD 上还会看到倒计时在跳。现在直接挂无限时长。</p>
      *
-     * <p>摘下时只清**无限时长**的那一条：玩家自己喝的夜视药水是有限时长，不能被连带删掉
-     * （唯一会被误删的情况是别人用指令直接给了无限夜视，README 已写明）。</p>
+     * <p><b>WP-5.3：用附件记录「这条无限夜视是不是我们加的」。</b>旧实现摘下头盔时只要看到
+     * 「一条无限时长的夜视」就删 —— 玩家自己喝的药水、指令或别的模组给的无限夜视会被连带删掉。
+     * 现在只有在 {@link ModAttachments#MOLTEN_CORE_NIGHT_VISION} 为 {@code true}（= 本模组真的调用过
+     * {@code addEffect}）时才移除，并同时把标记复位。</p>
      */
     private static void updateHelmetNightVision(Player player) {
-        MobEffectInstance current = player.getEffect(MobEffects.NIGHT_VISION);
         if (wears(player, EquipmentSlot.HEAD)) {
+            MobEffectInstance current = player.getEffect(MobEffects.NIGHT_VISION);
             if (current == null || !current.isInfiniteDuration() || current.getAmplifier() != 0) {
                 player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION,
                         MobEffectInstance.INFINITE_DURATION, 0, true, false, false));
+                // 只有「这条是本模组挂上的」才打标记：别人给的无限夜视我们不加标记、也不会去删
+                player.setData(ModAttachments.MOLTEN_CORE_NIGHT_VISION.get(), Boolean.TRUE);
             }
-        } else if (current != null && current.isInfiniteDuration()) {
+            return;
+        }
+        if (player.getData(ModAttachments.MOLTEN_CORE_NIGHT_VISION.get())) {
             player.removeEffect(MobEffects.NIGHT_VISION);
+            player.setData(ModAttachments.MOLTEN_CORE_NIGHT_VISION.get(), Boolean.FALSE);
         }
     }
 

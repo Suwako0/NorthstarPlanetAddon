@@ -12,41 +12,19 @@
                                    }
                 },
     "downfall":  0.5,
-    "features":  [
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ]
-                 ],
+    "features": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [ "northstar_planet_addon:lava_tube_city" ],
+        []
+    ],
     "has_precipitation":  false,
     "carvers":  {
 

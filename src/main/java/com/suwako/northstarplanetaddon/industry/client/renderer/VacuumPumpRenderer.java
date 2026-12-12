@@ -28,8 +28,9 @@ import net.minecraft.world.level.block.state.BlockState;
  *   <li>{@code vacuum_pump_rotor.json} —— 16 片叶轮 + 轮毂，只由本渲染器绘制。</li>
  * </ul>
  *
- * <p>转速来源是 Create 的「有效转速」：{@code |getSpeed()| > 0} 就转，与真空状态 / 缓存是否满无关。
- * 用 {@code status() == WORKING} 驱动会让叶轮在「缓存满 / 非真空」时突然冻结，看起来像机器卡住。</p>
+ * <p>转速来源是 Create 的「有效转速」：{@code |getSpeed()| > 0} 且开关开着就转，
+ * 与真空状态 / 缓存是否满无关。用 {@code status() == WORKING} 驱动会让叶轮在「缓存满 / 非真空」时
+ * 突然冻结，看起来像机器卡住；但开关关闭时机器确实不该动，所以那一层要单独挡掉。</p>
  */
 public class VacuumPumpRenderer implements BlockEntityRenderer<VacuumPumpBlockEntity> {
 
@@ -56,7 +57,9 @@ public class VacuumPumpRenderer implements BlockEntityRenderer<VacuumPumpBlockEn
         }
 
         float speed = blockEntity.getSpeed();
-        boolean powered = Math.abs(speed) > 0.001F;
+        // 「关机还转」的修复：开关关掉后机器不工作、也不消耗应力，叶轮却还按 getSpeed() 空转，
+        // 看起来像没关掉。所以旋转与否 = 有动力 <b>且</b> 开关开着；关着时停在固定角度。
+        boolean powered = Math.abs(speed) > 0.001F && blockEntity.isEnabled();
         float time = blockEntity.getLevel() == null
                 ? partialTick
                 : blockEntity.getLevel().getGameTime() + partialTick;

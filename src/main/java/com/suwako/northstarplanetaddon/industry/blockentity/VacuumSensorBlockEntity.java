@@ -1,6 +1,8 @@
 package com.suwako.northstarplanetaddon.industry.blockentity;
 
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.suwako.northstarplanetaddon.industry.block.VacuumSensorBlock;
+import com.suwako.northstarplanetaddon.industry.machine.GoggleText;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
 import com.suwako.northstarplanetaddon.industry.vacuum.LocalVacuumIndex;
 import com.suwako.northstarplanetaddon.industry.vacuum.VacuumApi;
@@ -15,6 +17,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
+import java.util.List;
+
 /**
  * 真空传感器方块实体。
  *
@@ -26,13 +30,23 @@ import net.minecraft.world.level.block.state.BlockState;
  *       给玩家在装真空装置之前试气密用。</li>
  * </ol>
  *
- * <p>刷新时机：每 10 tick 一次；另外 {@link LocalVacuumIndex#revision()} 变化（有装置 publish/withdraw）
- * 或邻块变化（{@link #requestImmediateCheck()}）时立刻补一次。</p>
+ * <p>刷新时机：探头判定（含红石推送）每 10 tick 一次，另外真空索引版本号变化
+ * （{@link LocalVacuumIndex#revision()}，有装置 publish/withdraw）或邻块变化
+ * （{@link #requestImmediateCheck()}）时立刻补一次。试气密的 BFS 诊断只喂护目镜读数，
+ * 单独降频到每 {@value #DIAGNOSTIC_INTERVAL_TICKS} tick（5 秒）一次，见 {@link #DIAGNOSTIC_INTERVAL_TICKS}。</p>
  */
-public class VacuumSensorBlockEntity extends BlockEntity {
+public class VacuumSensorBlockEntity extends BlockEntity implements IHaveGoggleInformation {
 
     /** 常规轮询间隔（tick）。 */
     private static final int CHECK_INTERVAL_TICKS = 10;
+    /**
+     * 试气密 BFS 的最小间隔（tick，= 5 秒）。
+     *
+     * <p>BFS 会泛洪整间屋子（上限 {@link #DIAGNOSTIC_CAPACITY} 格），比「探头那一格是不是真空」贵两个数量级。
+     * 它的唯一消费者是护目镜里的「空间大小 / 密闭诊断」读数，所以降频到 5 秒一次就够了；
+     * 真空索引版本号变化（有装置 publish/withdraw）时仍然立刻补一次。</p>
+     */
+    private static final int DIAGNOSTIC_INTERVAL_TICKS = 100;
     /** 试气密扫描的容量上限（取最高档位的 125 格）。 */
     private static final int DIAGNOSTIC_CAPACITY = 125;
 
@@ -40,6 +54,7 @@ public class VacuumSensorBlockEntity extends BlockEntity {
     private boolean vacuum;
     private int spaceSize;
     private int tickCounter;
+    private int diagnosticCounter;
     private long lastRevision = Long.MIN_VALUE;
     private boolean checkRequested = true;
 
@@ -53,9 +68,11 @@ public class VacuumSensorBlockEntity extends BlockEntity {
             return;
         }
         tickCounter++;
+        diagnosticCounter++;
         long revision = LocalVacuumIndex.revision();
+        boolean revisionChanged = revision != lastRevision;
         boolean due = tickCounter >= CHECK_INTERVAL_TICKS;
-        if (!due && !checkRequested && revision == lastRevision) {
+        if (!due && !checkRequested && !revisionChanged) {
             return;
         }
         if (due) {
@@ -63,7 +80,12 @@ public class VacuumSensorBlockEntity extends BlockEntity {
         }
         checkRequested = false;
         lastRevision = revision;
-        checkVacuum();
+        // 廉价部分（探头格是否真空 + 红石推送）按 10 tick 走；代价高的 BFS 只在版本号变化或降频到期时跑。
+        boolean withDiagnostics = revisionChanged || diagnosticCounter >= DIAGNOSTIC_INTERVAL_TICKS;
+        if (withDiagnostics) {
+            diagnosticCounter = 0;
+        }
+        checkVacuum(withDiagnostics);
     }
 
     /** 邻块变化 / 被放置时要求下一 tick 立刻复核一次。 */
@@ -71,7 +93,7 @@ public class VacuumSensorBlockEntity extends BlockEntity {
         checkRequested = true;
     }
 
-    private void checkVacuum() {
+    private void checkVacuum(boolean withDiagnostics) {
         Level level = this.level;
         if (level == null) {
             return;
@@ -105,7 +127,9 @@ public class VacuumSensorBlockEntity extends BlockEntity {
             setChanged();
         }
 
-        refreshDiagnostics(level);
+        if (withDiagnostics) {
+            refreshDiagnostics(level);
+        }
     }
 
     /**
@@ -180,6 +204,29 @@ public class VacuumSensorBlockEntity extends BlockEntity {
 
     public int spaceSize() {
         return spaceSize;
+    }
+
+    /**
+     * 工程师护目镜信息：探头那一格是不是真空 + 探头前方空间的密闭诊断结果。
+     *
+     * <p>传感器的读数服务端每 10 tick 刷一次，界面里看不到细粒度变化；护目镜直接把
+     * 「探头格」和「空间大小」报出来，方便贴着墙试气密时逐格排查。</p>
+     */
+    @Override
+    public boolean addToGoggleTooltip(List<net.minecraft.network.chat.Component> tooltip, boolean isPlayerSneaking) {
+        GoggleText.header(tooltip, "block.northstar_planet_addon.vacuum_sensor");
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.sensor.vacuum",
+                net.minecraft.network.chat.Component.translatable(vacuum
+                        ? "northstar_planet_addon.industry.goggles.sensor.vacuum.yes"
+                        : "northstar_planet_addon.industry.goggles.sensor.vacuum.no"));
+        BlockPos probe = probePos();
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.sensor.probe",
+                probe.getX(), probe.getY(), probe.getZ());
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.sensor.space", spaceSize);
+        if (status != VacuumStatus.WORKING) {
+            GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.sensor.hint");
+        }
+        return true;
     }
 
     @Override

@@ -12,8 +12,13 @@ displayName="${mod_name}"
 authors="${mod_authors}"
 description="${mod_description}"
 
-# 本模组只有一个 Mixin 配置，里面登记了月球与水星模块的 5 个 Mixin。
-# 开发运行（ModDev 从类目录加载）靠这一段登记；成品 jar 另外走 manifest 的 MixinConfigs。
+# 三个 Mixin 配置：
+#   moon     —— BiomeSource / MultiNoiseBiomeSource 的字段桥接（月球与水星**共用这一份**，
+#               两套方法前缀 nma 与 mna 都在里面）
+#   mercury  —— 只剩 PlayerExhaustionMixin（沐浴阳光时饥饿消耗 ×0.4）
+#   industry —— NorthstarOxygenMixin（局部真空 = 无氧）
+# 开发运行（ModDev 从类目录加载）靠这三段登记；成品 jar 另外走 manifest 的 MixinConfigs。
+# 注意：本文件是 Groovy 模板，注释里也不能出现「美元号 + 花括号」或「美元号 + 斜杠」的写法。
 [[mixins]]
 config="northstar_planet_addon.moon.mixins.json"
 
@@ -38,7 +43,14 @@ versionRange="${minecraft_version_range}"
 ordering="AFTER"
 side="BOTH"
 
-# 北极星重制版：四个星球模块的目标维度、方块与群系都来自它。
+# 北极星重制版：五条内容线光顾的维度、方块与群系都来自它。
+#   - 月球：northstar:moon 的月林 / 露天温泉群系、温泉与梦眠月鹿；
+#   - 水星：northstar:mercury 的干涸海床、太阳风暴与**三 Boss**（信使·墨丘利 mercurius /
+#     双面·雅努斯 janus / 灼阳鱼王 blazing_sunfish_king）；
+#   - 火星：northstar:mars 的三个群系、沙尘暴与熔核巨像·阿瑞斯；
+#   - 金星：northstar:venus 地表（与云海互通）；
+#   - 工业：Northstar 火箭实体（RocketContraptionEntity / 挂载存储 / 燃料口径）与 NorthstarOxygen
+#     的氧气判定 —— 自动航线与局部真空都建在它们上面。
 [[dependencies.${mod_id}]]
 modId="northstar"
 type="required"
@@ -46,8 +58,9 @@ versionRange="${northstar_version_range}"
 ordering="AFTER"
 side="BOTH"
 
-# Create：火星模块的机械腐蚀玩法与金星模块的气动 / 动力机器需要它
-# （北极星本身也强制依赖 Create 6）。
+# Create：火星模块的机械腐蚀玩法与星核炮摧毁动力方块，
+# 以及 industry 工业线的应力机器（真空泵 / 钛离心机 / 纯净集矿器）、
+# 火箭装卸平台的物品保险库挂载存储与工程护目镜信息都需要它（北极星本身也强制依赖 Create 6）。
 [[dependencies.${mod_id}]]
 modId="create"
 type="required"

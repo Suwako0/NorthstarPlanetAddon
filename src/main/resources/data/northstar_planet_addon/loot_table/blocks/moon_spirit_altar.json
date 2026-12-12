@@ -8,6 +8,13 @@
       "conditions": [
         {
           "condition": "minecraft:survives_explosion"
+        },
+        {
+          "condition": "minecraft:block_state_property",
+          "block": "northstar_planet_addon:moon_spirit_altar",
+          "properties": {
+            "active": "true"
+          }
         }
       ],
       "entries": [

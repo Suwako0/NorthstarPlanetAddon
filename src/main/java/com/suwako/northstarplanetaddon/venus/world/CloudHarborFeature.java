@@ -133,6 +133,9 @@ public class CloudHarborFeature extends Feature<NoneFeatureConfiguration> {
             if (deacon != null) {
                 deacon.moveTo(origin.getX() + 0.5D, baseY + 1.0D, origin.getZ() + 0.5D,
                         random.nextFloat() * 360.0F, 0.0F);
+                // 云港守卫必须手持压力锤：不装备的话「压力锤震荡波 → Boss 过载」那条路径永远不会被走到，
+                // 玩家也就拿不到任何一个「机制性过载」的来源（WP-6.1）。
+                deacon.equipPressureHammer();
                 level.addFreshEntity(deacon);
             }
         }

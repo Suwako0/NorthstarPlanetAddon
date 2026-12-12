@@ -39,6 +39,17 @@ public class AcidJellyEntity extends PathfinderMob {
         this.setNoGravity(true);
     }
 
+    /**
+     * 由 Boss 召唤出来的个体不掉战利品（WP-6.3）。
+     *
+     * <p>否则阿佛洛狄忒每一次召唤都在免费发放酸囊与硫晶 —— 打不过 Boss 也能靠拖时间刷材料。</p>
+     */
+    @Override
+    protected boolean shouldDropLoot() {
+        return !this.getTags().contains(
+                com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.SUMMON_TAG);
+    }
+
     @Override
     protected net.minecraft.world.entity.ai.navigation.PathNavigation createNavigation(Level level) {
         return new FlyingPathNavigation(this, level);

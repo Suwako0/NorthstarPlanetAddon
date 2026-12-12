@@ -14,6 +14,7 @@ import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.damagesource.DamageSource;
@@ -33,6 +34,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -274,6 +276,17 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
 
     // ================================================================== 破防入口
     /**
+     * 撞碎一枚钨锚钉：破块 + 音效。
+     *
+     * <p>冲刺的两条判定路径（位移包络箱扫描 / 双高度射线）共用这里，保证「碎了就是碎了」
+     * 只有一种表现。</p>
+     */
+    void shatterAnchorPin(Level level, BlockPos pos) {
+        level.destroyBlock(pos, false);
+        level.playSound(null, pos, MNASounds.MERCURIUS_STUN.get(), SoundSource.BLOCKS, 1.2F, 1.4F);
+    }
+
+    /**
      * 冲刺撞上硬东西：中断冲刺、硬直 2 秒、进入破防，并把冲刺冷却重置。
      *
      * @param anchorPin true = 撞的是玩家放的钨锚钉（锚钉碎裂）；false = 撞场地围墙 / 硬方块
@@ -369,6 +382,10 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
         if (this.getPhase() < 2 || !this.isSkillReady("steal")) {
             return;
         }
+        // 手里已经攥着一件就不许再偷：否则连着两次冲刺会把上一件覆盖掉（物品凭空消失）。
+        if (!this.stolenItem.isEmpty()) {
+            return;
+        }
         ItemStack main = player.getMainHandItem();
         if (main.isEmpty()) {
             return;
@@ -393,6 +410,19 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
         this.stolenItem = ItemStack.EMPTY;
         this.stolenOwner = null;
         this.stolenExpiry = 0L;
+    }
+
+    /**
+     * 脱战重置：先把偷来的东西还回地面（WP-4.1）。
+     *
+     * <p>原来只有 {@link #die} 会吐，脱战重置直接把 {@code stolenItem} 丢在字段里没人管 ——
+     * 玩家的主手物品就此蒸发，而 Boss 回到满血继续打。重置时必须一起还。</p>
+     */
+    @Override
+    protected void resetEncounter() {
+        this.dropStolenItem();
+        this.setSkillCooldown("steal", 0);
+        super.resetEncounter();
     }
 
     @Override
@@ -458,6 +488,10 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
         private static final double DASH_SPEED = 1.4D;
         private static final int DASH_TICKS = 8;
         private static final float DASH_DAMAGE = 12.0F;
+        /** 腰 / 脚两个采样高度（从脚底算起）。 */
+        private static final double[] DASH_RAY_HEIGHTS = {0.4D, 1.5D};
+        /** 包络箱外扩容差：贴边擦过的锚钉也要算撞上。 */
+        private static final double ANCHOR_SWEEP_INFLATE = 0.2D;
         private static final DustParticleOptions WARNING_DUST =
                 new DustParticleOptions(new Vector3f(1.0F, 0.16F, 0.10F), 1.1F);
 
@@ -528,22 +562,36 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
                 return;
             }
             Level level = this.mercurius.level();
-            // 逐格 raycast：冲刺不穿墙（设计案第 9 章「冲刺穿墙」风险项）
-            Vec3 from = this.mercurius.getEyePosition();
-            Vec3 to = from.add(this.direction.scale(DASH_SPEED));
-            BlockHitResult blockHit = level.clip(new ClipContext(from, to,
-                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.mercurius));
-            if (blockHit.getType() != HitResult.Type.MISS) {
+            Vec3 step = this.direction.scale(DASH_SPEED);
+
+            // 1) 位移包络箱逐格扫钨锚钉：锚钉是一格高的细柱，纯射线会从它上面/旁边漏过去，
+            //    「撞钉必硬直」的验收项就变成了运气。
+            BlockPos pin = this.findAnchorPin(level, step);
+            if (pin != null) {
+                this.mercurius.shatterAnchorPin(level, pin);
+                this.mercurius.onDashImpact(true);
+                return;
+            }
+
+            // 2) 腰 / 脚两个高度各打一条射线：冲刺不穿墙（设计案第 9 章「冲刺穿墙」风险项），
+            //    但只用眼高一条射线会漏掉一格高的矮墙与台阶。
+            for (double height : DASH_RAY_HEIGHTS) {
+                Vec3 from = this.mercurius.position().add(0.0D, height, 0.0D);
+                Vec3 to = from.add(step);
+                BlockHitResult blockHit = level.clip(new ClipContext(from, to,
+                        ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this.mercurius));
+                if (blockHit.getType() == HitResult.Type.MISS) {
+                    continue;
+                }
                 BlockPos pos = blockHit.getBlockPos();
                 BlockState state = level.getBlockState(pos);
                 if (state.is(MNABlocks.TUNGSTEN_ANCHOR_PIN.get())) {
-                    level.destroyBlock(pos, false);
-                    level.playSound(null, pos, MNASounds.MERCURIUS_STUN.get(), SoundSource.BLOCKS, 1.2F, 1.4F);
-                } else if (!state.isAir()) {
-                    this.mercurius.onDashImpact(false);
-                    return;
+                    this.mercurius.shatterAnchorPin(level, pos);
+                } else if (state.isAir()) {
+                    continue;
                 }
-                this.mercurius.onDashImpact(true);
+                // 撞钉与撞墙都算「撞上硬东西」，区别只在锚钉会碎、冷却更短。
+                this.mercurius.onDashImpact(state.is(MNABlocks.TUNGSTEN_ANCHOR_PIN.get()));
                 return;
             }
 
@@ -558,8 +606,36 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
                 player.hurtMarked = true;
                 this.mercurius.trySteal(player);
             }
-            this.mercurius.move(MoverType.SELF, this.direction.scale(DASH_SPEED));
+            this.mercurius.move(MoverType.SELF, step);
             this.mercurius.faceTarget(target);
+        }
+
+        /**
+         * 在「当前碰撞箱 ∪ 这一 tick 的位移」这个包络箱里逐格找钨锚钉。
+         *
+         * <p>只扫这一步的包络（约 3×3×3 格），不是全场搜索 —— 冲刺每 tick 一次，成本必须可忽略。</p>
+         */
+        @Nullable
+        private BlockPos findAnchorPin(Level level, Vec3 step) {
+            AABB sweep = this.mercurius.getBoundingBox().expandTowards(step).inflate(ANCHOR_SWEEP_INFLATE);
+            int minX = Mth.floor(sweep.minX);
+            int maxX = Mth.floor(sweep.maxX);
+            int minY = Mth.floor(sweep.minY);
+            int maxY = Mth.floor(sweep.maxY);
+            int minZ = Mth.floor(sweep.minZ);
+            int maxZ = Mth.floor(sweep.maxZ);
+            BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+            for (int x = minX; x <= maxX; x++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    for (int y = minY; y <= maxY; y++) {
+                        cursor.set(x, y, z);
+                        if (level.getBlockState(cursor).is(MNABlocks.TUNGSTEN_ANCHOR_PIN.get())) {
+                            return cursor.immutable();
+                        }
+                    }
+                }
+            }
+            return null;
         }
     }
 

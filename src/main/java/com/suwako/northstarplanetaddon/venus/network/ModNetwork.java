@@ -16,6 +16,8 @@ public final class ModNetwork {
     public static void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar("1");
         registrar.playToClient(BarometerPayload.TYPE, BarometerPayload.CODEC, BarometerPayload::handle);
+        // 硫酸季风状态（WP-6.4）：客户端雾效 / 倒计时读这份包
+        registrar.playToClient(AcidMonsoonPayload.TYPE, AcidMonsoonPayload.CODEC, AcidMonsoonPayload::handle);
     }
 
     private ModNetwork() {

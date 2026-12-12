@@ -46,21 +46,21 @@ public final class ModBlocks {
             () -> new PhosphorosCropBlock(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_BROWN).noCollission().randomTicks()
                     .instabreak().sound(SoundType.CROP), () -> ModItems.GIANT_FUNGUS_SPORE.get(),
-                    () -> ModItems.FUNGUS_FIBER.get(), 2, 4, 12));
+                    () -> ModItems.FUNGUS_FIBER.get(), 12));
 
     /** Acid vegetable crop: 12 min, harvests acid-pickled vegetable. */
     public static final DeferredBlock<PhosphorosCropBlock> ACID_VEGETABLE_CROP =
             BLOCKS.register("acid_vegetable_crop", () -> new PhosphorosCropBlock(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_LIGHT_GREEN).noCollission().randomTicks()
                     .instabreak().sound(SoundType.CROP), () -> ModItems.ACID_VEGETABLE_SEEDS.get(),
-                    () -> ModItems.ACID_VEGETABLE.get(), 2, 2, 18));
+                    () -> ModItems.ACID_VEGETABLE.get(), 18));
 
     /** Cloud algae crop: 6 min, harvests cloud algae jelly. */
     public static final DeferredBlock<PhosphorosCropBlock> CLOUD_ALGAE_CROP =
             BLOCKS.register("cloud_algae_crop", () -> new PhosphorosCropBlock(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_CYAN).noCollission().randomTicks()
                     .instabreak().sound(SoundType.CROP), () -> ModItems.CLOUD_ALGAE_SPORE.get(),
-                    () -> ModItems.CLOUD_ALGAE_JELLY.get(), 3, 3, 9));
+                    () -> ModItems.CLOUD_ALGAE_JELLY.get(), 9));
 
     private ModBlocks() {
     }

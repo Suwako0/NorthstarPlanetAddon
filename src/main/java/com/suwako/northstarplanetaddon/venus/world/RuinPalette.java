@@ -53,6 +53,10 @@ public final class RuinPalette {
     /**
      * Generic trim pass: corner lanterns on chains, a glass band and grated vents.
      * Applied after the main layout so every ruin gets the same finish.
+     *
+     * <p>WP-6.4：这里原来无条件 setBlock，等于沿着 radius-1 的方环<b>把建筑内部的墙、箱子、
+     * 机器位全部换成玻璃/格栅/铜线</b>（观测塔、云港、熔管城都中招）。现在只往空气里补装饰：
+     * 目标位置必须是空气，链条/灯笼还要求上方有实心方块可挂。</p>
      */
     public static void detail(WorldGenLevel level, BlockPos origin, int radius, int wallHeight) {
         int[][] corners = {
@@ -61,22 +65,38 @@ public final class RuinPalette {
         };
         for (int[] corner : corners) {
             BlockPos top = origin.offset(corner[0], wallHeight + 2, corner[1]);
+            if (!isAir(level, top)) {
+                continue;
+            }
             level.setBlock(top, CHAIN, 2);
             level.setBlock(top.below(), LANTERN, 2);
         }
-        // 玻璃带 + 铜格栅通风口
+        // 玻璃带 + 铜格栅通风口（只在空位上开窗，不动内部）
         for (int i = -radius + 2; i <= radius - 2; i++) {
             if (Math.floorMod(i, 3) != 0) {
                 continue;
             }
-            level.setBlock(origin.offset(i, 2, -radius + 1), GLASS, 2);
-            level.setBlock(origin.offset(i, 2, radius - 1), GLASS, 2);
-            level.setBlock(origin.offset(-radius + 1, 2, i), GRATE, 2);
-            level.setBlock(origin.offset(radius - 1, 2, i), GRATE, 2);
+            setIfAir(level, origin.offset(i, 2, -radius + 1), GLASS);
+            setIfAir(level, origin.offset(i, 2, radius - 1), GLASS);
+            setIfAir(level, origin.offset(-radius + 1, 2, i), GRATE);
+            setIfAir(level, origin.offset(radius - 1, 2, i), GRATE);
         }
-        // 地面铜线
+        // 地面铜线：只在「下面是实心、自己是空气」的位置铺
         for (int i = -radius + 2; i <= radius - 2; i++) {
-            level.setBlock(origin.offset(i, 0, 0), COPPER, 2);
+            BlockPos pos = origin.offset(i, 0, 0);
+            if (isAir(level, pos) && !isAir(level, pos.below())) {
+                level.setBlock(pos, COPPER, 2);
+            }
+        }
+    }
+
+    private static boolean isAir(WorldGenLevel level, BlockPos pos) {
+        return level.isStateAtPosition(pos, state -> state.isAir());
+    }
+
+    private static void setIfAir(WorldGenLevel level, BlockPos pos, BlockState state) {
+        if (isAir(level, pos)) {
+            level.setBlock(pos, state, 2);
         }
     }
 

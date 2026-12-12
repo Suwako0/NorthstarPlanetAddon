@@ -5,10 +5,60 @@
     {
       "rolls": 1.0,
       "bonus_rolls": 0.0,
-      "conditions": [ { "condition": "minecraft:survives_explosion" } ],
+      "conditions": [
+        { "condition": "minecraft:survives_explosion" },
+        {
+          "condition": "minecraft:block_state_property",
+          "block": "northstar_planet_addon:acid_vegetable_crop",
+          "properties": { "age": "3" }
+        }
+      ],
       "entries": [
-        { "type": "minecraft:item", "name": "northstar_planet_addon:acid_vegetable",
-          "functions": [ { "function": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 2, "max": 2 } } ] },
+        {
+          "type": "minecraft:item",
+          "name": "northstar_planet_addon:acid_vegetable",
+          "functions": [
+            { "function": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 2, "max": 2 } }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1.0,
+      "bonus_rolls": 0.0,
+      "conditions": [
+        { "condition": "minecraft:survives_explosion" },
+        {
+          "condition": "minecraft:block_state_property",
+          "block": "northstar_planet_addon:acid_vegetable_crop",
+          "properties": { "age": "3" }
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "name": "northstar_planet_addon:acid_vegetable_seeds",
+          "functions": [
+            { "function": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 2 } }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1.0,
+      "bonus_rolls": 0.0,
+      "conditions": [
+        { "condition": "minecraft:survives_explosion" },
+        {
+          "condition": "minecraft:inverted",
+          "term": {
+            "condition": "minecraft:block_state_property",
+            "block": "northstar_planet_addon:acid_vegetable_crop",
+            "properties": { "age": "3" }
+          }
+        }
+      ],
+      "entries": [
         { "type": "minecraft:item", "name": "northstar_planet_addon:acid_vegetable_seeds" }
       ]
     }

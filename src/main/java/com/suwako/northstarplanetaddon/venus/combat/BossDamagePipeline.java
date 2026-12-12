@@ -150,7 +150,7 @@ public final class BossDamagePipeline {
         }
 
         // ------------------------------------------------ 7. 弱点 / 过载
-        Vec3 hitPosition = hitPosition(source, attacker);
+        Vec3 hitPosition = hitPosition(boss, source, attacker, kind);
         if (hitPosition != null && boss.tryHitWeakPoint(hitPosition, attacker, kind)) {
             note += "+weakPoint";
         }
@@ -164,12 +164,24 @@ public final class BossDamagePipeline {
     }
 
     /**
-     * 命中位置：优先用弹丸 / 直接实体的位置（散弹多弹丸各自判定），
-     * 其次用攻击者眼睛位置（近战）。
+     * 命中位置。
+     *
+     * <p>WP-6.3：近战原来直接返回 {@code attacker.position()} —— 那是<b>脚底</b>。弱点球装在胸口/肩上，
+     * 于是「贴脸砍弱点」永远判定失败，只有弹道（用弹丸位置）能吃到弱点加成。
+     * 现在近战改为「玩家视线与 Boss 碰撞箱求交」，取交点为命中点；求不到交点时退到 Boss 躯干中心。</p>
      */
     @Nullable
-    private static Vec3 hitPosition(DamageSource source, @Nullable LivingEntity attacker) {
+    private static Vec3 hitPosition(AbstractBossEntity boss, DamageSource source,
+                                    @Nullable LivingEntity attacker, DamageKind kind) {
         Entity direct = source.getDirectEntity();
+        boolean melee = kind == DamageKind.MELEE && attacker instanceof Player;
+        if (melee) {
+            Player player = (Player) attacker;
+            Vec3 start = player.getEyePosition();
+            Vec3 end = start.add(player.getLookAngle().scale(6.0D));
+            java.util.Optional<Vec3> intersection = boss.getBoundingBox().inflate(0.35D).clip(start, end);
+            return intersection.orElseGet(() -> boss.position().add(0.0D, boss.getBbHeight() * 0.55D, 0.0D));
+        }
         if (direct != null) {
             return direct.position();
         }

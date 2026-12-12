@@ -15,6 +15,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
@@ -29,6 +32,8 @@ import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * 月灵石坛 / Moon Spirit Altar —— 把「月灵丹药」的服用次数还给你。
@@ -130,6 +135,15 @@ public class MoonSpiritAltarBlock extends BaseEntityBlock {
         }
         message(player, "block." + MoonModule.NAMESPACE + ".moon_spirit_altar.blessed", ChatFormatting.AQUA);
         return InteractionResult.CONSUME;
+    }
+
+    /** 石坛机制写进方块物品的 tooltip：赐福只能续一次服用资格，用完即失活。 */
+    @Override
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context,
+                                List<Component> tooltip, TooltipFlag flag) {
+        tooltip.add(Component.translatable("tooltip.northstar_planet_addon.moon_spirit_altar")
+                .withStyle(ChatFormatting.GRAY));
+        super.appendHoverText(stack, context, tooltip, flag);
     }
 
     private static void message(Player player, String key, ChatFormatting style) {

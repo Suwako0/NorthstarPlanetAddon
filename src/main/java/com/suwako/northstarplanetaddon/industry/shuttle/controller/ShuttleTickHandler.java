@@ -10,6 +10,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -45,7 +46,10 @@ public final class ShuttleTickHandler {
             return;
         }
 
-        for (ShuttleRouteData route : data.routes()) {
+        // 注意：状态机在清理航线时会把航线从 SavedData 里删掉（控制器被拆 / 落地后延迟清理），
+        // 所以这里迭代的是**快照**。直接 for-each {@code data.routes()} 会在删除后抛
+        // ConcurrentModificationException，把整个服务端 tick 打断。
+        for (ShuttleRouteData route : new ArrayList<>(data.routes())) {
             ShuttleRuntime runtime = runtimeOf(route.routeId());
             try {
                 ShuttleStateMachine.tick(server, data, route, runtime);

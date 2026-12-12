@@ -37,10 +37,26 @@ public class CloudHookItem extends Item {
             return InteractionResultHolder.success(stack);
         }
 
-        HitResult hit = player.pick(RANGE, 0.0F, false);
+        // WP-6.2：player.pick() 只返回方块命中，生物分支永远进不去。
+        // 先用方块射线截断距离，再用 ProjectileUtil 做实体射线。
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        Vec3 end = eye.add(look.scale(RANGE));
+        BlockHitResult blockHit = level.clip(new net.minecraft.world.level.ClipContext(eye, end,
+                net.minecraft.world.level.ClipContext.Block.COLLIDER,
+                net.minecraft.world.level.ClipContext.Fluid.NONE, player));
+        if (blockHit.getType() != HitResult.Type.MISS) {
+            end = blockHit.getLocation();
+        }
+        net.minecraft.world.phys.AABB searchBox = player.getBoundingBox().expandTowards(look.scale(RANGE)).inflate(1.0D);
+        EntityHitResult entityHit = net.minecraft.world.entity.projectile.ProjectileUtil.getEntityHitResult(
+                level, player, eye, end, searchBox,
+                candidate -> candidate instanceof LivingEntity living && living != player
+                        && living.isAlive() && !living.isSpectator()
+                        && !(candidate instanceof com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity));
         boolean used = false;
 
-        if (hit instanceof EntityHitResult entityHit && entityHit.getEntity() instanceof LivingEntity target) {
+        if (entityHit != null && entityHit.getEntity() instanceof LivingEntity target) {
             Vec3 pull = player.position().subtract(target.position());
             Vec3 direction = pull.lengthSqr() > 0.01D ? pull.normalize() : Vec3.ZERO;
             target.setDeltaMovement(direction.x * 0.9D, 0.35D, direction.z * 0.9D);
@@ -51,13 +67,19 @@ public class CloudHookItem extends Item {
                         target.getDeltaMovement().z);
             }
             used = true;
-        } else if (hit instanceof BlockHitResult blockHit && blockHit.getType() == HitResult.Type.BLOCK) {
+        } else if (blockHit.getType() == HitResult.Type.BLOCK) {
             Vec3 pull = Vec3.atCenterOf(blockHit.getBlockPos()).subtract(player.position());
             Vec3 direction = pull.normalize();
             player.setDeltaMovement(direction.x * 1.2D, Math.max(0.45D, direction.y * 1.2D + 0.2D),
                     direction.z * 1.2D);
             player.hasImpulse = true;
+            // 抓钩位移是「被拉过去」：清零 fallDistance 并补 hurtMarked，否则客户端不应用速度，
+            // 而且到顶后照常吃满坠落伤害。
             player.fallDistance = 0.0F;
+            player.hurtMarked = true;
+            // 落点减免：抓钩是「被拉上去」，不该再摔一次
+            player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                    net.minecraft.world.effect.MobEffects.SLOW_FALLING, 60, 0, false, false, false));
             used = true;
         }
 

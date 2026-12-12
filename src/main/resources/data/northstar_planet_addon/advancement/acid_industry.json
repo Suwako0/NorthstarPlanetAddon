@@ -1,33 +1,34 @@
 {
-    "criteria":  {
-                     "inv":  {
-                                 "trigger":  "minecraft:inventory_changed",
-                                 "conditions":  {
-                                                    "items":  [
-                                                                  {
-                                                                      "items":  "northstar_planet_addon:acid_proof_alloy_plate",
-                                                                      "count":  {
-                                                                                    "min":  4
-                                                                                }
-                                                                  }
-                                                              ]
-                                                }
-                             }
-                 },
-    "parent":  "northstar_planet_addon:root",
-    "display":  {
-                    "description":  {
-                                        "translate":  "advancement.northstar_planet_addon.acid_industry.description"
-                                    },
-                    "show_toast":  true,
-                    "icon":  {
-                                 "id":  "northstar_planet_addon:acid_proof_alloy_plate",
-                                 "count":  1
-                             },
-                    "announce_to_chat":  true,
-                    "title":  {
-                                  "translate":  "advancement.northstar_planet_addon.acid_industry.title"
-                              },
-                    "frame":  "goal"
-                }
+  "display": {
+    "icon": {
+      "id": "northstar_planet_addon:acid_proof_alloy_plate",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.northstar_planet_addon.acid_industry.title"
+    },
+    "description": {
+      "translate": "advancement.northstar_planet_addon.acid_industry.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "northstar_planet_addon:arrival",
+  "criteria": {
+    "inv": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "northstar_planet_addon:acid_proof_alloy_plate",
+            "count": {
+              "min": 4
+            }
+          }
+        ]
+      }
+    }
+  }
 }

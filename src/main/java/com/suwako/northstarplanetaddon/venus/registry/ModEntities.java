@@ -91,9 +91,15 @@ public final class ModEntities {
                     .clientTrackingRange(8)
                     .build("spore_walker"));
 
+    /**
+     * 菌伞蛾（第 5 章 #3）：8 HP / 无伤害 / 速度 0.3（飞行）。
+     *
+     * <p>{@link MobCategory#CREATURE}：与 {@code fungal_forest.json} 的 {@code spawners.creature}
+     * 桶保持一致（原来是 AMBIENT，群系把权重写进 creature 桶，两边对不上就永远刷不出）。</p>
+     */
     public static final DeferredHolder<EntityType<?>, EntityType<MushroomMothEntity>> MUSHROOM_MOTH =
             ENTITY_TYPES.register("mushroom_moth", () -> EntityType.Builder
-                    .of(MushroomMothEntity::new, MobCategory.AMBIENT)
+                    .of(MushroomMothEntity::new, MobCategory.CREATURE)
                     .sized(0.7F, 0.6F)
                     .eyeHeight(0.4F)
                     .clientTrackingRange(8)

@@ -9,8 +9,12 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.LevelChunk;
+
+import java.util.Map;
 
 /**
  * 云图仪（设计草案 6.3 节）：显示 64 格内结构方向；集齐 12 条云图残页后显示宝箱位置。
@@ -46,25 +50,43 @@ public class CloudChartItem extends Item {
         BlockPos nearest = null;
         double nearestDistance = Double.MAX_VALUE;
         int containers = 0;
-        for (BlockPos pos : BlockPos.betweenClosed(
-                playerPos.offset(-SCAN_RADIUS, -32, -SCAN_RADIUS),
-                playerPos.offset(SCAN_RADIUS, 32, SCAN_RADIUS))) {
-            var state = level.getBlockState(pos);
-            boolean interesting = state.is(Blocks.CHEST) || state.is(Blocks.BARREL)
-                    || state.is(com.suwako.northstarplanetaddon.common.ModRefs.tungstenBlock())
-                    || state.is(com.suwako.northstarplanetaddon.venus.registry.ModBlocks.SULFUR_CRYSTAL_BLOCK.get());
-            if (!interesting) {
-                continue;
-            }
-            if (state.is(Blocks.CHEST) || state.is(Blocks.BARREL)) {
-                containers++;
-            }
-            double distance = pos.distSqr(playerPos);
-            if (distance < nearestDistance) {
-                nearestDistance = distance;
-                nearest = pos.immutable();
+
+        // WP-6.1：原来用 BlockPos.betweenClosed 扫 129×65×129 = 1,081,665 格并逐格 getBlockState，
+        // 一次右键就把主线程卡住几百毫秒。现在只遍历扫描半径覆盖到的**已加载区块**的
+        // blockEntities 集合 —— 箱子 / 木桶本身就是方块实体，一个都不漏，而空区块的代价是 0。
+        int chunkRadius = (SCAN_RADIUS + 15) / 16;
+        int minY = playerPos.getY() - SCAN_RADIUS / 2;
+        int maxY = playerPos.getY() + SCAN_RADIUS / 2;
+        ChunkPos center = new ChunkPos(playerPos);
+        for (int cx = -chunkRadius; cx <= chunkRadius; cx++) {
+            for (int cz = -chunkRadius; cz <= chunkRadius; cz++) {
+                int chunkX = center.x + cx;
+                int chunkZ = center.z + cz;
+                if (!level.hasChunk(chunkX, chunkZ)) {
+                    continue;
+                }
+                LevelChunk chunk = level.getChunk(chunkX, chunkZ);
+                for (Map.Entry<BlockPos, ?> entry : chunk.getBlockEntities().entrySet()) {
+                    BlockPos pos = entry.getKey();
+                    if (pos.getY() < minY || pos.getY() > maxY) {
+                        continue;
+                    }
+                    var state = level.getBlockState(pos);
+                    if (!state.is(Blocks.CHEST) && !state.is(Blocks.BARREL)) {
+                        continue;
+                    }
+                    containers++;
+                    double distance = pos.distSqr(playerPos);
+                    if (distance < nearestDistance) {
+                        nearestDistance = distance;
+                        nearest = pos.immutable();
+                    }
+                }
             }
         }
+
+        // 即使这次没扫到东西也进冷却：扫描本身有成本，连点云图仪等于连点主线程。
+        player.getCooldowns().addCooldown(this, 80);
 
         if (nearest == null) {
             player.displayClientMessage(Component.translatable("message.northstar_planet_addon.chart_none", SCAN_RADIUS)
@@ -88,14 +110,26 @@ public class CloudChartItem extends Item {
         return InteractionResultHolder.success(stack);
     }
 
+    /**
+     * 方向文案：南北 / 东西两段各自从语言文件取，中间直接拼。
+     *
+     * <p>中文拼出「东北」，英文拼出「NE」，都不需要为 8 个方向各写一条键；
+     * 距离太近（&lt; 4 格）时两段都为空，退回语言文件里的「脚下 / here」。</p>
+     */
     private static String describeDirection(BlockPos from, BlockPos to) {
         int dx = to.getX() - from.getX();
         int dz = to.getZ() - from.getZ();
-        String ns = Math.abs(dz) < 4 ? "" : (dz > 0 ? "南" : "北");
-        String ew = Math.abs(dx) < 4 ? "" : (dx > 0 ? "东" : "西");
-        String horizontal = ns + ew;
+        String northSouth = Math.abs(dz) < 4 ? ""
+                : Component.translatable(dz > 0
+                ? "message.northstar_planet_addon.chart.direction.s"
+                : "message.northstar_planet_addon.chart.direction.n").getString();
+        String eastWest = Math.abs(dx) < 4 ? ""
+                : Component.translatable(dx > 0
+                ? "message.northstar_planet_addon.chart.direction.e"
+                : "message.northstar_planet_addon.chart.direction.w").getString();
+        String horizontal = northSouth + eastWest;
         if (horizontal.isEmpty()) {
-            return "脚下";
+            return Component.translatable("message.northstar_planet_addon.chart.direction.here").getString();
         }
         return horizontal;
     }

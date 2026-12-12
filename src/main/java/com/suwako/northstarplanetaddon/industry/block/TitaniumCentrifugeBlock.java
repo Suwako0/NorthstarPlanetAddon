@@ -26,7 +26,7 @@ import net.minecraft.world.phys.BlockHitResult;
 /**
  * 钛离心机（需求 3.3）。
  *
- * <p><b>单格方块（1×1×1）。</b>早期版本是上下两格高（{@code TwoPartMachineBlock} + 上半格动能中继），
+ * <p><b>单格方块（1×1×1）。</b>早期版本是上下两格高（已随 WP-8.1 删除的「两格方块基类 + 上半格动能中继」），
  * 现在改成和真空装置一致的单元件：</p>
  *
  * <ul>

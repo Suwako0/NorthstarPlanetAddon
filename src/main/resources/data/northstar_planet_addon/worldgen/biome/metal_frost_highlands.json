@@ -6,48 +6,19 @@
                     "water_color":  4159204
                 },
     "downfall":  0,
-    "features":  [
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-
-                     ],
-                     [
-                         "northstar_planet_addon:cloud_island",
-                         "northstar_planet_addon:cloud_harbor",
-                         "northstar_planet_addon:acid_pump_station",
-                         "northstar_planet_addon:observation_tower",
-                         "northstar_planet_addon:fungal_nursery",
-                         "northstar_planet_addon:crashed_airship",
-                         "northstar_planet_addon:phosphoros_altar",
-                         "northstar_planet_addon:lava_tube_city"
-                     ],
-                     [
-
-                     ]
-                 ],
+    "features": [
+        [],
+        [],
+        [],
+        [],
+        [ "northstar_planet_addon:cloud_island" ],
+        [],
+        [],
+        [],
+        [],
+        [ "northstar_planet_addon:crashed_airship", "northstar_planet_addon:observation_tower" ],
+        []
+    ],
     "has_precipitation":  false,
     "carvers":  {
 
@@ -77,7 +48,12 @@
 
                                         ],
                      "ambient":  [
-
+                                     {
+                                         "maxCount":  4,
+                                         "weight":  12,
+                                         "minCount":  2,
+                                         "type":  "northstar_planet_addon:thunder_chick"
+                                     }
                                  ],
                      "axolotls":  [
 

@@ -74,6 +74,19 @@ public final class SunbathManager {
      * players are not valid targets, and the fish never hurt each other with their area attacks.
      */
     public static boolean canSunfishAttack(LivingEntity entity) {
+        return canSunfishAttack(entity, true);
+    }
+
+    /**
+     * Same gate, with the 沐浴阳光 truce switchable.
+     *
+     * <p>灼阳鱼王是精英 Boss：白天躲在阳光里回血已经够强，再给它一条「玩家搬阳光就不能打」的
+     * 免战牌会把整场战斗变成无法进行（WP-4.1 的「解除白天休战」）。所以它传 {@code false}，
+     * 只保留「创造 / 旁观 / 死亡不是目标」这几条 —— 普通太阳鱼仍然吃休战。</p>
+     *
+     * @param respectSunbath false 时忽略目标的沐浴阳光状态
+     */
+    public static boolean canSunfishAttack(LivingEntity entity, boolean respectSunbath) {
         if (entity == null || !entity.isAlive() || entity.isSpectator() || entity.isInvulnerable()) {
             return false;
         }
@@ -81,7 +94,7 @@ public final class SunbathManager {
             return false;
         }
         if (entity instanceof Player player) {
-            return !player.isCreative() && !isSunbathing(player);
+            return !player.isCreative() && (!respectSunbath || !isSunbathing(player));
         }
         return true;
     }
@@ -135,8 +148,12 @@ public final class SunbathManager {
     /**
      * Vanilla {@link Level#isDay()} reports false for dimensions with a fixed time, so read the
      * clock ourselves: use the dimension's fixed time when there is one, otherwise the live day time.
+     *
+     * <p>公开之后它就是水星<b>唯一</b>的昼夜判定入口（WP-4.2）：沐浴阳光、反射镜、
+     * Boss 的昼夜过渡窗口全都读这里，否则固定时间维度里会出现「玩家有阳光 Buff、
+     * 反射镜却说不是白天」这类自相矛盾。{@code Level#isDay()} / {@code isNight()} 一律不要再用。</p>
      */
-    private static boolean isDaytime(Level level) {
+    public static boolean isDaytime(Level level) {
         long time = level.dimensionType().fixedTime().orElse(level.getDayTime());
         return Math.floorMod(time, DAY_LENGTH) < DAY_END;
     }

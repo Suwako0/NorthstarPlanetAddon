@@ -56,6 +56,8 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
     private long builtRevision = Long.MIN_VALUE;
     /** 上次构建按钮时的“火箭核心是否已绑定”，用于让模式按钮跟着变色。 */
     private boolean builtRocketBound;
+    /** 上次构建按钮时的“航线是否启用”，用于切换启停按钮的文案。 */
+    private boolean builtEnabled;
 
     public ShuttleControllerScreen(ShuttleControllerMenu menu, Inventory inventory, Component title) {
         super(menu, inventory, title);
@@ -79,13 +81,20 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
         int x = leftPos;
         int y = topPos;
 
+        // 启停按钮的文案取决于快照里的 enabled：必须在建按钮之前先同步一次，
+        // 否则按钮上显示的还是上一次构建时的状态。
+        ShuttleStatusPayload snapshot = ShuttleStatusCache.get(ClientCacheKey.current(), menu.pos());
+        builtEnabled = snapshot != null && snapshot.enabled();
+
         addRenderableWidget(Button.builder(modeLabel(MODE_ENDPOINT_A),
                         button -> setMode(MODE_ENDPOINT_A))
                 .bounds(x + 8, y + 92, 56, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(modeLabel(MODE_ENDPOINT_B),
                         button -> setMode(MODE_ENDPOINT_B))
                 .bounds(x + 68, y + 92, 56, BUTTON_HEIGHT).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.northstar_planet_addon.shuttle.mode.rocket"),
+        // 火箭核心这一栏和其它两个端点按钮一样走 modeLabel：绑定后同样要变绿 / 选中态加下划线，
+        // 直接用 translatable 会丢掉这两层状态提示。
+        addRenderableWidget(Button.builder(modeLabel(MODE_ROCKET),
                         button -> setMode(MODE_ROCKET))
                 .bounds(x + 128, y + 92, 64, BUTTON_HEIGHT).build());
 
@@ -93,7 +102,7 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
                 .bounds(x + 8, y + 182, 36, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.literal(">"), button -> changePage(1))
                 .bounds(x + 48, y + 182, 36, BUTTON_HEIGHT).build());
-        addRenderableWidget(Button.builder(Component.translatable("gui.northstar_planet_addon.shuttle.button.enable"),
+        addRenderableWidget(Button.builder(enableLabel(),
                         button -> send(ShuttleActionPayload.ACTION_TOGGLE_ENABLE, 0, ""))
                 .bounds(x + 88, y + 182, 56, BUTTON_HEIGHT).build());
         addRenderableWidget(Button.builder(Component.translatable("gui.northstar_planet_addon.shuttle.button.retry"),
@@ -119,7 +128,7 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
     }
 
     private void rebuildList() {
-        ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(menu.pos());
+        ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(ClientCacheKey.current(), menu.pos());
 
         if (mode == MODE_ROCKET) {
             List<ShuttleBindOptionsPayload.RocketOption> rockets =
@@ -180,7 +189,7 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
     }
 
     private void changePage(int delta) {
-        ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(menu.pos());
+        ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(ClientCacheKey.current(), menu.pos());
         int size = options == null ? 0
                 : (mode == MODE_ROCKET ? options.rockets().size() : options.docks().size());
         int next = Mth.clamp(page + delta, 0, pageCount(size) - 1);
@@ -212,9 +221,16 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
         return active ? base.copy().withStyle(ChatFormatting.UNDERLINE) : base;
     }
 
+    /** 启停按钮文案跟着航线状态走：已启用时显示「暂停」，已停止时显示「启用」。 */
+    private Component enableLabel() {
+        return Component.translatable(builtEnabled
+                ? "gui.northstar_planet_addon.shuttle.button.disable"
+                : "gui.northstar_planet_addon.shuttle.button.enable");
+    }
+
     /** 该端点是否已经绑定（用状态快照里的 GlobalPos 判断）。 */
     private boolean endpointBound(ShuttleEndpointSide side) {
-        ShuttleStatusPayload status = ShuttleStatusCache.get(menu.pos());
+        ShuttleStatusPayload status = ShuttleStatusCache.get(ClientCacheKey.current(), menu.pos());
         if (status == null) {
             return false;
         }
@@ -223,7 +239,7 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
 
     /** 端点接口的别名（从服务端下发的接口列表里按维度 + 坐标反查）。 */
     private String endpointAlias(String dimension, BlockPos pos) {
-        ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(menu.pos());
+        ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(ClientCacheKey.current(), menu.pos());
         if (options == null || dimension == null || dimension.isEmpty()) {
             return "";
         }
@@ -242,16 +258,23 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         boolean needsRebuild = false;
 
-        ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(menu.pos());
+        ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(ClientCacheKey.current(), menu.pos());
         if (options != null && options.revision() != builtRevision) {
             builtRevision = options.revision();
             needsRebuild = true;
         }
 
-        ShuttleStatusPayload status = ShuttleStatusCache.get(menu.pos());
+        ShuttleStatusPayload status = ShuttleStatusCache.get(ClientCacheKey.current(), menu.pos());
         boolean bound = status != null && status.rocketBound();
         if (bound != builtRocketBound) {
             builtRocketBound = bound;
+            needsRebuild = true;
+        }
+
+        // 启停按钮的文案也要跟着 enabled 走，否则点了「启用」按钮上还写着「启用」。
+        boolean enabled = status != null && status.enabled();
+        if (enabled != builtEnabled) {
+            builtEnabled = enabled;
             needsRebuild = true;
         }
 
@@ -268,7 +291,7 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        ShuttleStatusPayload status = ShuttleStatusCache.get(menu.pos());
+        ShuttleStatusPayload status = ShuttleStatusCache.get(ClientCacheKey.current(), menu.pos());
         int x = 8;
 
         graphics.drawString(font, Component.translatable("gui.northstar_planet_addon.shuttle.title"),
@@ -333,7 +356,7 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
         graphics.drawString(font, trunc(loadingPlatformLine(status)), x, line,
                 status.loadingPlatformBound() ? OK_COLOR : LABEL_COLOR, false);
 
-        ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(menu.pos());
+        ShuttleBindOptionsPayload options = ShuttleBindOptionsCache.get(ClientCacheKey.current(), menu.pos());
         boolean empty = options == null
                 || (mode == MODE_ROCKET ? options.rockets().isEmpty() : options.docks().isEmpty());
         if (empty) {
@@ -525,9 +548,22 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
         return error.translationKey();
     }
 
+    /**
+     * 火箭原生 {@code LaunchStatus} 的序号 → 语言键。
+     *
+     * <p>顺序与 Northstar 的枚举完全一致（WAITING → COUNTDOWN → ASCENDING → DESCENDING），
+     * 所以这里只做「序号 → 后缀」映射，不复制任何状态判定逻辑。</p>
+     */
+    private static final String[] LAUNCH_STATUS_SUFFIXES =
+            {"waiting", "countdown", "ascending", "descending"};
+
     private static String launchStatusName(int ordinal) {
-        String[] names = {"WAITING", "COUNTDOWN", "ASCENDING", "DESCENDING"};
-        return ordinal >= 0 && ordinal < names.length ? names[ordinal] : "?";
+        String suffix = ordinal >= 0 && ordinal < LAUNCH_STATUS_SUFFIXES.length
+                ? LAUNCH_STATUS_SUFFIXES[ordinal]
+                : null;
+        return suffix == null
+                ? tr("gui.northstar_planet_addon.shuttle.label.none")
+                : tr("gui.northstar_planet_addon.shuttle.launch." + suffix);
     }
 
     private static String dockAddress(ShuttleBindOptionsPayload.DockOption dock) {

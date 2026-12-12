@@ -5,7 +5,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
@@ -43,19 +42,14 @@ public class PhosphorosCropBlock extends CropBlock {
 
     private final Supplier<? extends Item> seed;
     private final Supplier<? extends Item> harvest;
-    private final int harvestMin;
-    private final int harvestMax;
     /** 每次随机刻推进一级的概率分子/分母（越大越慢）。 */
     private final int growthChance;
 
     public PhosphorosCropBlock(Properties properties, Supplier<? extends Item> seed,
-                               Supplier<? extends Item> harvest, int harvestMin, int harvestMax,
-                               int growthChance) {
+                               Supplier<? extends Item> harvest, int growthChance) {
         super(properties);
         this.seed = seed;
         this.harvest = harvest;
-        this.harvestMin = harvestMin;
-        this.harvestMax = harvestMax;
         this.growthChance = growthChance;
         this.registerDefaultState(this.stateDefinition.any().setValue(this.getAgeProperty(), 0));
     }
@@ -108,12 +102,6 @@ public class PhosphorosCropBlock extends CropBlock {
     public void growCrops(net.minecraft.world.level.Level level, BlockPos pos, BlockState state) {
         int age = this.getAge(state) + this.getBonemealAgeIncrease(level);
         level.setBlock(pos, state.setValue(AGE, Math.min(age, this.getMaxAge())), 2);
-    }
-
-    /** 收获数量（成熟时）。 */
-    public ItemStack rollHarvest(RandomSource random) {
-        int count = this.harvestMin + random.nextInt(Math.max(1, this.harvestMax - this.harvestMin + 1));
-        return new ItemStack(this.harvest.get(), count);
     }
 
     @Override

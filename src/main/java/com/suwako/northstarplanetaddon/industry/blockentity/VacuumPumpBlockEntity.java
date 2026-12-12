@@ -2,11 +2,13 @@ package com.suwako.northstarplanetaddon.industry.blockentity;
 
 import com.lightning.northstar.accessor.NorthstarLevel;
 import com.lightning.northstar.world.oxygen.NorthstarOxygen;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.content.kinetics.base.KineticBlockEntity;
 import com.simibubi.create.foundation.blockEntity.behaviour.BlockEntityBehaviour;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.block.VacuumPumpBlock;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.machine.GoggleText;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
 import com.suwako.northstarplanetaddon.industry.vacuum.LocalVacuumIndex;
 import com.suwako.northstarplanetaddon.industry.vacuum.VacuumScan;
@@ -33,7 +35,7 @@ import java.util.List;
  * <p>应力：开关关闭时 {@link #calculateStressApplied()} 返回 0（不消耗应力，需求 3.1.1「开关关闭：
  * 即使接入应力，也不消耗应力」），切换开关时用 {@code KineticNetwork#updateStressFor} 让网络立刻重算。</p>
  */
-public class VacuumPumpBlockEntity extends KineticBlockEntity {
+public class VacuumPumpBlockEntity extends KineticBlockEntity implements IHaveGoggleInformation {
 
     /** 最低工作转速（RPM）。 */
     public static final float MIN_WORKING_SPEED = 32.0F;
@@ -159,7 +161,7 @@ public class VacuumPumpBlockEntity extends KineticBlockEntity {
         // 叠加：扫描途中遇到「同一密闭空间里另一台工作中的真空装置」时，把它的档位容量并入本机上限。
         // 这样不依赖谁先登记成功（旧实现靠已登记区域，双方同时首扫会互相等待，永远报超限）。
         VacuumScan.Result result = VacuumScan.scanInto(serverLevel, intake, capacity, scanned,
-                pos -> stackingCapacityAt(serverLevel, pos));
+                (wallAsLong, fromCavityAsLong) -> stackingCapacityAt(wallAsLong, fromCavityAsLong));
         int extra = Math.max(0, result.extraCapacity());
         if (this.lastExtraCapacity != extra) {
             this.lastExtraCapacity = extra;
@@ -232,14 +234,37 @@ public class VacuumPumpBlockEntity extends KineticBlockEntity {
         return enabled && capacityForSpeed(getSpeed()) > 0;
     }
 
-    /** 扫描撞到某格墙时，问它是否是可以叠加的真空装置；是就返回它的档位容量。 */
-    private int stackingCapacityAt(ServerLevel level, BlockPos pos) {
-        // 自己也是「墙体」之一，别把自己的容量重复加一遍
+    /**
+     * 扫描撞到某格墙时，问它是否是可以叠加的真空装置；是就返回它的档位容量。
+     *
+     * <p>两道门禁：</p>
+     * <ol>
+     *   <li>自己也是「墙体」之一，别把自己的容量重复加一遍；</li>
+     *   <li><b>对方的吸气口必须正对着本腔体</b>（{@code other.intakePos() == fromCavityPos}）。
+     *       否则「朝外放一台泵」就能把自己的容量白送进旁边的房间 —— 那台泵抽的是外面的空气，
+     *       和这个密闭空间毫无关系。</li>
+     * </ol>
+     *
+     * @param wallAsLong   墙体（可能是另一台泵）的 {@code BlockPos#asLong()}
+     * @param fromCavityAsLong 从哪一格腔体走到这堵墙的 {@code BlockPos#asLong()}
+     */
+    private int stackingCapacityAt(long wallAsLong, long fromCavityAsLong) {
+        BlockPos pos = BlockPos.of(wallAsLong);
         if (pos.equals(worldPosition)) {
             return 0;
         }
-        if (level.getBlockEntity(pos) instanceof VacuumPumpBlockEntity other && other.countsTowardStacking()) {
-            return other.baseCapacity();
+        if (!(level instanceof ServerLevel serverLevel)) {
+            return 0;
+        }
+        if (!serverLevel.isLoaded(pos)) {
+            return 0;
+        }
+        if (serverLevel.getBlockEntity(pos) instanceof VacuumPumpBlockEntity other && other.countsTowardStacking()) {
+            BlockPos cavity = BlockPos.of(fromCavityAsLong);
+            BlockPos otherIntake = other.intakePos();
+            if (otherIntake != null && otherIntake.equals(cavity)) {
+                return other.baseCapacity();
+            }
         }
         return 0;
     }
@@ -393,6 +418,26 @@ public class VacuumPumpBlockEntity extends KineticBlockEntity {
 
     public int spaceSize() {
         return spaceSize;
+    }
+
+    /**
+     * 工程师护目镜信息：开着 <b>且</b> 转速够档位才算工作，容量分「本机档位 + 叠加」两段显示，
+     * 玩家不用开界面就能判断房间是不是太大。
+     */
+    @Override
+    public boolean addToGoggleTooltip(List<net.minecraft.network.chat.Component> tooltip, boolean isPlayerSneaking) {
+        GoggleText.header(tooltip, "block.northstar_planet_addon.vacuum_pump");
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.vacuum.status",
+                net.minecraft.network.chat.Component.translatable(status.translationKey()));
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.vacuum.space",
+                spaceSize, currentCapacity(), baseCapacity());
+        if (!enabled) {
+            GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.vacuum.disabled");
+        } else if (capacityForSpeed(getSpeed()) <= 0) {
+            GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.vacuum.no_power",
+                    (int) MIN_WORKING_SPEED);
+        }
+        return true;
     }
 
     public void setSpaceSize(int spaceSize) {

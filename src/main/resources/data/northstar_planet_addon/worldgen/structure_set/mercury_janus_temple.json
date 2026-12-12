@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 20260912,
+    "separation": 48,
+    "spacing": 160
+  },
+  "structures": [
+    {
+      "structure": "northstar_planet_addon:mercury_janus_temple",
+      "weight": 1
+    }
+  ]
+}

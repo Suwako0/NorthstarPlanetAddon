@@ -191,8 +191,12 @@ public class MoonRabbitEntity extends Animal {
             return;
         }
 
-        ItemStack remaining = itemEntity.getItem();
+        // getItem() 返回的是「同步实体数据」里那份 ItemStack 本体，原地 shrink() 不会触发同步
+        // （SynchedEntityData 用 equals 判脏，而 ItemStack 的 equals 是引用比较），客户端会一直
+        // 看到旧数量。所以先 copy、改数量，再把新实例 setItem 回去。
+        ItemStack remaining = itemEntity.getItem().copy();
         remaining.shrink(1);
+        itemEntity.setItem(remaining);
         this.onItemPickup(itemEntity);
         this.take(itemEntity, 1);
         if (remaining.isEmpty()) {
@@ -264,6 +268,26 @@ public class MoonRabbitEntity extends Animal {
     @Override
     public boolean isFood(ItemStack stack) {
         return stack.is(NMAItems.MOON_BLOOM.get());
+    }
+
+    /**
+     * 进食计时必须落盘：它是服务端自己数的 tick，不是同步字段。
+     * 旧版在吃胡萝卜的 2.4 秒里被区块卸载，读档后 {@code goldenCarrotEatTicks} 归零而
+     * {@code EATING_GOLDEN_CARROT} 仍停在 true —— 月兔会永久保持"正在吃"的姿势，再也不拜月、
+     * 也不再接受新的金胡萝卜。
+     */
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("GoldenCarrotEatTicks", this.goldenCarrotEatTicks);
+    }
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        this.goldenCarrotEatTicks = Math.max(0, tag.getInt("GoldenCarrotEatTicks"));
+        // 同步字段本身不进存档，读档时按计时器重新点亮/熄灭，两侧状态才一致。
+        this.entityData.set(EATING_GOLDEN_CARROT, this.goldenCarrotEatTicks > 0);
     }
 
     @Override

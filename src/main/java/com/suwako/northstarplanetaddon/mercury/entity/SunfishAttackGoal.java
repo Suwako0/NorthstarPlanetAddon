@@ -81,10 +81,10 @@ public final class SunfishAttackGoal extends Goal {
                 <= SunfishCombatSettings.LOSE_TARGET_RANGE * SunfishCombatSettings.LOSE_TARGET_RANGE;
     }
 
-    /** The live target, filtered through the 沐浴阳光 truce. */
+    /** The live target, filtered through the 沐浴阳光 truce (unless this breed ignores it). */
     private LivingEntity target() {
         LivingEntity target = this.fish.getTarget();
-        return SunbathManager.canSunfishAttack(target) ? target : null;
+        return SunbathManager.canSunfishAttack(target, this.fish.respectsSunbath()) ? target : null;
     }
 
     @Override
@@ -190,7 +190,8 @@ public final class SunfishAttackGoal extends Goal {
         DamageSource source = MNADamageTypes.source(server, MNADamageTypes.SUNFISH_RAM, this.fish);
         AABB hitbox = this.fish.getBoundingBox().inflate(SunfishCombatSettings.DIVE_HIT_RADIUS);
         for (LivingEntity victim : server.getEntitiesOfClass(LivingEntity.class, hitbox)) {
-            if (!SunbathManager.canSunfishAttack(victim) || !this.rammed.add(victim.getId())) {
+            if (!SunbathManager.canSunfishAttack(victim, this.fish.respectsSunbath())
+                    || !this.rammed.add(victim.getId())) {
                 continue;
             }
             if (victim.distanceToSqr(this.fish)
@@ -278,7 +279,8 @@ public final class SunfishAttackGoal extends Goal {
         double radius = SunfishCombatSettings.FLAP_RADIUS;
         AABB area = this.fish.getBoundingBox().inflate(radius);
         for (LivingEntity victim : server.getEntitiesOfClass(LivingEntity.class, area)) {
-            if (!SunbathManager.canSunfishAttack(victim) || victim.distanceToSqr(this.fish) > radius * radius) {
+            if (!SunbathManager.canSunfishAttack(victim, this.fish.respectsSunbath())
+                    || victim.distanceToSqr(this.fish) > radius * radius) {
                 continue;
             }
             victim.hurt(source, this.fish.getAttackDamage() * SunfishCombatSettings.FLAP_DAMAGE_SCALE);
@@ -336,7 +338,7 @@ public final class SunfishAttackGoal extends Goal {
         DamageSource source = MNADamageTypes.source(server, MNADamageTypes.SUNFISH_BEAM, this.fish);
         AABB area = new AABB(start, end).inflate(1.0D);
         for (LivingEntity victim : server.getEntitiesOfClass(LivingEntity.class, area)) {
-            if (!SunbathManager.canSunfishAttack(victim)) {
+            if (!SunbathManager.canSunfishAttack(victim, this.fish.respectsSunbath())) {
                 continue;
             }
             if (victim.getBoundingBox().inflate(0.3D).clip(start, end).isEmpty()) {

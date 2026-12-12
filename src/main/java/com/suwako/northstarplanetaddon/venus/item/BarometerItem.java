@@ -3,6 +3,7 @@ package com.suwako.northstarplanetaddon.venus.item;
 import com.suwako.northstarplanetaddon.venus.config.PhosphorosConfig;
 import com.suwako.northstarplanetaddon.venus.event.PlayerEvents;
 import com.suwako.northstarplanetaddon.venus.network.BarometerPayload;
+import com.suwako.northstarplanetaddon.venus.world.AcidMonsoonManager;
 import com.suwako.northstarplanetaddon.venus.world.AmbientTemperature;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.InteractionHand;
@@ -34,13 +35,18 @@ public class BarometerItem extends Item {
         BlockPos pos = player.blockPosition();
         float temperature = AmbientTemperature.temperatureAt(level, pos);
         int corrosion = player.getPersistentData().getInt(PlayerEvents.CORROSION_KEY);
-        long day = level.getDayTime() / 24000L;
-        int interval = Math.max(1, PhosphorosConfig.MONSOON_INTERVAL_DAYS.get());
-        long daysUntilMonsoon = interval - Math.floorMod(day, interval);
+        // WP-6.4：倒计时读的是季风状态机（SavedData）而不是「天数取模」的猜测，
+        // 这样气压计报的就是真正会发生的那一场。
+        int daysUntilMonsoon = level instanceof net.minecraft.server.level.ServerLevel serverLevel
+                ? AcidMonsoonManager.daysToNextMonsoon(serverLevel)
+                : 0;
+        if (AcidMonsoonManager.isActive(level)) {
+            daysUntilMonsoon = 0;
+        }
 
         if (player instanceof net.minecraft.server.level.ServerPlayer serverPlayer) {
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(serverPlayer,
-                    new BarometerPayload(temperature, corrosion, (int) daysUntilMonsoon));
+                    new BarometerPayload(temperature, corrosion, daysUntilMonsoon));
         }
         return InteractionResultHolder.success(stack);
     }

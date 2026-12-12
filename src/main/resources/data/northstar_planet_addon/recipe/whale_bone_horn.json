@@ -1,16 +1,19 @@
 {
     "ingredients":  [
                         {
-                            "item":  "northstar_planet_addon:whale_bone"
+                            "item":  "northstar_planet_addon:cloud_sail_membrane"
                         },
                         {
-                            "item":  "northstar_planet_addon:whale_bone"
+                            "item":  "northstar_planet_addon:cloud_sail_membrane"
                         },
                         {
-                            "item":  "northstar_planet_addon:whale_bone"
+                            "item":  "northstar_planet_addon:cloud_sail_membrane"
                         },
                         {
                             "item":  "northstar_planet_addon:aerostat_core"
+                        },
+                        {
+                            "item":  "northstar_planet_addon:pre_civilization_alloy"
                         },
                         {
                             "item":  "minecraft:gold_ingot"

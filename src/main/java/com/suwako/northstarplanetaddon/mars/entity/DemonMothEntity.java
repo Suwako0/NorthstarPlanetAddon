@@ -4,6 +4,7 @@ import com.suwako.northstarplanetaddon.mars.registry.ModEffects;
 import com.suwako.northstarplanetaddon.mars.registry.ModItems;
 import com.suwako.northstarplanetaddon.mars.world.KineticMachines;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -246,6 +247,9 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
 
     // ------------------------------------------------------------------ v1.10：Boss 召唤物不掉落
 
+    /** 存档标记键：由阿瑞斯召唤出来的个体。 */
+    private static final String TAG_SUMMONED = "SummonedByAres";
+
     /** 由阿瑞斯召唤出来的个体：掉落与经验一律为无。 */
     private boolean summoned;
 
@@ -260,6 +264,24 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
     @Override
     public boolean shouldDropExperience() {
         return !this.summoned && super.shouldDropExperience();
+    }
+
+    /**
+     * WP-5.2：{@code summoned} 必须进存档。
+     *
+     * <p>旧实现只把它放在内存里：Boss 战打到一半服务器重启 / 玩家退档，读档后这些由阿瑞斯召唤的
+     * 恶魔蛾就变成「野生个体」，掉落翼膜与鳞粉、还能给经验 —— 也就是刷物品的漏洞。</p>
+     */
+    @Override
+    public void addAdditionalSaveData(CompoundTag compound) {
+        super.addAdditionalSaveData(compound);
+        compound.putBoolean(TAG_SUMMONED, this.summoned);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag compound) {
+        super.readAdditionalSaveData(compound);
+        this.summoned = compound.getBoolean(TAG_SUMMONED);
     }
 
     @Override

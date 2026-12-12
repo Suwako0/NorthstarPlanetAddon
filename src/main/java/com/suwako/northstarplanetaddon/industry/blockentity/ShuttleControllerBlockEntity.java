@@ -1,7 +1,9 @@
 package com.suwako.northstarplanetaddon.industry.blockentity;
 
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.machine.GoggleText;
 import com.suwako.northstarplanetaddon.industry.menu.ShuttleControllerMenu;
 import com.suwako.northstarplanetaddon.industry.network.ShuttleStatusPayload;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
@@ -24,6 +26,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -37,7 +40,7 @@ import java.util.UUID;
  *       这样控制器所在的区块卸载也不会中断另一端的工作。</li>
  * </ol>
  */
-public class ShuttleControllerBlockEntity extends BlockEntity {
+public class ShuttleControllerBlockEntity extends BlockEntity implements IHaveGoggleInformation {
 
     @Nullable
     private UUID routeId;
@@ -87,6 +90,59 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
     @Nullable
     public UUID routeId() {
         return routeId;
+    }
+
+    /**
+     * 工程师护目镜信息：状态 / 错误 / 两端点 / 火箭绑定。
+     *
+     * <p>控制器的最小可用信息量就是「状态 + 为什么停」：错误码是玩家最常见的困惑点
+     * （例如「端点没配置」「燃料不足」，界面要右键才看得到，护目镜站着就能读）。</p>
+     */
+    @Override
+    public boolean addToGoggleTooltip(List<net.minecraft.network.chat.Component> tooltip, boolean isPlayerSneaking) {
+        GoggleText.header(tooltip, "block.northstar_planet_addon.shuttle_controller");
+        ShuttleRouteSavedData data = level instanceof ServerLevel serverLevel
+                ? ShuttleRouteSavedData.get(serverLevel.getServer())
+                : null;
+        ShuttleRouteData route = data == null ? null : data.byId(routeId);
+        if (route == null) {
+            GoggleText.highlight(tooltip, "gui.northstar_planet_addon.shuttle.msg.route_missing");
+            return true;
+        }
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.controller.state",
+                net.minecraft.network.chat.Component.translatable(route.state().translationKey()));
+        if (route.error() != ShuttleError.NONE) {
+            GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.controller.error",
+                    net.minecraft.network.chat.Component.translatable(route.error().translationKey()));
+        }
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.controller.endpoint_a",
+                endpointSummary(route.endpoint(ShuttleEndpointSide.A)));
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.controller.endpoint_b",
+                endpointSummary(route.endpoint(ShuttleEndpointSide.B)));
+        if (route.rocketIdentity() == null) {
+            GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.controller.no_rocket");
+        } else {
+            GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.controller.rocket",
+                    route.rocketIdentity().toString().substring(0, 8));
+        }
+        return true;
+    }
+
+    /** 端点摘要：未配置时显示语言文件里的「未设置」，否则压缩维度名 + 坐标。 */
+    private static net.minecraft.network.chat.Component endpointSummary(@Nullable GlobalPos endpoint) {
+        if (endpoint == null) {
+            return net.minecraft.network.chat.Component.translatable(
+                    "gui.northstar_planet_addon.shuttle.label.not_set");
+        }
+        String dimension = endpoint.dimension().location().toString();
+        if (dimension.startsWith("minecraft:")) {
+            dimension = dimension.substring("minecraft:".length());
+        } else if (dimension.startsWith("northstar_planet_addon:")) {
+            dimension = dimension.substring("northstar_planet_addon:".length());
+        }
+        BlockPos pos = endpoint.pos();
+        return net.minecraft.network.chat.Component.literal(
+                dimension + " @ " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
     }
 
     // ------------------------------------------------------------------ 状态快照
@@ -151,7 +207,11 @@ public class ShuttleControllerBlockEntity extends BlockEntity {
                 runtime == null ? 0 : runtime.currentMb,
                 runtime == null ? 0 : runtime.targetMb,
                 runtime == null ? 0 : runtime.requiredMb,
-                runtime == null || runtime.fuel == null ? "" : runtime.fuel.toString(),
+                // Fluid 没有覆写 toString()，直接写进快照会变成 Class@hash 这种垃圾字符串；
+                // 统一用注册名，和加注接口（RefuelingDockBlockEntity）里的写法保持同一个口径。
+                runtime == null || runtime.fuel == null
+                        ? ""
+                        : net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(runtime.fuel).toString(),
                 rocketPresent, route.rocketIdentity() != null, rocketStatus,
                 route.currentEndpoint().ordinal(),
                 0, 0, "", "",

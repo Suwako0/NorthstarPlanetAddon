@@ -4,7 +4,6 @@ import com.simibubi.create.foundation.ponder.CreateSceneBuilder;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.block.VacuumPumpBlock;
 import com.suwako.northstarplanetaddon.industry.block.VacuumSensorBlock;
-import com.suwako.northstarplanetaddon.industry.registry.ModItems;
 import net.createmod.catnip.math.Pointing;
 import net.createmod.ponder.api.scene.SceneBuilder;
 import net.createmod.ponder.api.scene.SceneBuildingUtil;
@@ -12,7 +11,6 @@ import net.createmod.ponder.api.scene.Selection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RedstoneLampBlock;
 import net.minecraft.world.phys.Vec3;
@@ -29,6 +27,10 @@ public final class VacuumPumpPonderScene {
 
     public static void register(net.createmod.ponder.api.registration.PonderSceneRegistrationHelper<ResourceLocation> helper) {
         helper.forComponents(IndustryModule.id("vacuum_pump"))
+                .addStoryBoard("vacuum_pump", VacuumPumpPonderScene::scene, IndustryPonderTags.INDUSTRY_MACHINES);
+        // 真空传感器没有自己的结构图：它就是这场 Ponder 里的第 5 步，所以直接复用同一份
+        // storyboard 挂在传感器的物品上 —— 否则玩家拿着传感器在 Ponder 索引里找不到任何说明。
+        helper.forComponents(IndustryModule.id("vacuum_sensor"))
                 .addStoryBoard("vacuum_pump", VacuumPumpPonderScene::scene, IndustryPonderTags.INDUSTRY_MACHINES);
     }
 
@@ -152,8 +154,7 @@ public final class VacuumPumpPonderScene {
                 .attachKeyFrame()
                 .pointAt(util.vector().centerOf(pump));
         scene.overlay().showControls(util.vector().centerOf(pump).add(0.0, 0.4, 0.0), Pointing.RIGHT, 80)
-                .rightClick()
-                .withItem(new ItemStack(ModItems.VACUUM_PUMP.get()));
+                .rightClick();
         scene.idle(100);
 
         scene.markAsFinished();

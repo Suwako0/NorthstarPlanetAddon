@@ -27,7 +27,10 @@ import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConf
  */
 public class LavaTubeCityFeature extends Feature<NoneFeatureConfiguration> {
 
-    private static final int[][] TIERS = {{20, 0}, {14, 6}, {8, 12}};
+    /** 三层平台半径与高度：WP-6.4 要求单层半径不超过 15（原 20）。 */
+    private static final int[][] TIERS = {{15, 0}, {11, 6}, {7, 12}};
+    /** 四角立柱的位置（跟着最外层半径收进来）。 */
+    private static final int CORNER = 13;
 
     public LavaTubeCityFeature(Codec<NoneFeatureConfiguration> codec) {
         super(codec);
@@ -75,7 +78,7 @@ public class LavaTubeCityFeature extends Feature<NoneFeatureConfiguration> {
         }
 
         // ---------------------------------------------- 四角立柱（贯通三层）
-        int[][] corners = {{-18, -18}, {18, -18}, {-18, 18}, {18, 18}};
+        int[][] corners = {{-CORNER, -CORNER}, {CORNER, -CORNER}, {-CORNER, CORNER}, {CORNER, CORNER}};
         for (int[] corner : corners) {
             for (int dy = 1; dy <= 14; dy++) {
                 level.setBlock(origin.offset(corner[0], dy, corner[1]), wall, 2);

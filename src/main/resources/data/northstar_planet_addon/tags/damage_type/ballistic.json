@@ -1,10 +1,22 @@
-﻿{
-    "replace":  false,
-    "values":  [
-                   "tacz:bullet",
-                   "tacz:bullet_ignore_armor",
-                   "tacz:bullet_void",
-                   "tacz:bullet_void_ignore_armor",
-                   "#minecraft:is_projectile"
-               ]
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "tacz:bullet",
+      "required": false
+    },
+    {
+      "id": "tacz:bullet_ignore_armor",
+      "required": false
+    },
+    {
+      "id": "tacz:bullet_void",
+      "required": false
+    },
+    {
+      "id": "tacz:bullet_void_ignore_armor",
+      "required": false
+    },
+    "#minecraft:is_projectile"
+  ]
 }

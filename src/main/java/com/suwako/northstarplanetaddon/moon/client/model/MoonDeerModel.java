@@ -752,7 +752,7 @@ public class MoonDeerModel extends HierarchicalModel<MoonDeerEntity> {
         float p;
         switch (animation) {
             case DASH -> {
-                p = Mth.clamp(elapsed / 36.0F, 0.0F, 1.0F);
+                p = Mth.clamp(elapsed / (float) MoonDeerEntity.DASH_TOTAL_TICKS, 0.0F, 1.0F);
                 float wind = stage(p, 0.0F, 0.30F);
                 float thrust = stage(p, 0.28F, 0.45F) - stage(p, 0.62F, 1.0F);
                 // gather, then flatten out and drive forward
@@ -773,7 +773,7 @@ public class MoonDeerModel extends HierarchicalModel<MoonDeerEntity> {
                 }
             }
             case RING -> {
-                p = Mth.clamp(elapsed / 40.0F, 0.0F, 1.0F);
+                p = Mth.clamp(elapsed / (float) MoonDeerEntity.RING_TOTAL_TICKS, 0.0F, 1.0F);
                 float rear = stage(p, 0.0F, 0.38F) - stage(p, 0.70F, 1.0F);
                 float slam = stage(p, 0.62F, 0.80F) - stage(p, 0.88F, 1.0F);
                 this.body.xRot -= rear * 0.42F;
@@ -798,7 +798,7 @@ public class MoonDeerModel extends HierarchicalModel<MoonDeerEntity> {
                 }
             }
             case BARRAGE -> {
-                p = Mth.clamp(elapsed / 28.0F, 0.0F, 1.0F);
+                p = Mth.clamp(elapsed / (float) MoonDeerEntity.BARRAGE_TOTAL_TICKS, 0.0F, 1.0F);
                 float ramp = stage(p, 0.0F, 0.18F) * (1.0F - stage(p, 0.80F, 1.0F));
                 // three head punches, each with its own snap
                 float beat = Mth.cos(elapsed * 0.42F);
@@ -815,8 +815,9 @@ public class MoonDeerModel extends HierarchicalModel<MoonDeerEntity> {
                 this.tail_tip.xRot += punch * 0.30F;
             }
             case BEAM -> {
-                p = Mth.clamp(elapsed / 60.0F, 0.0F, 1.0F);
-                float brace = stage(p, 0.0F, 0.32F) * (1.0F - stage(p, 0.80F, 1.0F));
+                // 服务端：0–40 蓄力瞄准，41–100 扫射；除数与阶段分界都取自实体上的同一份常量。
+                p = Mth.clamp(elapsed / (float) MoonDeerEntity.BEAM_TOTAL_TICKS, 0.0F, 1.0F);
+                float brace = stage(p, 0.0F, 0.40F) * (1.0F - stage(p, 0.90F, 1.0F));
                 float charge = Mth.sin(elapsed * 0.35F) * 0.03F * brace;
                 this.body.xRot += brace * 0.20F;
                 this.body.y += brace * 1.7F;
@@ -836,8 +837,9 @@ public class MoonDeerModel extends HierarchicalModel<MoonDeerEntity> {
                 }
             }
             case MOON_RAIN -> {
-                p = Mth.clamp(elapsed / 70.0F, 0.0F, 1.0F);
-                float up = stage(p, 0.0F, 0.40F) * (1.0F - stage(p, 0.82F, 1.0F));
+                // 服务端：0–30 画预警圈，第 31 tick 落雨，42 tick 结束。
+                p = Mth.clamp(elapsed / (float) MoonDeerEntity.MOON_RAIN_TOTAL_TICKS, 0.0F, 1.0F);
+                float up = stage(p, 0.0F, 0.714F) * (1.0F - stage(p, 0.80F, 1.0F));
                 float pulse = Mth.cos(elapsed * 0.12F) * up;
                 this.body.xRot -= up * 0.18F;
                 this.body.y -= up * 0.7F;
@@ -857,10 +859,11 @@ public class MoonDeerModel extends HierarchicalModel<MoonDeerEntity> {
                 }
             }
             case METEOR -> {
-                // 0..0.5 wind up tall, 0.5..0.62 slam, then recover
-                p = Mth.clamp(elapsed / 55.0F, 0.0F, 1.0F);
-                float up = stage(p, 0.0F, 0.42F) * (1.0F - stage(p, 0.46F, 0.56F));
-                float down = stage(p, 0.46F, 0.62F) * (1.0F - stage(p, 0.80F, 1.0F));
+                // 服务端：0–45 升空，46–61 下砸，第 61 tick（或提前落地）结算，75 tick 结束。
+                // 0..0.56 蓄力挺立，0.60..0.70 松劲，0.62..0.81 下砸，最后一小段回正。
+                p = Mth.clamp(elapsed / (float) MoonDeerEntity.METEOR_TOTAL_TICKS, 0.0F, 1.0F);
+                float up = stage(p, 0.0F, 0.56F) * (1.0F - stage(p, 0.60F, 0.70F));
+                float down = stage(p, 0.62F, 0.81F) * (1.0F - stage(p, 0.93F, 1.0F));
                 this.body.xRot -= up * 0.38F - down * 0.40F;
                 this.body.y += up * 2.0F - down * 2.6F;
                 this.neck.xRot += up * 0.80F + down * 0.30F;
@@ -878,8 +881,10 @@ public class MoonDeerModel extends HierarchicalModel<MoonDeerEntity> {
                 }
             }
             case SHADOW -> {
-                p = Mth.clamp(elapsed / 70.0F, 0.0F, 1.0F);
-                float sink = stage(p, 0.0F, 0.35F) * (1.0F - stage(p, 0.78F, 1.0F));
+                // 服务端：0–16 潜行消失，17 瞬移到背后，28 结算伤害，40 结束。
+                // 模型把"压低"这一段一直保持到瞬移之后，再从 0.45 起回正，读起来就是"从影子里站起来"。
+                p = Mth.clamp(elapsed / (float) MoonDeerEntity.SHADOW_TOTAL_TICKS, 0.0F, 1.0F);
+                float sink = stage(p, 0.0F, 0.40F) * (1.0F - stage(p, 0.45F, 0.95F));
                 float creep = Mth.sin(elapsed * 0.10F) * 0.02F * sink;
                 this.body.y += sink * 2.6F;
                 this.body.xRot += sink * 0.12F + creep;
@@ -903,9 +908,10 @@ public class MoonDeerModel extends HierarchicalModel<MoonDeerEntity> {
                 this.antler_right.zRot += sink * 0.35F;
             }
             case MOON_DUST -> {
-                p = Mth.clamp(elapsed / 30.0F, 0.0F, 1.0F);
-                float plant = stage(p, 0.0F, 0.30F) * (1.0F - stage(p, 0.82F, 1.0F));
-                float sweep = Mth.sin(elapsed * 0.30F) * plant;
+                // 服务端：4 tick 预警、4 tick 结算、12 tick 结束，整套比旧版短得多。
+                p = Mth.clamp(elapsed / (float) MoonDeerEntity.MOON_DUST_TOTAL_TICKS, 0.0F, 1.0F);
+                float plant = stage(p, 0.0F, 0.33F) * (1.0F - stage(p, 0.70F, 1.0F));
+                float sweep = Mth.sin(elapsed * 0.9F) * plant;
                 this.body.y += plant * 0.9F;
                 this.body.xRot += plant * 0.22F;
                 this.neck.xRot += plant * 0.40F;

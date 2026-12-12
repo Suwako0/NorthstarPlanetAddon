@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.items.ItemHandlerHelper;
 import net.neoforged.neoforge.items.ItemStackHandler;
 
 import java.util.Map;
@@ -49,16 +50,6 @@ public final class RocketLoadingService {
             }
         }
         return count;
-    }
-
-    /**
-     * 收集火箭动态结构里所有物品保险库的挂载存储（局部坐标 → 存储）。
-     */
-    public static Map<BlockPos, MountedItemStorage> vaultStorages(RocketContraptionEntity rocket) {
-        Contraption contraption = rocket.getContraption();
-        MountedStorageManager storage = contraption.getStorage();
-        Map<BlockPos, MountedItemStorage> all = storage.getAllItemStorages();
-        return all;
     }
 
     /** 该方块状态是否是「物品保险库」。 */
@@ -148,7 +139,12 @@ public final class RocketLoadingService {
     }
 
     /**
-     * 把 {@code source} 尽可能塞进 {@code target}（先叠同种，再找空槽）。
+     * 把 {@code source} 尽可能塞进 {@code target}。
+     *
+     * <p>直接交给 {@link ItemHandlerHelper#insertItemStacked}：它已经正确处理「先叠同种、再找空槽、
+     * 尊重 {@code isItemValid} 与 {@code getSlotLimit}」。旧实现自己走
+     * 「extract 整槽 → grow → insert 回去」的路径，一旦目标槽位是 {@code MountedItemStorage}
+     * 这种有自定义 {@code insertItem} 的实现，就会出现物品凭空消失 / 复制。</p>
      *
      * @return 实际塞进去的数量（0 = 一格都没塞进去）
      */
@@ -156,44 +152,7 @@ public final class RocketLoadingService {
         if (source.isEmpty()) {
             return 0;
         }
-        int remaining = source.getCount();
-
-        // 第一遍：同种物品、还有空间的槽位
-        for (int i = 0; i < target.getSlots() && remaining > 0; i++) {
-            ItemStack slot = target.getStackInSlot(i);
-            if (slot.isEmpty() || !ItemStack.isSameItemSameComponents(slot, source)) {
-                continue;
-            }
-            int free = Math.min(target.getSlotLimit(i), slot.getMaxStackSize()) - slot.getCount();
-            if (free <= 0) {
-                continue;
-            }
-            // 先抽取该槽全部内容，再把「原内容 + 新内容」写回去：MountedItemStorage 与 ItemStackHandler
-            // 都实现了 IItemHandlerModifiable，这是唯一不依赖具体实现的堆叠方式。
-            int slotCount = slot.getCount();
-            ItemStack current = target.extractItem(i, slotCount, false);
-            if (current.isEmpty()) {
-                continue;
-            }
-            int insert = Math.min(Math.min(free, current.getMaxStackSize()), remaining);
-            ItemStack updated = current.copy();
-            updated.grow(insert);
-            target.insertItem(i, updated, false);
-            remaining -= insert;
-        }
-
-        // 第二遍：空槽位
-        for (int i = 0; i < target.getSlots() && remaining > 0; i++) {
-            if (!target.getStackInSlot(i).isEmpty() || !target.isItemValid(i, source)) {
-                continue;
-            }
-            int limit = Math.min(Math.min(target.getSlotLimit(i), source.getMaxStackSize()), remaining);
-            ItemStack batch = source.copy();
-            batch.setCount(limit);
-            ItemStack leftover = target.insertItem(i, batch, false);
-            remaining -= limit - leftover.getCount();
-        }
-
-        return source.getCount() - remaining;
+        ItemStack remainder = ItemHandlerHelper.insertItemStacked(target, source.copy(), false);
+        return source.getCount() - remainder.getCount();
     }
 }

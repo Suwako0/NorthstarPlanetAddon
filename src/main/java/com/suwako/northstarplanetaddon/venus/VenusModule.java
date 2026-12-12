@@ -74,6 +74,8 @@ public final class VenusModule {
 
         // 生物属性：EntityAttributeCreationEvent 属于 mod bus
         modBus.addListener(ModEntities::registerAttributes);
+        // 自然生成放置规则：RegisterSpawnPlacementsEvent 属于 mod bus
+        modBus.addListener(VenusModule::registerSpawnPlacements);
 
         // ---------------------------------------------------------- 配置
         // 文件名带模块前缀，四个星球共用同一个 config/ 目录时不打架。
@@ -83,14 +85,53 @@ public final class VenusModule {
         // ---------------------------------------------------------- 游戏总线事件
         NeoForge.EVENT_BUS.register(CombatEvents.class);
         NeoForge.EVENT_BUS.register(PlayerEvents.class);
+        // 高压钻 3×3 连锁（WP-6.2）：从右键瞬挖改成区块破坏事件监听
+        NeoForge.EVENT_BUS.register(com.suwako.northstarplanetaddon.venus.event.PressureDrillEvents.class);
         NeoForge.EVENT_BUS.register(PhosphorosCommands.class);
         NeoForge.EVENT_BUS.addListener(TaczCompat::onServerStarted);
         // 技能特效分发层的服务端排程（多 tick 持续发射）
         NeoForge.EVENT_BUS.addListener(com.suwako.northstarplanetaddon.venus.fx.SkillFx::onServerTick);
         NeoForge.EVENT_BUS.addListener(com.suwako.northstarplanetaddon.venus.fx.SkillFx::onServerStopped);
+        // 硫酸季风状态机（WP-6.4）：替代在金星维度恒为 false 的原版天气
+        NeoForge.EVENT_BUS.addListener(
+                com.suwako.northstarplanetaddon.venus.world.AcidMonsoonManager::onServerTick);
 
         LOGGER.info("[venus] 北极星金星附属：护甲板 / 弱点 / 弹道伤害管线已装载（反枪械宪章 R1–R5）");
         LOGGER.info("[venus] 气动压力机器体系已移除：仅保留维度、群系、结构、护甲、武器、工具与 Boss");
+    }
+
+    /**
+     * 自然生成放置规则（WP-6.1）。
+     *
+     * <p>本模块的生物都是自定义 {@code EntityType}，原版 {@code SpawnPlacements} 里没有它们的条目，
+     * 不显式登记的话「放置类型 + 高度图」会落在默认值上，群系 {@code spawners} 里的权重形同虚设：
+     * 悬浮生物（酸潮水母 / 云帆鳐 / 菌伞蛾 / 雷羽雏鸟）会被地面高度图判死，钻地生物（熔管蠕虫）
+     * 会在半空刷出。这里按各自的活动方式一次性登记清楚。</p>
+     */
+    private static void registerSpawnPlacements(
+            net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent event) {
+        var noRestrictions = net.minecraft.world.entity.SpawnPlacementTypes.NO_RESTRICTIONS;
+        var onGround = net.minecraft.world.entity.SpawnPlacementTypes.ON_GROUND;
+        var motionBlocking = net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES;
+        var operation = net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent.Operation.REPLACE;
+
+        // ------- 悬浮 / 飞行：不受地面高度图限制
+        event.register(ModEntities.ACID_JELLY.get(), noRestrictions, motionBlocking,
+                (type, level, spawnType, pos, random) -> true, operation);
+        event.register(ModEntities.CLOUD_RAY.get(), noRestrictions, motionBlocking,
+                (type, level, spawnType, pos, random) -> true, operation);
+        event.register(ModEntities.MUSHROOM_MOTH.get(), noRestrictions, motionBlocking,
+                (type, level, spawnType, pos, random) -> true, operation);
+        event.register(ModEntities.THUNDER_CHICK.get(), noRestrictions, motionBlocking,
+                (type, level, spawnType, pos, random) -> true, operation);
+
+        // ------- 地面爬行 / 步行：沿用原版「脚下方块合法性」判定
+        event.register(ModEntities.SPORE_WALKER.get(), onGround, motionBlocking,
+                net.minecraft.world.entity.Mob::checkMobSpawnRules, operation);
+        event.register(ModEntities.FROST_STALKER.get(), onGround, motionBlocking,
+                net.minecraft.world.entity.Mob::checkMobSpawnRules, operation);
+        event.register(ModEntities.LAVA_WORM.get(), onGround, motionBlocking,
+                net.minecraft.world.entity.Mob::checkMobSpawnRules, operation);
     }
 
     public static ResourceLocation id(String path) {

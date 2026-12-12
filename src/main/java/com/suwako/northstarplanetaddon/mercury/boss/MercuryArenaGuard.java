@@ -48,6 +48,12 @@ public final class MercuryArenaGuard {
         if (boss == null) {
             return;
         }
+        // 玩家本来就在场地外 → 这不是逃课，是「路过」。
+        // 搜索半径（96 格）远大于场地半径（32 格）：不加这一条，站在场外 90 格处的玩家
+        // 连去自己的基地都要被拦（WP-4.2）。
+        if (!boss.isInsideArena(player.position())) {
+            return;
+        }
         // 已经在场地内：允许场内传送，禁止把落点放到场地外
         if (boss.isInsideArena(event.getTarget())) {
             return;

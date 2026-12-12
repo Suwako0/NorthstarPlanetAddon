@@ -38,13 +38,24 @@ public class ObservationTowerFeature extends Feature<NoneFeatureConfiguration> {
 
         RuinBuilder.platform(level, origin, 5, 3, stone);
         RuinBuilder.tower(level, origin, 3, HEIGHT, metal, crystal);
+        // WP-6.4：开门 + 梯子。原来 5×5 塔身四面封死、内部无通高通道，
+        // 玩家既进不去、上不到顶层平台（塔底 4 个箱子与顶层信标都拿不到）。
+        var air = Blocks.AIR.defaultBlockState();
+        level.setBlock(origin.offset(0, 1, 3), air, 2);
+        level.setBlock(origin.offset(0, 2, 3), air, 2);
+        var ladder = Blocks.LADDER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LadderBlock.FACING, Direction.NORTH);
+        for (int y = 1; y <= HEIGHT + 1; y++) {
+            level.setBlock(origin.offset(0, y, 2), ladder, 2);
+        }
 
-        // 顶层平台
+        // 顶层平台（梯子穿出的位置保持空）
         for (int dx = -4; dx <= 4; dx++) {
             for (int dz = -4; dz <= 4; dz++) {
                 level.setBlock(origin.offset(dx, HEIGHT + 1, dz), stone, 2);
             }
         }
+        level.setBlock(origin.offset(0, HEIGHT + 1, 2), ladder, 2);
         level.setBlock(origin.offset(0, HEIGHT + 2, 0), crystal, 2);
 
         // 塔底箱子（含气压计）

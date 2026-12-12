@@ -13,7 +13,11 @@ import mezz.jei.api.recipe.category.AbstractRecipeCategory;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.fluids.FluidStack;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 钛离心机配方的 JEI 分类。
@@ -43,8 +47,17 @@ public final class CentrifugingCategory extends AbstractRecipeCategory<Centrifug
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, CentrifugingRecipe recipe, IFocusGroup focusGroup) {
+        // 输入数量要直接画在槽位上（JEI 会给 count > 1 的 ItemStack 叠上「xN」角标）：
+        // 只写在 tooltip 里的话，玩家在配方页面上看不出这一条配方一次吃几个。
+        List<ItemStack> inputStacks = new ArrayList<>();
+        int perCraft = Math.max(1, recipe.inputCount());
+        for (ItemStack candidate : recipe.input().getItems()) {
+            ItemStack displayed = candidate.copy();
+            displayed.setCount(perCraft);
+            inputStacks.add(displayed);
+        }
         builder.addInputSlot(18, 30)
-                .addIngredients(recipe.input())
+                .addItemStacks(inputStacks)
                 .addRichTooltipCallback((slotView, tooltip) -> {
                     if (recipe.inputCount() > 1) {
                         tooltip.add(Component.translatable(

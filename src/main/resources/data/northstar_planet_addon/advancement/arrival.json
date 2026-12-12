@@ -1,26 +1,42 @@
 {
-    "criteria":  {
-                     "dim":  {
-                                 "trigger":  "minecraft:changed_dimension",
-                                 "conditions":  {
-                                                    "to":  "northstar:venus"
-                                                }
-                             }
-                 },
-    "parent":  "northstar_planet_addon:root",
-    "display":  {
-                    "description":  {
-                                        "translate":  "advancement.northstar_planet_addon.arrival.description"
-                                    },
-                    "show_toast":  true,
-                    "icon":  {
-                                 "id":  "northstar:tungsten_ingot",
-                                 "count":  1
-                             },
-                    "announce_to_chat":  true,
-                    "title":  {
-                                  "translate":  "advancement.northstar_planet_addon.arrival.title"
-                              },
-                    "frame":  "task"
-                }
+  "display": {
+    "icon": {
+      "id": "northstar:tungsten_ingot",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.northstar_planet_addon.arrival.title"
+    },
+    "description": {
+      "translate": "advancement.northstar_planet_addon.arrival.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "northstar_planet_addon:nephele",
+  "criteria": {
+    "inv": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "player": [
+          {
+            "condition": "minecraft:entity_properties",
+            "entity": "this",
+            "predicate": {
+              "location": {
+                "dimension": "northstar:venus"
+              }
+            }
+          }
+        ],
+        "items": [
+          {
+            "items": "northstar:tungsten_ingot"
+          }
+        ]
+      }
+    }
+  }
 }

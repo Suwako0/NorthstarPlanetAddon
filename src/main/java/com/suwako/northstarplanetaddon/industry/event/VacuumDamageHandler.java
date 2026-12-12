@@ -2,6 +2,7 @@ package com.suwako.northstarplanetaddon.industry.event;
 
 import com.lightning.northstar.accessor.NorthstarDamageSources;
 import com.lightning.northstar.content.NorthstarTags.NorthstarEntityTags;
+import com.lightning.northstar.world.oxygen.NorthstarOxygen;
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
 import com.suwako.northstarplanetaddon.industry.vacuum.VacuumApi;
 import net.minecraft.core.BlockPos;
@@ -40,6 +41,13 @@ public final class VacuumDamageHandler {
         LivingEntity entity = event.getEntity();
         Level level = entity.level();
         if (level.isClientSide()) {
+            return;
+        }
+        // 维度本身就没氧气（月球 / 火星 / 水星等）：完全交给 Northstar 原生 onBreathe。
+        // 它会自己扣宇航服的氧、自己造成窒息伤害；这里再接管一遍就是**双倍扣氧 / 双倍伤害**。
+        // 本模块只在「维度大气可呼吸、但局部被抽出真空」的场合补伤害（主世界研究室等）。
+        NorthstarOxygen dimensionOxygen = NorthstarOxygen.getDimension(level);
+        if (dimensionOxygen != null && !dimensionOxygen.hasOxygen()) {
             return;
         }
         BlockPos eye = BlockPos.containing(entity.getEyePosition());

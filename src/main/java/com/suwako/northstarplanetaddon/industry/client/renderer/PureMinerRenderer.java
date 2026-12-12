@@ -28,7 +28,7 @@ import net.minecraft.world.level.block.state.BlockState;
  *   <li>{@code pure_miner_drill.json}：螺旋叶片 / 钻杆 / 钻尖 / 轮毂 / 轴承，本渲染器绘制。</li>
  * </ul>
  *
- * <p>钻头由「有效转速」驱动：只要接上应力（{@code |effectiveSpeed()| > 0}）就持续自转并上下掘进，
+ * <p>钻头由「有效转速」驱动：只要接上应力（{@code |getSpeed()| > 0}）就持续自转并上下掘进，
  * 不受缓存满 / 缺钻头 / 非真空这类状态影响 —— 那些状态只决定采不采矿。</p>
  */
 public class PureMinerRenderer implements BlockEntityRenderer<PureMinerBlockEntity> {
@@ -50,7 +50,8 @@ public class PureMinerRenderer implements BlockEntityRenderer<PureMinerBlockEnti
     @Override
     public void render(PureMinerBlockEntity blockEntity, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
-        float speed = blockEntity.effectiveSpeed();
+        // 单体 1×1×1 机器：转速就是自身的网络速度（两格高时代的中继转发已随 WP-8.1 删除）。
+        float speed = blockEntity.getSpeed();
         boolean powered = Math.abs(speed) > 0.001F;
         float time = blockEntity.getLevel() == null
                 ? partialTick

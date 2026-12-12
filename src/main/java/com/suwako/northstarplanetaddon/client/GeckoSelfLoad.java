@@ -3,6 +3,14 @@ package com.suwako.northstarplanetaddon.client;
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.PreparableReloadListener;
+import net.minecraft.server.packs.resources.ResourceManager;
+import net.minecraft.util.Unit;
+import net.minecraft.util.profiling.ProfilerFiller;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import software.bernie.geckolib.animation.Animation;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.loading.FileLoader;
@@ -10,7 +18,9 @@ import software.bernie.geckolib.loading.object.BakedAnimations;
 
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 
 /**
  * GeckoLib 动画「自读兜底」。
@@ -26,7 +36,13 @@ import java.util.concurrent.ConcurrentHashMap;
  * （{@link GeckoLibCache#getBakedAnimations()}），查不到再用 {@link FileLoader} 自读同一份文件。</p>
  *
  * <p>正常情况下第一次就命中缓存，开销只是一次 map 查询；整合包里走自读，且每个文件只读一次。</p>
+ *
+ * <p><b>缓存必须跟着资源重载失效</b>（WP-8.2）：{@link #LOADED} 里存的是上一个资源包的
+ * {@link BakedAnimations}，{@code /reload} 或切换资源包后模型定义/骨骼已经换了，旧对象会让动画
+ * 永远停在改之前的形态（而且 {@link #FAILED} 会把一次临时失败永久钉死）。所以本类注册
+ * {@link RegisterClientReloadListenersEvent}，在重载结束时清空三张表。</p>
  */
+@EventBusSubscriber(modid = NorthstarPlanetAddon.MODID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class GeckoSelfLoad {
 
     private static final Map<ResourceLocation, BakedAnimations> LOADED = new ConcurrentHashMap<>();
@@ -34,6 +50,38 @@ public final class GeckoSelfLoad {
     private static final Set<ResourceLocation> LOGGED = ConcurrentHashMap.newKeySet();
 
     private GeckoSelfLoad() {
+    }
+
+    /**
+     * 注册一次资源重载监听器：重载结束（{@code reload} 的 {@code barrier.wait} 之后）清空自读缓存。
+     *
+     * <p>只清本类的表，不动 GeckoLib 自己的缓存（那是它自己的监听器负责的）。</p>
+     */
+    @SubscribeEvent
+    public static void onRegisterReloadListeners(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener(new CacheClearingListener());
+    }
+
+    /** 清空自读缓存（资源重载 / 资源包切换后调用）。 */
+    public static void clearCaches() {
+        LOADED.clear();
+        FAILED.clear();
+        LOGGED.clear();
+    }
+
+    /**
+     * 只做一件事的重载监听器：等全部「准备阶段」结束后，在游戏线程上清空自读缓存。
+     *
+     * <p>挂在重载链上（而不是自己开线程轮询）才能保证「新资源已生效、旧的 BakedAnimations 一定作废」。</p>
+     */
+    private static final class CacheClearingListener implements PreparableReloadListener {
+
+        @Override
+        public CompletableFuture<Void> reload(PreparationBarrier barrier, ResourceManager resourceManager,
+                                              ProfilerFiller preparationsProfiler, ProfilerFiller reloadProfiler,
+                                              Executor backgroundExecutor, Executor gameExecutor) {
+            return barrier.wait(Unit.INSTANCE).thenRunAsync(GeckoSelfLoad::clearCaches, gameExecutor);
+        }
     }
 
     /**

@@ -53,8 +53,14 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class ShuttleControllerService {
 
-    /** 允许操作方块的最大距离平方（反作弊，宽松值）。 */
-    private static final double MAX_INTERACT_DISTANCE_SQ = 64.0D * 64.0D;
+    /**
+     * 允许操作方块的最大距离平方（反作弊）。
+     *
+     * <p>{@code 64.0D} 是<b>平方</b>距离，等于 8 格 —— 与界面/方块的原版交互距离一致。
+     * 旧值 {@code 64 × 64 = 4096}（= 64 格）过于宽松：玩家离开界面 40 格仍能在界面里
+     * 提交动作、启停航线。</p>
+     */
+    private static final double MAX_INTERACT_DISTANCE_SQ = 64.0D;
     /** 控制器周围收集候选火箭的半径。 */
     private static final double ROCKET_LIST_RADIUS = 128.0D;
     /** 一份列表里最多回传多少个火箭。 */

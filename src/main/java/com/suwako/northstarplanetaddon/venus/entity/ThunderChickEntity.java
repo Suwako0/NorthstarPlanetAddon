@@ -53,16 +53,17 @@ public class ThunderChickEntity extends Bat {
         }
         this.zapCooldown = ZAP_COOLDOWN;
         AABB area = this.getBoundingBox().inflate(6.0D);
-        List<LivingEntity> targets = this.level().getEntitiesOfClass(LivingEntity.class, area,
-                entity -> entity != this && entity.isAlive()
-                        && !(entity instanceof ThunderChickEntity)
-                        && entity instanceof net.minecraft.world.entity.player.Player);
+        List<net.minecraft.world.entity.player.Player> targets = this.level().getEntitiesOfClass(
+                net.minecraft.world.entity.player.Player.class, area,
+                entity -> entity.isAlive() && !entity.isCreative() && !entity.isSpectator());
         int hit = 0;
         for (LivingEntity target : targets) {
             if (hit >= CHAIN_TARGETS) {
                 break;
             }
-            target.hurt(this.damageSources().mobAttack(this), ZAP_DAMAGE);
+            // 用雷击伤害类型：走 #northstar_planet_addon:ballistic 之外的来源，
+            // 云行者套装的「雷击 −50%」才会真正生效（原来用 mobAttack，套装减伤完全不触发）。
+            target.hurt(this.damageSources().lightningBolt(), ZAP_DAMAGE);
             target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                     net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 40, 1));
             hit++;

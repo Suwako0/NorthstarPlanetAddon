@@ -2,12 +2,15 @@
     "key":  {
                 "#":  {
                           "item":  "northstar_planet_addon:pre_civilization_alloy"
+                      },
+                "C":  {
+                          "item":  "northstar_planet_addon:phosphoros_core"
                       }
             },
     "category":  "equipment",
     "pattern":  [
                     "###",
-                    "# #",
+                    "#C#",
                     "# #"
                 ],
     "result":  {

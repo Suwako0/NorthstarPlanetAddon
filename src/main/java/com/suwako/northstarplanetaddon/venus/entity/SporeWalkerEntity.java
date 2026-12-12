@@ -19,7 +19,7 @@ public class SporeWalkerEntity extends Zombie {
 
     public SporeWalkerEntity(EntityType<? extends SporeWalkerEntity> type, Level level) {
         super(type, level);
-        this.setPersistenceRequired();
+        // 常规怪不设 setPersistenceRequired：否则它们永不自然消失，世界里的实体只增不减。
     }
 
     public static AttributeSupplier.Builder createAttributes() {

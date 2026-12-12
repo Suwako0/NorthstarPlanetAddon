@@ -4,8 +4,6 @@
   "compatibilityLevel": "JAVA_21",
   "package": "com.suwako.northstarplanetaddon.mercury.mixin",
   "mixins": [
-    "BiomeSourceMixin",
-    "MultiNoiseBiomeSourceMixin",
     "PlayerExhaustionMixin"
   ],
   "injectors": {

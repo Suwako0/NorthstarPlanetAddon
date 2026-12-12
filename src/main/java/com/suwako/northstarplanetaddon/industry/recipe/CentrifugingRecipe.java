@@ -9,6 +9,7 @@ import net.minecraft.core.NonNullList;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
@@ -34,12 +35,14 @@ public record CentrifugingRecipe(
 
     public static final MapCodec<CentrifugingRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                     Ingredient.CODEC_NONEMPTY.fieldOf("input").forGetter(CentrifugingRecipe::input),
-                    Codec.INT.optionalFieldOf("input_count", 1).forGetter(CentrifugingRecipe::inputCount),
+                    ExtraCodecs.POSITIVE_INT.optionalFieldOf("input_count", 1)
+                            .forGetter(CentrifugingRecipe::inputCount),
                     FluidStack.OPTIONAL_CODEC.optionalFieldOf("fluid_output", FluidStack.EMPTY)
                             .forGetter(CentrifugingRecipe::fluidOutput),
                     ItemStack.OPTIONAL_CODEC.optionalFieldOf("item_output", ItemStack.EMPTY)
                             .forGetter(CentrifugingRecipe::itemOutput),
-                    Codec.INT.fieldOf("processing_time").forGetter(CentrifugingRecipe::processingTime),
+                    ExtraCodecs.POSITIVE_INT.fieldOf("processing_time")
+                            .forGetter(CentrifugingRecipe::processingTime),
                     Codec.BOOL.optionalFieldOf("requires_vacuum", false).forGetter(CentrifugingRecipe::requiresVacuum))
             .apply(instance, CentrifugingRecipe::new));
 

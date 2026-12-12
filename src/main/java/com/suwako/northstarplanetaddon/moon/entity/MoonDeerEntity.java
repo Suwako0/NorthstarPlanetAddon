@@ -4,7 +4,9 @@ import com.suwako.northstarplanetaddon.moon.registry.NMAEntityTypes;
 import com.suwako.northstarplanetaddon.moon.registry.NMAItems;
 import com.suwako.northstarplanetaddon.moon.registry.NMASounds;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundStopSoundPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -18,6 +20,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -40,6 +43,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
@@ -70,6 +74,43 @@ public class MoonDeerEntity extends Animal {
     private static final float MOON_DUST_DAMAGE = 6.0F;
     private static final double MOON_DUST_PULL_HORIZONTAL = 1.25D;
     private static final double MOON_DUST_PULL_VERTICAL = 0.20D;
+
+    // ------------------------------------------------------------------ 技能时钟
+    //
+    // 每个技能的"总时长"与"关键帧"都放在这里，并且是 public：客户端的 MoonDeerModel 直接拿这些
+    // 常量当动画除数，服务端则用它们决定何时结算伤害。两边共用同一份数字，身体语言就不可能再和
+    // 实际判定错位（以前的模型用的是 30/55/60/70 之类手写的除法，和技能真实时长对不上）。
+
+    /** 冲刺：0–20 蓄力，21–36 冲出。 */
+    public static final int DASH_CHARGE_TICKS = 20;
+    public static final int DASH_TOTAL_TICKS = 36;
+    /** 弹幕齐射：第 16 tick 开火，28 tick 结束。 */
+    public static final int BARRAGE_FIRE_TICK = 16;
+    public static final int BARRAGE_TOTAL_TICKS = 28;
+    /** 月环：第 10 / 28 tick 各结算一次，40 tick 结束。 */
+    public static final int RING_INNER_TICK = 10;
+    public static final int RING_OUTER_TICK = 28;
+    public static final int RING_TOTAL_TICKS = 40;
+    /** 月光射线：0–40 蓄力瞄准，41–100 扫射。 */
+    public static final int BEAM_WARNING_TICKS = 40;
+    public static final int BEAM_SWEEP_TICKS = 60;
+    public static final int BEAM_TOTAL_TICKS = BEAM_WARNING_TICKS + BEAM_SWEEP_TICKS;
+    /** 月之雨：0–30 预警圈，第 31 tick 落雨，42 tick 结束。 */
+    public static final int MOON_RAIN_WARNING_TICKS = 30;
+    public static final int MOON_RAIN_STRIKE_TICK = MOON_RAIN_WARNING_TICKS + 1;
+    public static final int MOON_RAIN_TOTAL_TICKS = 42;
+    /** 影袭：0–16 潜行，17 瞬移到背后，28 结算伤害（留 11 tick 预警），40 结束。 */
+    public static final int SHADOW_TELEPORT_TICK = 17;
+    public static final int SHADOW_HIT_TICK = 28;
+    public static final int SHADOW_TOTAL_TICKS = 40;
+    /** 影袭瞬移后离目标多远。 */
+    private static final double SHADOW_BEHIND_DISTANCE = 2.4D;
+    /** 月尘拉扯：4 tick 预警，随后结算，12 tick 结束。 */
+    public static final int MOON_DUST_TOTAL_TICKS = 12;
+    /** 梦陨：0–45 升空，46–61 下砸，第 61 tick 或落地时结算，75 tick 结束。 */
+    public static final int METEOR_RISE_TICKS = 45;
+    public static final int METEOR_IMPACT_TICK = 61;
+    public static final int METEOR_TOTAL_TICKS = 75;
 
     private final ServerBossEvent bossEvent = new ServerBossEvent(
             Component.translatable("entity.northstar_planet_addon.lunar_deer"),
@@ -107,6 +148,8 @@ public class MoonDeerEntity extends Animal {
     private int weaknessTicks;
     private int meleeCooldown;
     private boolean meteorUsed;
+    /** 梦陨的伤害只结算一次：下砸途中提前落地与到点落地都可能命中同一帧之后。 */
+    private boolean meteorImpacted;
     private Vec3 dashDirection = Vec3.ZERO;
     @Nullable
     private UUID lockedTarget;
@@ -117,6 +160,45 @@ public class MoonDeerEntity extends Animal {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(COMBAT_ANIMATION, (byte) NMACombatAnimation.IDLE.ordinal());
+    }
+
+    // ------------------------------------------------------------------ 存盘
+
+    /**
+     * 存盘：阶段与「梦陨已用过」都必须落盘。
+     * <p>
+     * 少了这两项，重载存档后 Boss 会退回新月阶段（血量条只有 1000 点里的第一段）并重新拥有梦陨，
+     * 玩家可以用「退出再进」白嫖一次终局大招。
+     * </p>
+     */
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putString("Phase", this.phase.name());
+        tag.putBoolean("MeteorUsed", this.meteorUsed);
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        this.phase = readPhase(tag);
+        this.meteorUsed = tag.getBoolean("MeteorUsed");
+        // 重载后绝不继承"隐身"和"半个技能"：旧版在影袭途中存档会把 invisible 一起写进 NBT，
+        // 读档后月鹿永久隐身、也永远走不到结算伤害那一帧。这里强制回到干净状态。
+        this.clearTransientSkillState();
+    }
+
+    /** 存档里的阶段名；缺失或无法识别时按当前血量重新推算，绝不因为旧存档而崩掉。 */
+    private Phase readPhase(CompoundTag tag) {
+        String saved = tag.getString("Phase");
+        if (!saved.isEmpty()) {
+            for (Phase candidate : Phase.values()) {
+                if (candidate.name().equals(saved)) {
+                    return candidate;
+                }
+            }
+        }
+        return Phase.forHealth(this.getHealth() / this.getMaxHealth());
     }
 
     /** The animation the client model should be playing right now. */
@@ -266,6 +348,36 @@ public class MoonDeerEntity extends Animal {
             this.updatePhase();
         }
         return hurt;
+    }
+
+    /**
+     * 和平模式：{@link Animal} 不是 {@code Enemy}，原版不会替你清掉它，于是这只 Boss 会在
+     * 「和平」难度里照常挥拳打人。Boss 也不该被当成普通怪静默取消掉再掉一地战利品，所以
+     * 一旦难度切到和平就让月鹿直接退场，同时收掉血条与正在进行的技能。
+     */
+    @Override
+    public void aiStep() {
+        super.aiStep();
+        if (this.level().isClientSide() || this.level().getDifficulty() != Difficulty.PEACEFUL) {
+            return;
+        }
+        this.cancelActiveSkill();
+        this.setTarget(null);
+        this.bossEvent.setVisible(false);
+        this.bossEvent.removeAllPlayers();
+        this.discard();
+    }
+
+    /**
+     * 梦陨的升空与下砸完全由服务端速度驱动，落地冲量属于招式本身而不是环境伤害：
+     * 让这套动作自己造成摔落伤害只会让 Boss 在放大招时把自己摔掉一半血。
+     */
+    @Override
+    public boolean causeFallDamage(float fallDistance, float multiplier, DamageSource source) {
+        if (this.activeSkill == Skill.METEOR) {
+            return false;
+        }
+        return super.causeFallDamage(fallDistance, multiplier, source);
     }
 
     @Override
@@ -469,12 +581,12 @@ public class MoonDeerEntity extends Animal {
     }
 
     private void tickDash(Player target) {
-        if (this.skillTicks <= 20) {
+        if (this.skillTicks <= DASH_CHARGE_TICKS) {
             this.getLookControl().setLookAt(target, 50.0F, 30.0F);
             this.emitChargeParticles();
             return;
         }
-        if (this.skillTicks <= 36) {
+        if (this.skillTicks <= DASH_TOTAL_TICKS) {
             this.move(MoverType.SELF, this.dashDirection.scale(1.0D));
             this.hitDashedPlayers();
             if (this.horizontalCollision) {
@@ -494,12 +606,13 @@ public class MoonDeerEntity extends Animal {
                 player.hurt(this.damageSources().mobAttack(this), 10.0F);
                 Vec3 push = player.position().subtract(this.position()).normalize();
                 player.push(push.x * 1.8D, 0.45D, push.z * 1.8D);
+                player.hurtMarked = true;
             }
         }
     }
 
     private void tickBarrage(Player target) {
-        if (this.skillTicks == 16) {
+        if (this.skillTicks == BARRAGE_FIRE_TICK) {
             if (this.phase == Phase.FULL_MOON || this.phase == Phase.ECLIPSE) {
                 for (int index = 0; index < 12; index++) {
                     double angle = Math.PI * 2.0D * index / 12.0D;
@@ -515,7 +628,7 @@ public class MoonDeerEntity extends Animal {
             }
             this.playSound(SoundEvents.WITHER_SHOOT, 1.0F, 1.25F);
         }
-        if (this.skillTicks >= 28) {
+        if (this.skillTicks >= BARRAGE_TOTAL_TICKS) {
             finishSkill();
         }
     }
@@ -527,14 +640,14 @@ public class MoonDeerEntity extends Animal {
     }
 
     private void tickRing() {
-        if (this.skillTicks == 10) {
+        if (this.skillTicks == RING_INNER_TICK) {
             damageRing(4.0D);
         }
-        if (this.skillTicks == 28) {
+        if (this.skillTicks == RING_OUTER_TICK) {
             damageRing(8.0D);
         }
-        emitRingParticles(this.skillTicks < 28 ? 4.0D : 8.0D);
-        if (this.skillTicks >= 40) {
+        emitRingParticles(this.skillTicks < RING_OUTER_TICK ? 4.0D : 8.0D);
+        if (this.skillTicks >= RING_TOTAL_TICKS) {
             finishSkill();
         }
     }
@@ -546,13 +659,14 @@ public class MoonDeerEntity extends Animal {
                 player.hurt(this.damageSources().magic(), 6.0F);
                 Vec3 push = player.position().subtract(this.position()).normalize();
                 player.push(push.x * 1.1D, 0.32D, push.z * 1.1D);
+                player.hurtMarked = true;
             }
         }
         this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.1F, 0.9F);
     }
 
     private void tickBeam(Player target) {
-        if (this.skillTicks <= 40) {
+        if (this.skillTicks <= BEAM_WARNING_TICKS) {
             emitBeamWarning(target);
             return;
         }
@@ -569,7 +683,7 @@ public class MoonDeerEntity extends Animal {
         if (beamTick % 10 == 0) {
             damageAlongBeam(start, end);
         }
-        if (beamTick >= 60) {
+        if (beamTick >= BEAM_SWEEP_TICKS) {
             finishSkill();
         }
     }
@@ -583,18 +697,18 @@ public class MoonDeerEntity extends Animal {
     }
 
     private void tickMoonRain() {
-        if (this.skillTicks <= 30) {
+        if (this.skillTicks <= MOON_RAIN_WARNING_TICKS) {
             for (Vec3 target : this.rainTargets) {
                 emitGroundWarning(target, 1.3D);
             }
             return;
         }
-        if (this.skillTicks == 31) {
+        if (this.skillTicks == MOON_RAIN_STRIKE_TICK) {
             for (Vec3 point : this.rainTargets) {
                 moonRainStrike(point);
             }
         }
-        if (this.skillTicks >= 42) {
+        if (this.skillTicks >= MOON_RAIN_TOTAL_TICKS) {
             finishSkill();
         }
     }
@@ -647,7 +761,7 @@ public class MoonDeerEntity extends Animal {
         if (this.skillTicks == MOON_DUST_WARNING_TICKS) {
             resolveMoonDustPull();
         }
-        if (this.skillTicks >= 12) {
+        if (this.skillTicks >= MOON_DUST_TOTAL_TICKS) {
             finishSkill();
         }
     }
@@ -668,6 +782,9 @@ public class MoonDeerEntity extends Animal {
             if (horizontalPull.lengthSqr() > 1.0E-6D) {
                 Vec3 pull = horizontalPull.normalize().scale(MOON_DUST_PULL_HORIZONTAL);
                 player.push(pull.x, MOON_DUST_PULL_VERTICAL, pull.z);
+                // push() 只改服务端自己的速度；不置 hurtMarked 客户端根本收不到这份位移，
+                // 玩家看到的是"伤害跳了但人没被拉过去"。
+                player.hurtMarked = true;
             }
             serverLevel.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getBoundingBox().minY + 0.2D,
                     player.getZ(), 16, 0.35D, 0.15D, 0.35D, 0.025D);
@@ -690,49 +807,135 @@ public class MoonDeerEntity extends Animal {
         serverLevel.sendParticles(ParticleTypes.ENCHANT, x, y + 0.08D, z, 6, 0.28D, 0.02D, 0.28D, 0.01D);
     }
 
+    /**
+     * 影袭：先消失潜行，再从目标<b>背后</b>现身，留出 11 tick 的预警（地面圈 + 面向目标），
+     * 最后才结算伤害与失明。
+     * <p>
+     * 旧实现直接拿 {@code target.getLookAngle()} 去乘 2.4 格，有三个问题：</p>
+     * <ol>
+     *   <li>视线带俯仰角，玩家抬头看天时水平分量接近 0，瞬移点几乎重合或直接落进脚下方块；</li>
+     *   <li>落点 Y 直接用目标的 Y，站在半砖/阶梯上就会把自己埋进地形；</li>
+     *   <li>瞬移当帧就结算伤害，玩家没有任何反应窗口。</li>
+     * </ol>
+     */
     private void tickShadow(Player target) {
-        if (this.skillTicks <= 16) {
+        if (this.skillTicks < SHADOW_TELEPORT_TICK) {
             this.setInvisible(true);
-            emitGroundWarning(target.position(), 1.2D);
+            emitGroundWarning(groundPointAt(target.getX(), target.getZ()), 1.2D);
             return;
         }
-        if (this.skillTicks == 17) {
+        if (this.skillTicks == SHADOW_TELEPORT_TICK) {
             this.setInvisible(false);
-            Vec3 behind = target.position().subtract(target.getLookAngle().normalize().scale(2.4D));
+            Vec3 behind = shadowLanding(target);
             this.teleportTo(behind.x, behind.y, behind.z);
             this.getLookControl().setLookAt(target, 80.0F, 30.0F);
+            this.playSound(SoundEvents.ENDERMAN_TELEPORT, 1.0F, 0.8F);
+            return;
+        }
+        if (this.skillTicks < SHADOW_HIT_TICK) {
+            // 预警窗口：脚下画圈 + 一直盯着目标，给玩家侧移或举盾的时间。
+            emitGroundWarning(groundPointAt(this.getX(), this.getZ()), 2.0D);
+            this.getLookControl().setLookAt(target, 80.0F, 30.0F);
+            return;
+        }
+        if (this.skillTicks == SHADOW_HIT_TICK) {
             target.hurt(this.damageSources().mobAttack(this), 10.0F);
             target.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0));
-            this.playSound(SoundEvents.ENDERMAN_TELEPORT, 1.0F, 0.8F);
+            this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.3F, 0.7F);
         }
-        if (this.skillTicks >= 30) {
+        if (this.skillTicks >= SHADOW_TOTAL_TICKS) {
             finishSkill();
         }
     }
 
+    /**
+     * 影袭落点：把目标视线投影到水平面（{@code y = 0}）后归一化，反向取
+     * {@link #SHADOW_BEHIND_DISTANCE} 格，再用安全落点扫描把 Y 拉回地面。
+     */
+    private Vec3 shadowLanding(Player target) {
+        Vec3 horizontal = new Vec3(target.getLookAngle().x, 0.0D, target.getLookAngle().z);
+        if (horizontal.lengthSqr() < 1.0E-4D) {
+            // 目标正好垂直上下看：退化成"目标朝向的水平方向"，绝不归一化一个零向量。
+            float yaw = target.getYRot() * Mth.DEG_TO_RAD;
+            horizontal = new Vec3(-Mth.sin(yaw), 0.0D, Mth.cos(yaw));
+        }
+        horizontal = horizontal.normalize();
+        double x = target.getX() - horizontal.x * SHADOW_BEHIND_DISTANCE;
+        double z = target.getZ() - horizontal.z * SHADOW_BEHIND_DISTANCE;
+        BlockPos landing = findSafeLanding(Mth.floor(x), Mth.floor(z), Mth.floor(target.getY()));
+        return new Vec3(landing.getX() + 0.5D, landing.getY(), landing.getZ() + 0.5D);
+    }
+
+    /**
+     * 在 (x, z) 这一列里，从 {@code aroundY + 6} 向下找一个「脚下是实心面、脚与头都为空」的格子。
+     * 找不到（悬空、水里、全是实心）就退回高度图给出的地表，保证瞬移永远不会把人卡进方块。
+     */
+    private BlockPos findSafeLanding(int x, int z, int aroundY) {
+        Level level = this.level();
+        int top = Math.min(level.getMaxBuildHeight() - 2, aroundY + 6);
+        int bottom = Math.max(level.getMinBuildHeight() + 1, aroundY - 6);
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        for (int y = top; y >= bottom; y--) {
+            cursor.set(x, y, z);
+            BlockPos below = cursor.below();
+            boolean floor = level.getBlockState(below).isFaceSturdy(level, below, Direction.UP);
+            boolean feetFree = level.getBlockState(cursor).getCollisionShape(level, cursor).isEmpty();
+            boolean headFree = level.getBlockState(cursor.above()).getCollisionShape(level, cursor.above()).isEmpty();
+            if (floor && feetFree && headFree) {
+                return cursor.immutable();
+            }
+        }
+        return new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
+    }
+
+    /**
+     * 梦陨：升空 → 下砸 → 落地结算。
+     * <p>
+     * 预警圈以前画在 {@code this.position()}，也就是跟着滞空的 Boss 一起升到半空，玩家在地上
+     * 根本看不出落点；现在统一投影到脚下地面（{@link #groundPointAt(double, double)}）。升到顶点后
+     * 增加了一段真正向下的推进，落地（或到点）才结算，而不是在最高点凭空炸开；摔落伤害同时由
+     * {@link #causeFallDamage} 免除。
+     * </p>
+     */
     private void tickMeteor() {
-        if (this.skillTicks <= 60) {
+        if (this.skillTicks <= METEOR_RISE_TICKS) {
             this.setDeltaMovement(0.0D, 0.18D, 0.0D);
-            emitGroundWarning(this.position(), 20.0D);
+            emitGroundWarning(groundPointAt(this.getX(), this.getZ()), 20.0D);
             if (this.level() instanceof ServerLevel serverLevel) {
                 serverLevel.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY(), this.getZ(), 8,
                         0.5D, 0.5D, 0.5D, 0.05D);
             }
             return;
         }
-        if (this.skillTicks == 61) {
+        boolean landed = this.onGround();
+        if (this.skillTicks < METEOR_IMPACT_TICK && !landed) {
+            // 下砸段：主动向下加速，落地由服务端自己的碰撞判定负责。
+            this.setDeltaMovement(0.0D, -0.9D, 0.0D);
+            emitGroundWarning(groundPointAt(this.getX(), this.getZ()), 20.0D);
+            return;
+        }
+        if (!this.meteorImpacted) {
+            this.meteorImpacted = true;
             for (Player player : this.findEligibleCombatPlayers(20.0D)) {
                 player.hurt(this.damageSources().magic(), 18.0F);
                 Vec3 push = player.position().subtract(this.position()).normalize();
                 player.push(push.x * 1.8D, 1.0D, push.z * 1.8D);
+                player.hurtMarked = true;
             }
             this.playSound(SoundEvents.GENERIC_EXPLODE.value(), 2.0F, 0.7F);
             this.weaknessTicks = WEAKNESS_TICKS;
             this.setDeltaMovement(Vec3.ZERO);
         }
-        if (this.skillTicks >= 75) {
+        if (this.skillTicks >= METEOR_TOTAL_TICKS) {
             finishSkill();
         }
+    }
+
+    /** 把水平位置投影到脚下的地面：预警圈要画在地上，而不是跟着滞空的 Boss 一起悬空。 */
+    private Vec3 groundPointAt(double x, double z) {
+        int height = this.level().getHeight(
+                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, Mth.floor(x), Mth.floor(z));
+        return new Vec3(x, height, z);
     }
 
     /** Normal skill conclusion: clears transient state and schedules the next 2-4 second decision. */
@@ -754,6 +957,7 @@ public class MoonDeerEntity extends Animal {
         this.setCombatAnimation(NMACombatAnimation.IDLE);
         this.skillTicks = 0;
         this.lockedTarget = null;
+        this.meteorImpacted = false;
         this.rainTargets.clear();
         this.moonDustTargets.clear();
         this.dashHitTargets.clear();

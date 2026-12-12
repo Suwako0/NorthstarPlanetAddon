@@ -4,10 +4,16 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.suwako.northstarplanetaddon.mars.MarsModule;
 import com.suwako.northstarplanetaddon.mars.entity.AresEntity;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector4f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.model.DefaultedEntityGeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
@@ -15,21 +21,19 @@ import software.bernie.geckolib.renderer.GeoRenderer;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 
 import javax.annotation.Nullable;
+import java.util.Set;
 
 /**
  * 熔核巨像·阿瑞斯渲染：GeckoLib 自定义模型（约 3.4 格高的机械巨像，胸口有可暴露的星核）。
  *
- * <p>模型 / 动画仍按 GeckoLib 约定自动解析：{@code geo/entity/ares.geo.json}、
- * {@code animations/entity/ares.animation.json}；<b>贴图改为按阶段分档</b>
- * （见 {@link PhaseModel#getTextureResource}）：
- * phase 1 → {@code textures/entity/ares_phase1.png}，
- * phase 2 → {@code ares_phase2.png}，phase 3 → {@code ares_phase3.png}。
- * 三张图都是 128×128、与 {@code ares.png} 同一套 box UV 布局，只有配色 / 裂纹不同，
- * 所以换贴图不会改变任何 UV 映射。</p>
- *
- * <p>v1.9：核心温度 &gt; 1500℃ 时，{@link ShieldLayer} 用半透明 render type + 独立贴图
- * {@code textures/entity/ares_shield.png} 只重画 {@code shield} 这一根骨骼，形成半透明护盾壳；
- * 主体仍走 {@code entityCutoutNoCull} + 阶段贴图。</p>
+ * <p>科技风特效增强：</p>
+ * <ul>
+ *   <li>{@link BoneTrackerLayer}：每帧捕获核心/喷口/拳部/足部/翼尖骨骼的实时世界坐标，
+ *       驱动 {@link AresClientFx} 精确发射粒子；</li>
+ *   <li>{@link CoreGlowLayer}：按核心温度动态调制 {@code core} 与 {@code core_ring} 的全亮自发光与脉动；</li>
+ *   <li>{@link ShieldLayer}：为 {@code shield} 骨骼叠加全亮六边形半透明力场 + 滚动扫描能量纹
+ *       （{@code RenderType.energySwirl}）与受击/冷却青白电弧闪光。</li>
+ * </ul>
  */
 public class AresRenderer extends GeoEntityRenderer<AresEntity> {
 
@@ -43,16 +47,17 @@ public class AresRenderer extends GeoEntityRenderer<AresEntity> {
     private static final ResourceLocation TEXTURE_PHASE_3 =
             MarsModule.id("textures/entity/ares_phase3.png");
 
+    /** 护盾外壳贴图（无缝六边形能量网格）。 */
+    private static final ResourceLocation SHIELD_TEXTURE =
+            MarsModule.id("textures/entity/ares_shield.png");
+
     public AresRenderer(EntityRendererProvider.Context context) {
         super(context, new PhaseModel());
         this.shadowRadius = 1.8F;
-        // v1.9：护盾外壳渲染层。挂在渲染器上常驻，是否真正画东西由 AresEntity#hasShield() 决定。
+        this.addRenderLayer(new BoneTrackerLayer(this));
+        this.addRenderLayer(new CoreGlowLayer(this));
         this.addRenderLayer(new ShieldLayer(this));
     }
-
-    /** v1.9 护盾外壳贴图（128×128；只有 shield 立方体那块 UV 有半透明像素）。 */
-    private static final ResourceLocation SHIELD_TEXTURE =
-            MarsModule.id("textures/entity/ares_shield.png");
 
     /** 阶段 → 贴图。越界值一律回退到阶段 1，避免出现 missing texture。 */
     static ResourceLocation textureFor(int phase) {
@@ -71,21 +76,10 @@ public class AresRenderer extends GeoEntityRenderer<AresEntity> {
         return RenderType.entityCutoutNoCull(texture);
     }
 
-    /**
-     * 在**模型层**分档取贴图。
-     *
-     * <p>这里没有覆写渲染器的 {@code getTextureLocation}，而是覆写
-     * {@code GeoModel#getTextureResource} —— 后者是 {@code GeoModel} 的抽象方法，
-     * 签名一定存在；{@code DefaultedGeoModel} 原本就是用它把路径固定成
-     * {@code <namespace>:textures/entity/<name>.png} 的，覆写它是这套 API 的既定扩展点。
-     * 模型与动画资源仍继承 {@code DefaultedEntityGeoModel} 的默认路径。</p>
-     */
     private static final class PhaseModel extends DefaultedEntityGeoModel<AresEntity> {
 
         private static final ResourceLocation ANIMATIONS =
                 MarsModule.id("animations/entity/ares.animation.json");
-        private static final java.util.Set<String> LOGGED = java.util.concurrent.ConcurrentHashMap.newKeySet();
-        private static boolean cacheMissLogged;
 
         PhaseModel() {
             super(MarsModule.id("ares"), true);
@@ -93,15 +87,9 @@ public class AresRenderer extends GeoEntityRenderer<AresEntity> {
 
         @Override
         public ResourceLocation getTextureResource(AresEntity animatable) {
-            // phase 来自 SynchedEntityData（DATA_PHASE），客户端能拿到实时值
             return textureFor(animatable.getPhase());
         }
 
-        /**
-         * 与 {@code HephaestusModel} 同样的兜底：整合包里 GeckoLib 的动画缓存扫不到本模组文件，
-         * {@code super.getAnimation} 会<b>先打印调用栈再抛</b>异常（渲染线程每帧一次，能刷出 GB 级日志）。
-         * 所以这里不调用那个会抛的实现，直接用 {@link GeckoSelfLoad#resolve} 读缓存表 + 自读兜底。
-         */
         @Override
         public software.bernie.geckolib.animation.Animation getAnimation(AresEntity animatable, String name) {
             return com.suwako.northstarplanetaddon.client.GeckoSelfLoad.resolve(ANIMATIONS, name);
@@ -109,31 +97,111 @@ public class AresRenderer extends GeoEntityRenderer<AresEntity> {
     }
 
     /**
-     * v1.9 护盾外壳渲染层：coreTemperature &gt; 1500℃ 时，在 Boss 躯干外画一层半透明壳。
-     *
-     * <h2>为什么用 {@code renderForBone}</h2>
-     * <p>护盾不是独立实体，而是 {@code ares.geo.json} 里 {@code body} 下的一个新骨骼
-     * {@code shield}（一个把躯干包住的大立方体）。GeckoLib 4.9.3 的
-     * {@code GeoRenderer#applyRenderLayersForBone}（由 {@code GeoEntityRenderer#renderRecursively}
-     * 在 {@code isReRender == false} 时调用）会为**每根骨骼**回调 {@code renderForBone}，
-     * 所以这里能只重画 {@code shield} 这一根骨骼：用半透明 render type + 独立贴图，
-     * 主体通道（{@code entityCutoutNoCull} + {@code ares_phase*.png}）完全不受影响。</p>
-     *
-     * <h2>为什么要独立贴图</h2>
-     * <p>护盾立方体是模型的一部分，主通道永远会画它一遍；本体贴图在护盾那块 UV 上保持全透明
-     * （{@code art/tools/ShieldTexture.java} 与 {@code UvCheck} 都会自检这一点），cutout 会把这些像素
-     * 直接丢弃 —— 于是护盾只在 {@link #renderForBone} 里出现，收起时不可见。</p>
-     *
-     * <p>用的是 {@code RenderType.entityTranslucent}（1.21.1 里为 NO_CULL + TRANSLUCENT，
-     * 双面可见），所以从壳外能看到内部的 Boss。</p>
+     * 骨骼实时世界坐标追踪层：不绘制顶点，只把关键骨骼的当前帧坐标交给 {@link AresClientFx}。
+     */
+    private static final class BoneTrackerLayer extends GeoRenderLayer<AresEntity> {
+
+        private static final Set<String> TRACKED = Set.of(
+                "core", "vent", "arm_r_lower", "arm_l_lower",
+                "leg_l_lower", "leg_r_lower", "wing_l_tip", "wing_r_tip"
+        );
+
+        BoneTrackerLayer(GeoRenderer<AresEntity> renderer) {
+            super(renderer);
+        }
+
+        @Override
+        public void renderForBone(PoseStack poseStack, AresEntity animatable, GeoBone bone, RenderType renderType,
+                                  MultiBufferSource bufferSource, VertexConsumer buffer, float partialTick,
+                                  int packedLight, int packedOverlay) {
+            String name = bone.getName();
+            if (!TRACKED.contains(name)) {
+                return;
+            }
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.level == null) {
+                return;
+            }
+            Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
+            Vector4f origin = new Vector4f(0.0F, 0.0F, 0.0F, 1.0F).mul(poseStack.last().pose());
+            AresClientFx.updateBone(animatable, name,
+                    new Vec3(cam.x + origin.x(), cam.y + origin.y(), cam.z + origin.z()));
+        }
+    }
+
+    /**
+     * 星核与核环动态自发光层：按实时核心温度调制亮度与色调（脆化冰蓝/暗红 → 常态熔橙 → 过载白热）。
+     */
+    private static final class CoreGlowLayer extends GeoRenderLayer<AresEntity> {
+
+        CoreGlowLayer(GeoRenderer<AresEntity> renderer) {
+            super(renderer);
+        }
+
+        @Override
+        public void renderForBone(PoseStack poseStack, AresEntity animatable, GeoBone bone, RenderType renderType,
+                                  MultiBufferSource bufferSource, VertexConsumer buffer, float partialTick,
+                                  int packedLight, int packedOverlay) {
+            String name = bone.getName();
+            boolean isCore = "core".equals(name);
+            boolean isRing = "core_ring".equals(name);
+            if (!isCore && !isRing) {
+                return;
+            }
+
+            float time = animatable.tickCount + partialTick;
+            int temp = animatable.getSyncedTemperature();
+            int phase = animatable.getPhase();
+            boolean vulnerable = animatable.isVulnerable();
+
+            int r, g, b, alpha;
+            if (vulnerable || temp < AresEntity.BRITTLE_TEMPERATURE) {
+                // 脆化/过冷：间歇闪烁的冷青微光（系统失压短路感）
+                float flicker = 0.25F + 0.35F * Math.max(0.0F, Mth.sin(time * 0.9F) * Mth.cos(time * 2.1F));
+                r = 0x55;
+                g = 0xD8;
+                b = 0xFF;
+                alpha = Math.round((isCore ? 140 : 95) * flicker);
+            } else if (phase >= 3 || temp > AresEntity.OVERHEAT_TEMPERATURE) {
+                // 过载/狂暴：高频脉动的白热等离子强光
+                float speed = (phase >= 3 && animatable.getCountdown() > 0 && animatable.getCountdown() <= 10)
+                        ? 0.85F : 0.35F;
+                float pulse = 0.72F + 0.28F * Mth.sin(time * speed);
+                r = 0xFF;
+                g = isCore ? 0xF2 : 0xAA;
+                b = isCore ? 0xC8 : 0x45;
+                alpha = Math.round((isCore ? 235 : 175) * pulse);
+            } else {
+                // 常态：稳态呼吸的熔金橙光
+                float pulse = 0.65F + 0.35F * Mth.sin(time * 0.14F);
+                r = 0xFF;
+                g = 0x86;
+                b = 0x24;
+                alpha = Math.round((isCore ? 175 : 115) * pulse);
+            }
+
+            if (alpha <= 6) {
+                return;
+            }
+            int argb = (Mth.clamp(alpha, 0, 255) << 24) | (r << 16) | (g << 8) | b;
+            ResourceLocation tex = textureFor(phase);
+            VertexConsumer glowBuf = bufferSource.getBuffer(RenderType.entityTranslucentEmissive(tex));
+            this.renderer.renderCubesOfBone(poseStack, bone, glowBuf,
+                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, argb);
+        }
+    }
+
+    /**
+     * 科技风动态六边形能量护盾渲染层：
+     * <ol>
+     *   <li>底层全亮半透明六边形护盾壳（呼吸脉冲 + 受击/冷却青白电弧闪光）；</li>
+     *   <li>外层 {@link RenderType#energySwirl} 滚动能量扫描波纹，营造约束等离子力场质感。</li>
+     * </ol>
      */
     private static final class ShieldLayer extends GeoRenderLayer<AresEntity> {
 
-        /** 护盾外壳骨骼名（必须与 geo/entity/ares.geo.json 一致）。 */
         private static final String SHIELD_BONE = "shield";
-
-        /** 半透明 render type。{@code Util.memoize} 缓存，同一个贴图只会造一份。 */
-        private static final RenderType SHIELD_RENDER_TYPE = RenderType.entityTranslucent(SHIELD_TEXTURE);
+        private static final RenderType SHIELD_BASE_TYPE = RenderType.entityTranslucentEmissive(SHIELD_TEXTURE);
 
         ShieldLayer(GeoRenderer<AresEntity> renderer) {
             super(renderer);
@@ -143,13 +211,41 @@ public class AresRenderer extends GeoEntityRenderer<AresEntity> {
         public void renderForBone(PoseStack poseStack, AresEntity animatable, GeoBone bone, RenderType renderType,
                                   MultiBufferSource bufferSource, VertexConsumer buffer, float partialTick,
                                   int packedLight, int packedOverlay) {
-            // 护盾没展开 → 一个顶点都不产生；不是护盾骨骼 → 留给本体通道
             if (!animatable.hasShield() || !SHIELD_BONE.equals(bone.getName())) {
                 return;
             }
-            // 只重画这一根骨骼的立方体，顶点颜色给不透明白（0xFFFFFFFF），alpha 完全来自贴图
-            VertexConsumer shieldBuffer = bufferSource.getBuffer(SHIELD_RENDER_TYPE);
-            this.renderer.renderCubesOfBone(poseStack, bone, shieldBuffer, packedLight, packedOverlay, 0xFFFFFFFF);
+
+            float time = animatable.tickCount + partialTick;
+            float flash = animatable.getShieldFlashRatio(partialTick);
+            float breath = 0.56F + 0.16F * Mth.sin(time * 0.18F);
+
+            // 1. 底层六边形全亮半透明护盾：常态金橙，受击/冷却瞬间闪青白
+            int r = Math.round(Mth.lerp(flash, 255.0F, 150.0F));
+            int g = Math.round(Mth.lerp(flash, 178.0F, 245.0F));
+            int b = Math.round(Mth.lerp(flash, 72.0F, 255.0F));
+            int a = Mth.clamp(Math.round((breath + flash * 0.34F) * 255.0F), 0, 255);
+            int baseColor = (a << 24) | (r << 16) | (g << 8) | b;
+
+            VertexConsumer baseBuf = bufferSource.getBuffer(SHIELD_BASE_TYPE);
+            this.renderer.renderCubesOfBone(poseStack, bone, baseBuf,
+                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, baseColor);
+
+            // 2. 外层滚动扫描能量波纹（无缝六边形 UV 对角滚动）
+            float uOff = (time * 0.012F) % 1.0F;
+            float vOff = (time * 0.022F) % 1.0F;
+            RenderType swirlType = RenderType.energySwirl(SHIELD_TEXTURE, uOff, vOff);
+            int sr = Math.round(Mth.lerp(flash, 255.0F, 120.0F));
+            int sg = Math.round(Mth.lerp(flash, 210.0F, 250.0F));
+            int sb = Math.round(Mth.lerp(flash, 110.0F, 255.0F));
+            int sa = Mth.clamp(Math.round((0.36F + flash * 0.48F) * 255.0F), 0, 255);
+            int swirlColor = (sa << 24) | (sr << 16) | (sg << 8) | sb;
+
+            poseStack.pushPose();
+            poseStack.scale(1.016F, 1.016F, 1.016F);
+            VertexConsumer swirlBuf = bufferSource.getBuffer(swirlType);
+            this.renderer.renderCubesOfBone(poseStack, bone, swirlBuf,
+                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, swirlColor);
+            poseStack.popPose();
         }
     }
 }

@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.suwako.northstarplanetaddon.moon.MoonModule;
 import com.suwako.northstarplanetaddon.moon.client.model.MoonDeerModel;
 import com.suwako.northstarplanetaddon.moon.entity.MoonDeerEntity;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
@@ -30,6 +31,21 @@ public class MoonDeerRenderer extends MobRenderer<MoonDeerEntity, MoonDeerModel>
             @Override
             public RenderType renderType() {
                 return RenderType.eyes(GLOW);
+            }
+
+            /**
+             * 影袭的潜行段会把本体设成 invisible，但 {@code RenderType.eyes} 是全亮、不参与隐身的
+             * 自发光层：不跳过的话，"消失"的月鹿会只剩一双眼睛悬在半空，等于没消失。
+             */
+            @Override
+            public void render(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
+                               MoonDeerEntity entity, float limbSwing, float limbSwingAmount,
+                               float partialTicks, float ageInTicks, float netHeadYaw, float headPitch) {
+                if (entity.isInvisible()) {
+                    return;
+                }
+                super.render(poseStack, buffer, packedLight, entity, limbSwing, limbSwingAmount,
+                        partialTicks, ageInTicks, netHeadYaw, headPitch);
             }
         });
     }

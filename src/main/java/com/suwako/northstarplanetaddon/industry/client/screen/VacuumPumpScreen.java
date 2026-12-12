@@ -24,6 +24,17 @@ public class VacuumPumpScreen extends AbstractContainerScreen<VacuumPumpMenu> {
     private static final int TEXT_COLOR = 0xE6EDF5;
     private static final int LABEL_COLOR = 0x9AA7B4;
 
+    /**
+     * 贴图里整块面板的高度，以及底边边框的厚度。
+     *
+     * <p>{@code shuttle_panel.png} 画的是 200×230 的完整面板（上下边框 + 中间分隔线）。
+     * 真空装置界面只有 166 高，直接 {@code blit(…, 166)} 等于把面板底部连同底边框一起裁掉，
+     * 界面上就会看到「下面被切了一刀」。这里改成两段贴：先贴顶部整段，再把贴图最下面的
+     * {@link #BOTTOM_BORDER} 行补到面板底边，边框因此总是完整的。</p>
+     */
+    private static final int PANEL_TEXTURE_HEIGHT = 230;
+    private static final int BOTTOM_BORDER = 8;
+
     private Button toggleButton;
 
     public VacuumPumpScreen(VacuumPumpMenu menu, Inventory inventory, Component title) {
@@ -66,7 +77,14 @@ public class VacuumPumpScreen extends AbstractContainerScreen<VacuumPumpMenu> {
 
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
-        graphics.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, imageHeight);
+        // 顶部整段（含标题条与左右边框），再补上贴图最下方的底边框，避免面板底边被裁掉。
+        int keep = Math.max(0, imageHeight - BOTTOM_BORDER);
+        graphics.blit(TEXTURE, leftPos, topPos, 0, 0, imageWidth, keep);
+        int remaining = imageHeight - keep;
+        if (remaining > 0) {
+            graphics.blit(TEXTURE, leftPos, topPos + keep,
+                    0, PANEL_TEXTURE_HEIGHT - remaining, imageWidth, remaining);
+        }
     }
 
     @Override

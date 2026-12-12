@@ -57,14 +57,21 @@ public final class NMABlocks {
                     .strength(2.0F)
                     .sound(SoundType.WOOD));
 
-    public static final DeferredBlock<Block> MOONLIGHT_WOOD = BLOCKS.registerSimpleBlock("moonlight_wood",
+    /**
+     * 月华木 — the "bark all round" member of the family. It is a {@link RotatedPillarBlock} rather
+     * than a plain {@link Block} so it carries the {@code axis} property: without it the block cannot
+     * be stripped in place (the stripped result copies the axis) and it always looks upright.
+     */
+    public static final DeferredBlock<RotatedPillarBlock> MOONLIGHT_WOOD = BLOCKS.registerBlock("moonlight_wood",
+            RotatedPillarBlock::new,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.WOOD)
                     .strength(2.0F)
                     .sound(SoundType.WOOD)
                     .lightLevel(state -> LOG_LIGHT));
 
-    public static final DeferredBlock<Block> STRIPPED_MOONLIGHT_WOOD = BLOCKS.registerSimpleBlock("stripped_moonlight_wood",
+    public static final DeferredBlock<RotatedPillarBlock> STRIPPED_MOONLIGHT_WOOD = BLOCKS.registerBlock("stripped_moonlight_wood",
+            RotatedPillarBlock::new,
             BlockBehaviour.Properties.of()
                     .mapColor(MapColor.WOOD)
                     .strength(2.0F)

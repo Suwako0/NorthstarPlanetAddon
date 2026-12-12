@@ -17,6 +17,7 @@ import com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarFue
 import com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarRocketAdapter;
 import com.suwako.northstarplanetaddon.industry.shuttle.refueling.RefuelingService;
 import com.suwako.northstarplanetaddon.industry.shuttle.recovery.RocketRecovery;
+import com.suwako.northstarplanetaddon.industry.shuttle.recovery.ShuttleRocketBackup;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.server.MinecraftServer;
@@ -26,6 +27,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * 自动往返航线状态机。
@@ -55,6 +57,12 @@ public final class ShuttleStateMachine {
     public static void tick(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route, ShuttleRuntime runtime) {
         long gameTime = server.overworld().getGameTime();
         route.setLastObservedGameTime(gameTime);
+
+        // 控制器已拆除、且火箭不在飞行中：本 tick 完成清理并结束这条航线。
+        if (route.pendingCleanupAfterLanding() && !route.state().inFlightLike()) {
+            discardRoute(server, data, route);
+            return;
+        }
 
         boolean scanning = runtime.tickCounter++ % IndustryConfig.detectionIntervalTicks() == 0;
 
@@ -452,14 +460,14 @@ public final class ShuttleStateMachine {
         // 发射前一定重新调用 Northstar 原生需求计算，不复用加注开始时的估算。
         if (!refreshPlan(server, data, route, runtime, rocket, dock, dockLevel, true, gameTime)) {
             if (isWaitableFuelError(runtime.planError)) {
-                route.setState(ShuttleState.REFUELING);
-                data.markDirty();
+                failOrWaitForFuel(route, data,
+                        "fuel plan unavailable at preflight: " + runtime.planError);
             }
             return;
         }
         if (!runtime.satisfied) {
-            route.setState(ShuttleState.REFUELING);
-            data.markDirty();
+            failOrWaitForFuel(route, data,
+                    "preflight fuel below threshold (" + runtime.currentMb + " / " + runtime.targetMb + " mB)");
             return;
         }
 
@@ -771,12 +779,63 @@ public final class ShuttleStateMachine {
         boolean inFlight = route.state().inFlightLike();
         boolean want = inFlight || (IndustryConfig.loadEndpointChunks() && route.enabled());
         int radius = IndustryConfig.endpointChunkRadius();
-        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.A), radius, want);
-        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.B), radius, want);
+        // 票据 owner = 航线控制器坐标：每条航线的强加载集合彼此独立，
+        // 释放时也不会顺手把别的航线（或玩家 /forceload）的区块放掉。
+        BlockPos owner = ticketOwnerOf(route);
+        if (owner == null) {
+            return;
+        }
+        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.A), radius, owner, want);
+        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.B), radius, owner, want);
         // 装卸平台与控制器：平台要靠自己的 tick 推进，控制器要靠自己的方块实体拿到航线状态。
         // 两者可能是跨区块边界的邻居，所以两个区块都要保住。
-        NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.loadingPlatformPos(), want);
-        NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.controllerPos(), want);
+        NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.loadingPlatformPos(), owner, want);
+        NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.controllerPos(), owner, want);
+    }
+
+    /**
+     * 本航线的票据 owner：航线控制器坐标。
+     *
+     * <p>没有控制器坐标的航线（正常不会出现，控制器创建航线时一定写入）不做强加载 ——
+     * 用一个临时 owner 加票据，之后就没有任何办法释放它，只会变成永久泄漏的强加载区块。</p>
+     */
+    @Nullable
+    private static BlockPos ticketOwnerOf(ShuttleRouteData route) {
+        GlobalPos controller = route.controllerPos();
+        return controller == null ? null : controller.pos();
+    }
+
+    /** 释放本航线所有强加载票据（拆除控制器 / 清理航线时调用）。 */
+    public static void releaseChunkLoading(MinecraftServer server, ShuttleRouteData route) {
+        BlockPos owner = ticketOwnerOf(route);
+        if (owner == null) {
+            return;
+        }
+        // 按「可能用过的最大半径」一次性释放：票据按 owner+chunk 精确匹配，
+        // 释放一个本来就没被强制加载的区块是无害的 no-op（{@code remove} 返回 false）。
+        // 这样即便玩家中途改过 chunkLoadRadius，也不会漏下一圈永久的强加载区块。
+        int maxRadius = 4;
+        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.A), maxRadius, owner, false);
+        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.B), maxRadius, owner, false);
+        NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.loadingPlatformPos(), owner, false);
+        NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.controllerPos(), owner, false);
+    }
+
+    /**
+     * 彻底丢弃一条航线（控制器被拆 / 落地后的延迟清理）。
+     *
+     * <p>清理顺序是有讲究的：先按<b>原始</b>坐标释放强加载票据、解除接口绑定、清空火箭快照，
+     * 最后才从 {@link ShuttleRouteSavedData} 里删掉航线本身 —— 一旦删掉，那些坐标就再也查不到了
+     * （票据就成了永久泄漏的强加载区块）。</p>
+     */
+    public static void discardRoute(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route) {
+        UUID routeId = route.routeId();
+        releaseChunkLoading(server, route);
+        RefuelingDockRegistry.get(server).clearBindingsOfRoute(routeId);
+        ShuttleRocketBackup.get(server).clear(routeId);
+        data.remove(routeId);
+        IndustryModule.LOGGER.info("[industry] 航线 {} 已清理（控制器拆除后{}）",
+                routeId, route.pendingCleanupAfterLanding() ? "等待火箭落地完成" : "立即");
     }
 
     /**
@@ -909,6 +968,26 @@ public final class ShuttleStateMachine {
         return error == ShuttleError.NO_VALID_FUEL
                 || error == ShuttleError.FUEL_BUFFER_EMPTY
                 || error == ShuttleError.REFUEL_TRANSFER_FAILED;
+    }
+
+    /**
+     * 预检阶段发现燃料不足/算不出来时该怎么处理。
+     *
+     * <p>始发站（A 端）回加注阶段继续等 —— 轨道距离随时间变化，需求可能又降回去；
+     * 远端（B 端）<b>没有加油能力</b>，等下去只会永远等，必须直接报错让玩家处理。</p>
+     *
+     * <p>旧实现预检阶段一律 {@code setState(REFUELING)}，于是停在 B 端的火箭被切进
+     * “加注中”：{@code tickRefueling} 一进来就把非 A 端推回 {@code WAITING_FOR_DEPARTURE}，
+     * {@code tickDeparture} 又因为燃料不足推回 {@code REFUELING} —— 两个状态来回推、
+     * 每 10 tick 一次，整条航线在 B 端永久振荡，火箭永远不回家。</p>
+     */
+    private static void failOrWaitForFuel(ShuttleRouteData route, ShuttleRouteSavedData data, String detail) {
+        if (isHomeSide(route.currentEndpoint())) {
+            route.setState(ShuttleState.REFUELING);
+            data.markDirty();
+            return;
+        }
+        manualFail(route, data, ShuttleError.FUEL_INSUFFICIENT_FOR_RETURN, detail);
     }
 
     /** 端点接口是否仍然登记在本航线的这一端上（绑定关系存在 {@link RefuelingDockRegistry}）。 */

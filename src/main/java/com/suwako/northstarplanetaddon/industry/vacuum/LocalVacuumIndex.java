@@ -88,39 +88,6 @@ public final class LocalVacuumIndex {
     }
 
     /** 区域内容版本号：任何 publish/withdraw 都会 +1（传感器用它做「立刻刷新」判据）。 */
-    /**
-     * 除 {@code exceptPump} 之外，还有没有别的真空装置覆盖这一格？
-     *
-     * <p>给「多个真空装置叠加」用：同一密闭空间里已有别的工作中的装置覆盖的格子，不再计入
-     * 本机的容量上限（详见 {@link VacuumScan}），于是多台低转速装置可以合起来覆盖更大的房间。</p>
-     */
-    public static it.unimi.dsi.fastutil.longs.LongPredicate coveredByOther(net.minecraft.world.level.Level level,
-                                                                           net.minecraft.core.BlockPos exceptPump) {
-        if (level == null) {
-            return value -> false;
-        }
-        java.util.Map<net.minecraft.core.BlockPos, it.unimi.dsi.fastutil.longs.LongSet> byPump = REGIONS.get(level.dimension());
-        if (byPump == null || byPump.isEmpty()) {
-            return value -> false;
-        }
-        java.util.List<it.unimi.dsi.fastutil.longs.LongSet> others = new java.util.ArrayList<>(byPump.size());
-        for (java.util.Map.Entry<net.minecraft.core.BlockPos, it.unimi.dsi.fastutil.longs.LongSet> entry : byPump.entrySet()) {
-            if (!entry.getKey().equals(exceptPump)) {
-                others.add(entry.getValue());
-            }
-        }
-        if (others.isEmpty()) {
-            return value -> false;
-        }
-        return value -> {
-            for (it.unimi.dsi.fastutil.longs.LongSet cells : others) {
-                if (cells.contains(value)) {
-                    return true;
-                }
-            }
-            return false;
-        };
-    }
     public static long revision() {
         return REVISION.get();
     }

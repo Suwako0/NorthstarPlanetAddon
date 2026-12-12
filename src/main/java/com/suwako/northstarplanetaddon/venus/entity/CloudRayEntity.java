@@ -40,6 +40,13 @@ public class CloudRayEntity extends PathfinderMob {
         return new FlyingPathNavigation(this, level);
     }
 
+    /** 由涅斐勒召唤出来的个体不掉落云帆膜（WP-6.3）。 */
+    @Override
+    protected boolean shouldDropLoot() {
+        return !this.getTags().contains(
+                com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.SUMMON_TAG);
+    }
+
     public static AttributeSupplier.Builder createAttributes() {
         return net.minecraft.world.entity.Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 25.0D)

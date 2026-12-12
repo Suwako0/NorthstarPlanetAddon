@@ -65,6 +65,13 @@ public final class CombatEvents {
         if (event.getSource().is(DamageTypeTags.IS_FIRE) && ArmorSetBonus.tubeHeavy(player) >= 2) {
             multiplier *= 0.5F;
         }
+        // 热沉模块（heat_sink）：兑现「受火焰伤害 −25%」的文案。
+        // 原来这个物品在配方里存在、在 tooltip 里写着，但代码里没有任何一处读过它。
+        if (event.getSource().is(DamageTypeTags.IS_FIRE)
+                && com.suwako.northstarplanetaddon.venus.item.ModuleItem.isCarrying(
+                        player, com.suwako.northstarplanetaddon.venus.registry.ModItems.HEAT_SINK.get())) {
+            multiplier *= 0.75F;
+        }
         if (multiplier < 1.0F) {
             event.setAmount(event.getAmount() * multiplier);
         }

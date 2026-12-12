@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon;
 
 import com.mojang.logging.LogUtils;
+import com.suwako.northstarplanetaddon.fx.ModVfx;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.mars.MarsModule;
 import com.suwako.northstarplanetaddon.mercury.MercuryModule;
@@ -41,6 +42,10 @@ public final class NorthstarPlanetAddon {
     public static final Logger LOGGER = LogUtils.getLogger();
 
     public NorthstarPlanetAddon(IEventBus modBus, ModContainer container) {
+        // ------------------------------------------------------------ 公共 Boss 特效模块
+        // 四星球通用的科技风自定义粒子、3D 几何渲染底座与网络载荷。
+        ModVfx.init(modBus);
+
         // ------------------------------------------------------------ 北极星月球附属
         // 月兔 / 月壳蟹 / 月鹿、月林与露天温泉群系、温泉流体、梦眠草家族。
         MoonModule.init(modBus);

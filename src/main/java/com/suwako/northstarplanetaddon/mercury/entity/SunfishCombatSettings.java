@@ -26,7 +26,14 @@ public final class SunfishCombatSettings {
     public static final int DIVE_WINDUP = 12;
     public static final int DIVE_MAX_TICKS = 60;
     public static final double DIVE_SPEED = 0.85D;
-    public static final double DIVE_HIT_RADIUS = 1.9D;
+    /**
+     * 俯冲命中半径。
+     *
+     * <p>WP-4.1：原来 1.9，鱼从玩家头顶擦过也算 Miss（俯冲是 0.85 格/tick 的高速位移，
+     * 一 tick 就跨过 1.9 格的判定球）。放宽到 2.8 后「看得见的擦身」就能打中，
+     * 但仍然是近身判定 —— 不是把俯冲变成范围伤害。</p>
+     */
+    public static final double DIVE_HIT_RADIUS = 2.8D;
     public static final double DIVE_KNOCKBACK = 0.75D;
     /** Degrees of visible body spin per tick while diving. */
     public static final float DIVE_SPIN_DEGREES = 34.0F;

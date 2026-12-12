@@ -1,0 +1,31 @@
+{
+  "display": {
+    "icon": {
+      "id": "northstar_planet_addon:sandstorm_goggles",
+      "count": 1
+    },
+    "title": {
+      "translate": "advancement.northstar_planet_addon.mars_sandstorm.title"
+    },
+    "description": {
+      "translate": "advancement.northstar_planet_addon.mars_sandstorm.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "northstar_planet_addon:mars_arrival",
+  "criteria": {
+    "inv": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "northstar_planet_addon:sandstorm_goggles"
+          }
+        ]
+      }
+    }
+  }
+}

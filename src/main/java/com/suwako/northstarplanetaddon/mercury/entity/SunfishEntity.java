@@ -49,9 +49,10 @@ import net.minecraft.world.phys.Vec3;
  * <p>
  * Both breeds are hostile: they pick the nearest player themselves and run a random attack every few
  * seconds (see {@link SunfishAttackGoal}). A player with 沐浴阳光 is filtered out at every step —
- * see {@link #canAttack} and {@link #setTarget}. They keep {@code MobCategory.CREATURE} deliberately:
- * that is what keeps a natural shoal to the creature spawn cap instead of blanketing the sky with
- * the much larger monster cap.
+ * see {@link #canAttack} and {@link #setTarget} — unless the breed overrides {@link #respectsSunbath}
+ * (the elite {@code BlazingSunfishKingEntity} does, so its fight cannot be cancelled by standing in
+ * the sun). They keep {@code MobCategory.CREATURE} deliberately: that is what keeps a natural shoal
+ * to the creature spawn cap instead of blanketing the sky with the much larger monster cap.
  */
 public class SunfishEntity extends PathfinderMob implements SolarStormImmune, Enemy {
 
@@ -121,10 +122,20 @@ public class SunfishEntity extends PathfinderMob implements SolarStormImmune, En
         this.goalSelector.addGoal(2, new LookAtPlayerGoal(this, Player.class, 12.0F));
         this.goalSelector.addGoal(3, new RandomLookAroundGoal(this));
 
-        // 主动锁定玩家；沐浴阳光 / 创造模式 / 旁观者一律被过滤掉。
+        // 主动锁定玩家；沐浴阳光 / 创造模式 / 旁观者一律被过滤掉（是否吃休战由子类决定）。
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true,
-                SunbathManager::canSunfishAttack));
+                target -> SunbathManager.canSunfishAttack(target, this.respectsSunbath())));
+    }
+
+    /**
+     * 是否吃「沐浴阳光」这条免战牌。
+     *
+     * <p>普通太阳鱼吃（阳光是水星地表唯一的反制手段）；{@link BlazingSunfishKingEntity}
+     * 覆写成 {@code false} —— 否则玩家只要站在太阳底下就能让这场精英战无法开始（WP-4.1）。</p>
+     */
+    protected boolean respectsSunbath() {
+        return true;
     }
 
     /** 太阳鱼没有重力：高度完全由 {@link #hoverAtAltitude()} 控制。 */
@@ -160,7 +171,7 @@ public class SunfishEntity extends PathfinderMob implements SolarStormImmune, En
             this.attackCooldown--;
         }
         LivingEntity current = this.getTarget();
-        if (current != null && !SunbathManager.canSunfishAttack(current)) {
+        if (current != null && !SunbathManager.canSunfishAttack(current, this.respectsSunbath())) {
             this.setTarget(null);
         }
     }
@@ -202,6 +213,9 @@ public class SunfishEntity extends PathfinderMob implements SolarStormImmune, En
      */
     @Override
     public boolean canAttack(LivingEntity target) {
+        if (!this.respectsSunbath()) {
+            return SunbathManager.canSunfishAttack(target, false) && super.canAttack(target);
+        }
         if (target instanceof Player player && SunbathManager.isSunbathing(player)) {
             return false;
         }
@@ -210,7 +224,7 @@ public class SunfishEntity extends PathfinderMob implements SolarStormImmune, En
 
     @Override
     public void setTarget(LivingEntity target) {
-        if (target instanceof Player player && SunbathManager.isSunbathing(player)) {
+        if (this.respectsSunbath() && target instanceof Player player && SunbathManager.isSunbathing(player)) {
             target = null;
         }
         super.setTarget(target);

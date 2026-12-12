@@ -37,7 +37,10 @@ import java.util.UUID;
  *   <li>{@code backup}：立刻为最近的航线存一份快照。</li>
  * </ul>
  *
- * 需要权限等级 2。
+ * <p>所有面向玩家的文本都走语言键（{@code command.northstar_planet_addon.shuttle.*}），
+ * 中英文都齐全；指令本身不拼中文，只有「快照里有多少方块」这类纯数字才在代码里格式化。</p>
+ *
+ * <p>需要权限等级 2。</p>
  */
 @EventBusSubscriber(modid = NorthstarPlanetAddon.MODID)
 public final class IndustryCommands {
@@ -63,24 +66,34 @@ public final class IndustryCommands {
         CommandSourceStack source = ctx.getSource();
         ShuttleRouteSavedData data = ShuttleRouteSavedData.get(source.getServer());
         if (data.size() == 0) {
-            source.sendSuccess(() -> Component.literal("没有自动航线").withStyle(ChatFormatting.GRAY), false);
+            source.sendSuccess(() -> Component.translatable(
+                    "command.northstar_planet_addon.shuttle.list.empty").withStyle(ChatFormatting.GRAY), false);
             return 0;
         }
         ShuttleRocketBackup backups = ShuttleRocketBackup.get(source.getServer());
         for (ShuttleRouteData route : data.routes()) {
             ShuttleRocketBackup.Entry backup = backups.get(route.routeId());
-            String rocket = route.rocketIdentity() == null ? "未绑定" : route.rocketIdentity().toString().substring(0, 8);
-            String backupText = backup == null
-                    ? "无快照"
-                    : "快照 " + backup.blockCount() + " 方块 @ " + backup.dimension();
-            source.sendSuccess(() -> Component.literal(
-                            "#" + route.routeId().toString().substring(0, 8)
-                                    + "  " + (route.enabled() ? "运行中" : "已停止")
-                                    + "  " + route.state()
-                                    + (route.stopAfterReturn() ? "(返航后停止)" : "")
-                                    + "  错误=" + route.error()
-                                    + "  火箭=" + rocket
-                                    + "  " + backupText)
+            Component rocket = route.rocketIdentity() == null
+                    ? Component.translatable("command.northstar_planet_addon.shuttle.list.no_rocket")
+                    : Component.literal(route.rocketIdentity().toString().substring(0, 8));
+            Component backupText = backup == null
+                    ? Component.translatable("command.northstar_planet_addon.shuttle.list.no_backup")
+                    : Component.translatable("command.northstar_planet_addon.shuttle.list.backup",
+                    backup.blockCount(), backup.dimension());
+            Component entry = Component.translatable("command.northstar_planet_addon.shuttle.list.entry",
+                    route.routeId().toString().substring(0, 8),
+                    Component.translatable(route.enabled()
+                            ? "command.northstar_planet_addon.shuttle.list.enabled"
+                            : "command.northstar_planet_addon.shuttle.list.disabled"),
+                    Component.translatable(route.state().translationKey()),
+                    route.stopAfterReturn()
+                            ? Component.translatable(
+                            "command.northstar_planet_addon.shuttle.list.stop_after_return")
+                            : Component.empty(),
+                    Component.translatable(route.error().translationKey()),
+                    rocket,
+                    backupText);
+            source.sendSuccess(() -> entry.copy()
                     .withStyle(route.enabled() ? ChatFormatting.GREEN : ChatFormatting.GRAY), false);
         }
         return Command.SINGLE_SUCCESS;
@@ -96,26 +109,29 @@ public final class IndustryCommands {
                 ? nearestRoute(data, player)
                 : findByArg(data, routeArg);
         if (route == null) {
-            source.sendFailure(Component.literal(routeArg == null
-                    ? "附近（64 格内）没有自动航线控制器，请站到控制器旁或用 #航線ID 指定"
-                    : "找不到航线 " + routeArg));
+            source.sendFailure(Component.translatable(routeArg == null
+                    ? "command.northstar_planet_addon.shuttle.no_route_near"
+                    : "command.northstar_planet_addon.shuttle.no_route_id", routeArg));
             return 0;
         }
 
         RocketRecovery.Result result = RocketRecovery.restore(server, route);
         switch (result) {
             case OK -> {
-                source.sendSuccess(() -> Component.literal("已从快照恢复火箭，并重新绑定到航线 #"
-                                + route.routeId().toString().substring(0, 8))
+                source.sendSuccess(() -> Component.translatable(
+                                "command.northstar_planet_addon.shuttle.restore.ok",
+                                route.routeId().toString().substring(0, 8))
                         .withStyle(ChatFormatting.GREEN), true);
                 return Command.SINGLE_SUCCESS;
             }
-            case NO_BACKUP -> source.sendFailure(Component.literal(
-                    "这条航线还没有火箭快照（快照在每次自动起飞前生成）"));
-            case ALREADY_PRESENT -> source.sendFailure(Component.literal(
-                    "绑定的火箭还在世界里，不需要恢复；如果位置不对请手动找回"));
-            case NO_LEVEL -> source.sendFailure(Component.literal("找不到可用的维度来放置火箭"));
-            case FAILED -> source.sendFailure(Component.literal("恢复失败，详见日志"));
+            case NO_BACKUP -> source.sendFailure(Component.translatable(
+                    "command.northstar_planet_addon.shuttle.restore.no_backup"));
+            case ALREADY_PRESENT -> source.sendFailure(Component.translatable(
+                    "command.northstar_planet_addon.shuttle.restore.already_present"));
+            case NO_LEVEL -> source.sendFailure(Component.translatable(
+                    "command.northstar_planet_addon.shuttle.restore.no_level"));
+            case FAILED -> source.sendFailure(Component.translatable(
+                    "command.northstar_planet_addon.shuttle.restore.failed"));
         }
         return 0;
     }
@@ -125,20 +141,21 @@ public final class IndustryCommands {
         MinecraftServer server = source.getServer();
         ShuttleRouteData route = nearestRoute(ShuttleRouteSavedData.get(server), sourcePlayer(ctx));
         if (route == null) {
-            source.sendFailure(Component.literal("附近（64 格内）没有自动航线控制器"));
+            source.sendFailure(Component.translatable("command.northstar_planet_addon.shuttle.no_route_near"));
             return 0;
         }
         RocketContraptionEntity rocket = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
         if (rocket == null) {
-            source.sendFailure(Component.literal("这条航线绑定的火箭当前找不到，无法生成快照"));
+            source.sendFailure(Component.translatable("command.northstar_planet_addon.shuttle.backup.no_rocket"));
             return 0;
         }
         boolean ok = RocketRecovery.snapshotBeforeLaunch(server, route, rocket);
         if (ok) {
-            source.sendSuccess(() -> Component.literal("已保存火箭快照").withStyle(ChatFormatting.GREEN), true);
+            source.sendSuccess(() -> Component.translatable("command.northstar_planet_addon.shuttle.backup.ok")
+                    .withStyle(ChatFormatting.GREEN), true);
             return Command.SINGLE_SUCCESS;
         }
-        source.sendFailure(Component.literal("快照失败，详见日志"));
+        source.sendFailure(Component.translatable("command.northstar_planet_addon.shuttle.backup.failed"));
         return 0;
     }
 

@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.industry.block;
 
 import com.mojang.serialization.MapCodec;
+import com.simibubi.create.foundation.item.ItemHelper;
 import com.suwako.northstarplanetaddon.industry.blockentity.RocketLoadingPlatformBlockEntity;
 import com.suwako.northstarplanetaddon.industry.machine.UiMachine;
 import com.suwako.northstarplanetaddon.industry.menu.RocketLoadingPlatformMenu;
@@ -92,8 +93,12 @@ public class RocketLoadingPlatformBlock extends BaseEntityBlock implements UiMac
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        // 平台被拆：注销绑定表条目 → 控制器检测不到平台，自动回到原始流程。
         if (!state.is(newState.getBlock()) && level instanceof ServerLevel serverLevel) {
+            // 平台被拆：先把它缓存里的东西吐出来（否则这 9 格物品随方块实体一起消失 = 吞物），
+            // 再注销绑定表条目 —— 控制器检测不到平台，自动回到原始流程。
+            if (serverLevel.getBlockEntity(pos) instanceof RocketLoadingPlatformBlockEntity platform) {
+                ItemHelper.dropContents(serverLevel, pos, platform.cache());
+            }
             GlobalPos here = GlobalPos.of(level.dimension(), pos);
             RocketLoadingPlatformRegistry registry = RocketLoadingPlatformRegistry.get(serverLevel.getServer());
             registry.remove(here);

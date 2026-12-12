@@ -3,6 +3,10 @@
     "northstar:martian_steel_helmet",
     "northstar:martian_steel_chestplate",
     "northstar:martian_steel_leggings",
-    "northstar:martian_steel_boots"
+    "northstar:martian_steel_boots",
+    "northstar:martian_steel_space_suit_helmet",
+    "northstar:martian_steel_space_suit_chestpiece",
+    "northstar:martian_steel_space_suit_leggings",
+    "northstar:martian_steel_space_suit_boots"
   ]
 }

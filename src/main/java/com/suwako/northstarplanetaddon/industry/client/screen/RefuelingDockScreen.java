@@ -8,6 +8,7 @@ import com.suwako.northstarplanetaddon.industry.network.ShuttleStatusCache;
 import com.suwako.northstarplanetaddon.industry.network.ShuttleStatusPayload;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleEndpointSide;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleError;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -34,6 +35,15 @@ public class RefuelingDockScreen extends AbstractContainerScreen<RefuelingDockMe
     private static final int BAR_FILL = 0xFF3FA9C8;
     private static final int LINE = 10;
 
+    /**
+     * 别名区整体相对旧布局下移的行数。
+     *
+     * <p>旧布局里 {@code alias_hint} 画在 y=85，而上一行「错误」文字在 y=88 ——
+     * 两行各 9px 高，直接叠在一起；别名输入框与底部按钮也跟着往下挤。
+     * 统一 +14px 后：提示 y=99、输入框 y=110、底部按钮 y=134，行与行之间都留出 2px 以上间隙。</p>
+     */
+    private static final int ALIAS_SHIFT = 14;
+
     @Nullable
     private EditBox aliasBox;
     private boolean aliasLoaded;
@@ -48,7 +58,7 @@ public class RefuelingDockScreen extends AbstractContainerScreen<RefuelingDockMe
     protected void init() {
         super.init();
 
-        aliasBox = new EditBox(this.font, leftPos + 8, topPos + 96, 120, 16,
+        aliasBox = new EditBox(this.font, leftPos + 8, topPos + 96 + ALIAS_SHIFT, 120, 16,
                 Component.translatable("gui.northstar_planet_addon.dock.label.alias"));
         aliasBox.setMaxLength(32);
         aliasBox.setValue("");
@@ -60,23 +70,41 @@ public class RefuelingDockScreen extends AbstractContainerScreen<RefuelingDockMe
                             PacketDistributor.sendToServer(new ShuttleActionPayload(
                                     menu.pos(), ShuttleActionPayload.ACTION_SET_ALIAS, 0, alias));
                         })
-                .bounds(leftPos + 132, topPos + 96, 60, 16).build());
+                .bounds(leftPos + 132, topPos + 96 + ALIAS_SHIFT, 60, 16).build());
 
         addRenderableWidget(Button.builder(Component.translatable("gui.northstar_planet_addon.dock.button.refresh"),
                         button -> IndustryNetwork.sendStatusRequest(menu.pos()))
-                .bounds(leftPos + 8, topPos + 120, 88, 16).build());
+                .bounds(leftPos + 8, topPos + 120 + ALIAS_SHIFT, 88, 16).build());
 
         addRenderableWidget(Button.builder(Component.translatable("gui.northstar_planet_addon.dock.button.unbind"),
                         button -> PacketDistributor.sendToServer(
                                 new ShuttleActionPayload(menu.pos(), ShuttleActionPayload.ACTION_DOCK_UNBIND, 0)))
-                .bounds(leftPos + 100, topPos + 120, 92, 16).build());
+                .bounds(leftPos + 100, topPos + 120 + ALIAS_SHIFT, 92, 16).build());
 
         IndustryNetwork.sendStatusRequest(menu.pos());
     }
 
+    /**
+     * 别名输入框聚焦时把按键全部吃掉。
+     *
+     * <p>1.21 的按键顺序是「聚焦控件优先」，但 {@code AbstractContainerScreen#keyPressed} 在控件
+     * <b>不处理</b>某个键时会继续往下走：{@code E} 命中 {@code keyInventory} 直接 {@code onClose()}，
+     * 数字键会去切换快捷栏。于是「正在输入别名」时按 E 就把整个界面关了。
+     * 这里在聚焦状态下直接返回 {@code true}：按键不再外泄，ESC 例外（必须留给原版关界面）。
+     * 文本输入走 {@code charTyped}，不受影响。</p>
+     */
+    @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (aliasBox != null && aliasBox.isFocused() && keyCode != InputConstants.KEY_ESCAPE) {
+            aliasBox.keyPressed(keyCode, scanCode, modifiers);
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        ShuttleStatusPayload status = ShuttleStatusCache.get(menu.pos());
+        ShuttleStatusPayload status = ShuttleStatusCache.get(ClientCacheKey.current(), menu.pos());
         if (!aliasLoaded && status != null && aliasBox != null) {
             // 只在第一次拿到服务端别名时回填，避免覆盖玩家正在输入的内容。
             aliasBox.setValue(status.alias());
@@ -92,7 +120,7 @@ public class RefuelingDockScreen extends AbstractContainerScreen<RefuelingDockMe
 
     @Override
     protected void renderLabels(GuiGraphics graphics, int mouseX, int mouseY) {
-        ShuttleStatusPayload status = ShuttleStatusCache.get(menu.pos());
+        ShuttleStatusPayload status = ShuttleStatusCache.get(ClientCacheKey.current(), menu.pos());
         int x = 8;
         int y = 6;
 
@@ -170,7 +198,7 @@ public class RefuelingDockScreen extends AbstractContainerScreen<RefuelingDockMe
                 x, line, status.error() == ShuttleError.NONE ? LABEL_COLOR : ERROR_COLOR, false);
 
         graphics.drawString(font, Component.translatable("gui.northstar_planet_addon.dock.label.alias_hint"),
-                x, 85, LABEL_COLOR, false);
+                x, 85 + ALIAS_SHIFT, LABEL_COLOR, false);
     }
 
     private static String tr(String key) {

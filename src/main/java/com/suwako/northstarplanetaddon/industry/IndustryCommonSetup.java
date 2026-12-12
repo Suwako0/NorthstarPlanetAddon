@@ -2,7 +2,6 @@ package com.suwako.northstarplanetaddon.industry;
 
 import com.simibubi.create.api.stress.BlockStressValues;
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
-import com.suwako.northstarplanetaddon.industry.blockentity.MachineRelayBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.PureMinerBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.TitaniumCentrifugeBlockEntity;
@@ -49,14 +48,6 @@ public final class IndustryCommonSetup {
         // 机械动力臂兼容只靠这一条能力，不另写动力臂逻辑（PLAN §2.5）。
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.PURE_MINER.get(),
                 (PureMinerBlockEntity be, Direction side) -> be.itemHandler());
-
-        // ---------------------------------------------------------- 两格高机器的上半格（动能中继）
-        // 上半格挂的是 MachineRelayBlockEntity：能力查询代理到下半格的宿主，
-        // 这样漏斗/管道对着上半格也能取放；轴接在上半格由中继转发速度。
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.MACHINE_RELAY.get(),
-                (MachineRelayBlockEntity be, Direction side) -> be.itemHandler());
-        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, ModBlockEntities.MACHINE_RELAY.get(),
-                (MachineRelayBlockEntity be, Direction side) -> be.fluidHandler());
     }
 
     /**

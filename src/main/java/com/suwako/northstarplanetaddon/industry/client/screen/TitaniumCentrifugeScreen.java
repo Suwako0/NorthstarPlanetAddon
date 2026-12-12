@@ -47,6 +47,8 @@ public class TitaniumCentrifugeScreen extends AbstractContainerScreen<TitaniumCe
     private static final int BAR_PROGRESS = 0xFF3FA9C8;
     /** 月华萃取液在界面里的显示色（月蓝带淡紫，见贴图 block/lunar_extract_still.png）。 */
     private static final int TANK_FLUID = 0xFF8FB8E8;
+    /** 真空灯「本条不是真空配方」的颜色。 */
+    private static final int VACUUM_IDLE = 0xFF4A525C;
 
     // ---- 与 TitaniumCentrifugeMenu 一致的槽位坐标 ----
     private static final int INPUT_X = 100;
@@ -70,6 +72,17 @@ public class TitaniumCentrifugeScreen extends AbstractContainerScreen<TitaniumCe
     private static final int BAR_Y = 66;
     private static final int BAR_W = 84;
     private static final int BAR_H = 4;
+
+    /**
+     * 进度条在面板里的位置（对外公开）。
+     *
+     * <p>JEI 的 {@code registerGuiHandlers} 要用这几个数把「点这里查配方」的热区对到进度条上，
+     * 所以它们必须是 {@code public static}，并且和上面绘制用的常量保持同一个值。</p>
+     */
+    public static final int PROGRESS_BAR_X = BAR_X;
+    public static final int PROGRESS_BAR_Y = BAR_Y;
+    public static final int PROGRESS_BAR_W = BAR_W;
+    public static final int PROGRESS_BAR_H = BAR_H;
 
     /** 玩家背包槽位起点（与 TitaniumCentrifugeMenu 的 8 + col*18 / 84 + row*18 一致）。 */
     private static final int INV_X = 8;
@@ -158,25 +171,54 @@ public class TitaniumCentrifugeScreen extends AbstractContainerScreen<TitaniumCe
                 + ": " + Math.round(menu.progressFraction() * 100.0F) + "%";
         graphics.drawString(font, trunc(progressLine), 8, 54, LABEL_COLOR, false);
 
-        // 槽位标注：让玩家一眼看出哪个是输入、哪个是固体输出、哪个是液体罐
+        // 槽位标注：让玩家一眼看出哪个是输入、哪个是固体输出、哪个是液体罐。
+        // 右栏只剩 36px（x=140 到面板右沿 176），"Solid output" / "Output tank" 这类长文案会画到面板外，
+        // 所以右栏两处一律用短标签键，并在超宽时再截一次（英文短键也留足余量）。
         graphics.drawString(font, Component.translatable("northstar_planet_addon.industry.gui.titanium_centrifuge.slot.input"),
                 INPUT_X, 6, LABEL_COLOR, false);
-        graphics.drawString(font, Component.translatable("northstar_planet_addon.industry.gui.titanium_centrifuge.slot.output"),
-                OUTPUT_X, 6, LABEL_COLOR, false);
-        graphics.drawString(font, Component.translatable("northstar_planet_addon.industry.gui.titanium_centrifuge.tank"),
-                TANK_X, 38, LABEL_COLOR, false);
+        graphics.drawString(font, truncAt(Component.translatable(
+                        "northstar_planet_addon.industry.gui.titanium_centrifuge.slot.output.short").getString(),
+                        OUTPUT_X, 4), OUTPUT_X, 6, LABEL_COLOR, false);
+        graphics.drawString(font, truncAt(Component.translatable(
+                        "northstar_planet_addon.industry.gui.titanium_centrifuge.tank.short").getString(),
+                        TANK_X, 4), TANK_X, 38, LABEL_COLOR, false);
 
-        // 真空配方指示：淡蓝 = 正在真空里工作，橙色 = 真空配方但真空已失效。
-        if (menu.requiresVacuum()) {
-            int color = menu.status() == CentrifugeStatus.RUNNING_VACUUM ? TANK_FLUID : WARN_COLOR;
-            graphics.fill(VACUUM_X, VACUUM_Y, VACUUM_X + VACUUM_SIZE, VACUUM_Y + VACUUM_SIZE, color);
-        }
+        // 真空灯恒显示：灰 = 本条不是真空配方，淡蓝 = 正在真空里工作，橙色 = 真空配方但真空已失效。
+        // 原来「非真空配方」时整灯不画，玩家会以为这台机器没有真空判定。
+        int vacuumColor = !menu.requiresVacuum()
+                ? VACUUM_IDLE
+                : menu.status() == CentrifugeStatus.RUNNING_VACUUM ? TANK_FLUID : WARN_COLOR;
+        graphics.fill(VACUUM_X, VACUUM_Y, VACUUM_X + VACUUM_SIZE, VACUUM_Y + VACUUM_SIZE, vacuumColor);
     }
 
-    /** 空槽位也给出说明（有物品时交给原版物品悬浮信息）。 */
+    /** 空槽位也给出说明（有物品时交给原版物品悬浮信息）。储罐与真空灯同样有悬停提示。 */
     @Override
     protected void renderTooltip(GuiGraphics graphics, int mouseX, int mouseY) {
         super.renderTooltip(graphics, mouseX, mouseY);
+        // 鼠标坐标是屏幕坐标，槽位/储罐/灯都是「面板内相对坐标」，所以要减掉面板左上角。
+        int localX = mouseX - leftPos;
+        int localY = mouseY - topPos;
+
+        if (inside(localX, localY, TANK_X, TANK_Y, TANK_W, TANK_H)) {
+            graphics.renderTooltip(font,
+                    Component.translatable("northstar_planet_addon.industry.gui.titanium_centrifuge.tank")
+                            .append("\n")
+                            .append(Component.translatable(
+                                    "northstar_planet_addon.industry.gui.titanium_centrifuge.tank.tip",
+                                    menu.tankAmount(), menu.tankCapacity())),
+                    mouseX, mouseY);
+            return;
+        }
+        if (inside(localX, localY, VACUUM_X, VACUUM_Y, VACUUM_SIZE, VACUUM_SIZE)) {
+            String key = !menu.requiresVacuum()
+                    ? "northstar_planet_addon.industry.gui.titanium_centrifuge.vacuum.tip.idle"
+                    : menu.status() == CentrifugeStatus.RUNNING_VACUUM
+                    ? "northstar_planet_addon.industry.gui.titanium_centrifuge.vacuum.tip.active"
+                    : "northstar_planet_addon.industry.gui.titanium_centrifuge.vacuum.tip.lost";
+            graphics.renderTooltip(font, Component.translatable(key), mouseX, mouseY);
+            return;
+        }
+
         if (hoveredSlot == null || hoveredSlot.hasItem()) {
             return;
         }
@@ -190,6 +232,10 @@ public class TitaniumCentrifugeScreen extends AbstractContainerScreen<TitaniumCe
                     Component.translatable("northstar_planet_addon.industry.gui.titanium_centrifuge.slot.output.tip"),
                     mouseX, mouseY);
         }
+    }
+
+    private static boolean inside(int x, int y, int boxX, int boxY, int boxW, int boxH) {
+        return x >= boxX && x < boxX + boxW && y >= boxY && y < boxY + boxH;
     }
 
     private int statusColor() {
@@ -222,6 +268,17 @@ public class TitaniumCentrifugeScreen extends AbstractContainerScreen<TitaniumCe
 
     private String trunc(String text) {
         return font.plainSubstrByWidth(text, TEXT_MAX_WIDTH);
+    }
+
+    /**
+     * 从 {@code x} 画到面板右沿（留 4px 内边距）能放下多少画多少。
+     *
+     * <p>右栏标签的可用宽度随 x 变化（输入槽 36px、输出槽/储罐 32px），写死常量很容易在
+     * 英文语言下越界，所以统一按「右沿 - x - 4」截断。</p>
+     */
+    private String truncAt(String text, int x, int rightPadding) {
+        int available = Math.max(8, imageWidth - rightPadding - x);
+        return font.plainSubstrByWidth(text, available);
     }
 
     private static String tr(String key) {

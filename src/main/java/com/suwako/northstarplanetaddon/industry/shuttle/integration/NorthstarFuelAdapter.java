@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.material.Fluid;
 import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashSet;
@@ -109,11 +110,20 @@ public final class NorthstarFuelAdapter {
 
     /** 火箭储罐还能容纳多少该燃料（mB）。用于区分“缓存没液”和“火箭装不下”。 */
     public static int freeCapacityFor(RocketContraption contraption, @Nullable Fluid fluid) {
+        return freeCapacityFor(fluids(contraption), fluid);
+    }
+
+    /**
+     * 与 {@link #freeCapacityFor(RocketContraption, Fluid)} 相同，但直接接收已解析的火箭流体能力。
+     *
+     * <p>抽出来是为了让「氧气罐不算可加油容量」这条规则可以被单测/GameTest 直接验证
+     * （不需要真的组装一艘火箭）。生产路径仍然走上面那个重载。</p>
+     */
+    public static int freeCapacityFor(@Nullable IFluidHandler fluids, @Nullable Fluid fluid) {
         if (fluid == null) {
             return 0;
         }
         Fluid still = canonicalFluid(fluid);
-        MountedFluidStorageWrapper fluids = fluids(contraption);
         if (fluids == null || still == null) {
             return 0;
         }
@@ -124,7 +134,13 @@ public final class NorthstarFuelAdapter {
                 continue;
             }
             FluidStack current = fluids.getFluidInTank(tank);
-            int used = (!current.isEmpty() && canonicalFluid(current.getFluid()) == still) ? current.getAmount() : 0;
+            // 罐里装着别的液体（典型例子：火箭自带的氧气罐 / 氧气罐装的是 northstar:oxygen）
+            // 就**不能**算作可用容量：既不能混装，也灌不进去。旧实现把它当成“整罐空着”，
+            // 于是接口一直以为火箭还差很多油、每 tick 尝试转移却 0 进展 → 自动加油永远不满足。
+            if (!current.isEmpty() && canonicalFluid(current.getFluid()) != still) {
+                continue;
+            }
+            int used = current.isEmpty() ? 0 : current.getAmount();
             total += Math.max(0, fluids.getTankCapacity(tank) - used);
         }
         return total;

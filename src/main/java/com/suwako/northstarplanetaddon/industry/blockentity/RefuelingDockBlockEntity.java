@@ -2,8 +2,10 @@ package com.suwako.northstarplanetaddon.industry.blockentity;
 
 import com.lightning.northstar.contraption.rocket.RocketContraptionEntity;
 import com.simibubi.create.AllSoundEvents;
+import com.simibubi.create.api.equipment.goggles.IHaveGoggleInformation;
 import com.simibubi.create.foundation.fluid.FluidHelper;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.machine.GoggleText;
 import com.suwako.northstarplanetaddon.industry.menu.RefuelingDockMenu;
 import com.suwako.northstarplanetaddon.industry.network.ShuttleStatusPayload;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
@@ -22,6 +24,7 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -49,7 +52,7 @@ import java.util.List;
  * {@link RefuelingDockRegistry}：控制器界面要在未加载区块的情况下也能列出全部接口、
  * 直接完成绑定。缓存罐内容仍然由方块实体自己保存。</p>
  */
-public class RefuelingDockBlockEntity extends BlockEntity {
+public class RefuelingDockBlockEntity extends BlockEntity implements IHaveGoggleInformation {
 
     private static final int STATUS_INTERVAL_TICKS = 10;
     /** 注油音效的最小间隔：100 mB/t 时每 tick 都放会变成噪音。 */
@@ -176,6 +179,35 @@ public class RefuelingDockBlockEntity extends BlockEntity {
 
     public void markFluidChanged() {
         setChanged();
+    }
+
+    /**
+     * 工程师护目镜信息：缓存燃料 / 端点归属 / 是否处于「仅定位」状态。
+     *
+     * <p>加注接口没有动力，护目镜里最需要看的两件事就是<b>罐里还有多少</b>和
+     * <b>它是不是只负责定位的 B 端</b>（B 端不接收燃料，看界面之前就能知道）。</p>
+     */
+    @Override
+    public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
+        GoggleText.header(tooltip, "block.northstar_planet_addon.refueling_dock");
+        FluidStack buffered = bufferedFluid();
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.dock.buffer",
+                buffered.isEmpty()
+                        ? Component.translatable("gui.northstar_planet_addon.dock.label.empty")
+                        : buffered.getHoverName(),
+                buffered.getAmount(), bufferCapacity());
+        String alias = alias();
+        if (!alias.isEmpty()) {
+            GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.dock.alias", alias);
+        }
+        RefuelingDockRegistry.DockRecord record = record();
+        ShuttleEndpointSide side = record == null ? ShuttleEndpointSide.UNKNOWN : record.side();
+        GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.dock.endpoint",
+                Component.translatable(side.translationKey()));
+        if (isRemoteOnlyDock()) {
+            GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.dock.remote_only");
+        }
+        return true;
     }
 
     /**

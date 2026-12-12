@@ -2,6 +2,7 @@ package com.suwako.northstarplanetaddon.mercury.boss;
 
 import com.suwako.northstarplanetaddon.mercury.registry.MNASounds;
 import com.suwako.northstarplanetaddon.mercury.world.SolarStormManager;
+import com.suwako.northstarplanetaddon.mercury.world.SunbathManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -24,6 +25,7 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import software.bernie.geckolib.animatable.GeoEntity;
@@ -102,11 +104,27 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
     /** 昼夜自然的破防窗口：交替点前后各 15 秒。 */
     private static final long NATURAL_WINDOW_TICKS = 300L;
 
+    /**
+     * 原版冷 / 热源能换来的破防时长：3 秒（WP-4.2 反逃课）。
+     *
+     * <p>冰、岩浆、营火是随手可放且无限量的，如果它们也给满 15 秒，雅努斯的「温度错配」就退化成
+     * 「背包里带两块冰」。只有本模组的液氧霜 / 北极星液态氧 / 点燃的钨加热板才给完整
+     * {@link #EXPOSED_TICKS}。</p>
+     */
+    private static final int VANILLA_EXPOSE_TICKS = 60;
+
+    /** 温度源触发的内置冷却：25 秒（冷 / 热两侧各一份）。 */
+    private static final int SAME_SOURCE_COOLDOWN_TICKS = 500;
+
     private static final EntityDataAccessor<Boolean> DATA_DAY_FORM =
             SynchedEntityData.defineId(JanusEntity.class, EntityDataSerializers.BOOLEAN);
 
     private boolean dayForm = true;
     private int formSwitchTicks;
+
+    /** 上一次由「冷源 / 热源」触发的破防时刻（gameTime），配合内置冷却用。 */
+    private long lastColdBreakTick = Long.MIN_VALUE;
+    private long lastHeatBreakTick = Long.MIN_VALUE;
 
     public JanusEntity(EntityType<? extends JanusEntity> type, Level level) {
         super(type, level, 0, 0.0F, BossEvent.BossBarColor.PURPLE);
@@ -214,6 +232,8 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
         this.dayForm = day;
         this.entityData.set(DATA_DAY_FORM, day);
         this.removeAllEffects();
+        // 中断进行中的技能：换完形态不该继续放上一面的技能（守夜面却在放日冕光环）。
+        this.interruptSkills(FORM_SWITCH_TICKS);
         if (this.level() instanceof ServerLevel server) {
             server.playSound(null, this.blockPosition(), MNASounds.JANUS_SWITCH.get(), SoundSource.HOSTILE, 1.4F,
                     day ? 1.35F : 0.75F);
@@ -239,7 +259,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
     protected void tickBossAi() {
         // 入场第一件事：把形态对齐到当前世界时间（不走「切换」演出，避免一召唤就无敌 + 破防）
         if (this.tickCount == 1) {
-            this.dayForm = this.level().isDay();
+            this.dayForm = SunbathManager.isDaytime(this.level());
             this.entityData.set(DATA_DAY_FORM, this.dayForm);
         }
         this.tickSkillCooldowns();
@@ -250,7 +270,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
         // 每 5 秒校准一次世界时间（防 /time set day 刷窗口，设计案 4.8 节）
         if (this.tickCount % 100 == 0) {
-            boolean day = this.level().isDay();
+            boolean day = SunbathManager.isDaytime(this.level());
             if (day != this.dayForm) {
                 this.switchForm(day);
             }
@@ -282,15 +302,41 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
         }
     }
 
-    /** 温度错配：昼面遇冷 / 夜面遇热 → 破防 15 秒。 */
+    /**
+     * 温度错配：昼面遇冷 / 夜面遇热 → 破防。
+     *
+     * <p>破防时长按来源分档（WP-4.2 反逃课）：模组的液氧霜 / 液态氧 / 点燃的钨加热板给满
+     * {@link #EXPOSED_TICKS}（15 秒）；原版冰 / 岩浆 / 营火只给 {@link #VANILLA_EXPOSE_TICKS}（3 秒）。
+     * <b>两类都吃 {@value #SAME_SOURCE_COOLDOWN_TICKS} tick（25 秒）的同源内置冷却</b> ——
+     * 否则摆一块冰就能让 Boss 永远处在破防状态，「创造一个窗口」变成了「常驻状态」。</p>
+     */
     private void checkTemperatureExpose() {
-        boolean cold = TemperatureField.hasColdSource(this.level(), this.position(), TemperatureField.DEFAULT_RADIUS);
-        boolean hot = TemperatureField.hasHeatSource(this.level(), this.position(), TemperatureField.DEFAULT_RADIUS);
-        if (this.dayForm && cold) {
-            this.expose(EXPOSED_TICKS);
-        } else if (!this.dayForm && hot) {
-            this.expose(EXPOSED_TICKS);
+        TemperatureField.Source cold =
+                TemperatureField.coldSource(this.level(), this.position(), TemperatureField.DEFAULT_RADIUS);
+        TemperatureField.Source heat =
+                TemperatureField.heatSource(this.level(), this.position(), TemperatureField.DEFAULT_RADIUS);
+        long now = this.level().getGameTime();
+        if (this.dayForm && cold != TemperatureField.Source.NONE) {
+            this.applyTemperatureExpose(cold, now, true);
+        } else if (!this.dayForm && heat != TemperatureField.Source.NONE) {
+            this.applyTemperatureExpose(heat, now, false);
         }
+    }
+
+    /**
+     * @param coldSide true = 冷源（昼面），false = 热源（夜面）；两侧各有独立的内置冷却
+     */
+    private void applyTemperatureExpose(TemperatureField.Source source, long now, boolean coldSide) {
+        long last = coldSide ? this.lastColdBreakTick : this.lastHeatBreakTick;
+        if (last != Long.MIN_VALUE && now - last < SAME_SOURCE_COOLDOWN_TICKS) {
+            return;
+        }
+        if (coldSide) {
+            this.lastColdBreakTick = now;
+        } else {
+            this.lastHeatBreakTick = now;
+        }
+        this.expose(source == TemperatureField.Source.MOD ? EXPOSED_TICKS : VANILLA_EXPOSE_TICKS);
     }
 
     /** 昼夜交替点前后各 15 秒：自然破防窗口（不用道具）。 */
@@ -345,6 +391,9 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
         super.readAdditionalSaveData(tag);
         this.dayForm = !tag.contains("MercuryDayForm") || tag.getBoolean("MercuryDayForm");
         this.formSwitchTicks = tag.getInt("MercuryFormSwitch");
+        // 同步位必须跟着读档后的形态一起复位：客户端的渲染器只认 DATA_DAY_FORM，
+        // 漏这一行的话重进世界后「模型是昼面、判定是夜面」。
+        this.entityData.set(DATA_DAY_FORM, this.dayForm);
     }
 
     // ================================================================== 音效
@@ -397,6 +446,10 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
         @Override
         protected void onWindup(LivingEntity target, int elapsed) {
+            // 前摇音效只在第一 tick 播一次：每个 tick 都播会让 20 tick 的前摇变成一串爆音。
+            if (elapsed != 1) {
+                return;
+            }
             if (this.janus.level() instanceof ServerLevel server) {
                 server.playSound(null, this.janus.blockPosition(), MNASounds.JANUS_CAST.get(),
                         SoundSource.HOSTILE, 1.0F, this.janus.isDayForm() ? 1.2F : 0.8F);
@@ -459,9 +512,15 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
         private static final DustParticleOptions WARNING_DUST =
                 new DustParticleOptions(new Vector3f(1.0F, 0.2F, 0.12F), 1.0F);
+        /** 每根冰刺的判定半径（WP-4.2：从 1.5 格外扩收到 0.7 格，四根刺不再连成一片）。 */
+        private static final double SPIKE_HIT_RADIUS = 0.7D;
+        /** 冰刺判定高度：只算刺本身，不算头顶。 */
+        private static final double SPIKE_HIT_HEIGHT = 2.2D;
 
         private final JanusEntity janus;
         private final List<Vec3> meteorTargets = new ArrayList<>();
+        /** 本轮冰刺已经推过的玩家：一次 cast 里四根刺不能对同一名玩家重复结算。 */
+        private final java.util.Set<java.util.UUID> pushedThisRound = new java.util.HashSet<>();
 
         BurstGoal(JanusEntity boss) {
             super(boss, "burst", 360, 30, 0);
@@ -533,13 +592,21 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
                 return;
             }
             Vec3 unit = dir.normalize();
+            this.pushedThisRound.clear();
             for (int i = 1; i <= 4; i++) {
                 Vec3 point = this.janus.position().add(unit.scale(i * 1.6D));
                 server.sendParticles(ParticleTypes.SNOWFLAKE, point.x, point.y + 0.6D, point.z,
                         18, 0.35D, 0.6D, 0.35D, 0.05D);
-                for (Player player : this.janus.level().getEntitiesOfClass(Player.class,
-                        this.janus.getBoundingBox().move(point.subtract(this.janus.position())).inflate(1.5D),
+                // 每根刺用自己的小判定箱：原来的 getBoundingBox().move(...).inflate(1.5) 会让
+                // 相邻两根刺的判定重叠，一名玩家在同一轮里被推 2～4 次（10 伤 ×4 + 4 次弱点）。
+                AABB spikeBox = AABB.ofSize(point.add(0.0D, SPIKE_HIT_HEIGHT * 0.5D, 0.0D),
+                        SPIKE_HIT_RADIUS * 2.0D, SPIKE_HIT_HEIGHT, SPIKE_HIT_RADIUS * 2.0D);
+                for (Player player : this.janus.level().getEntitiesOfClass(Player.class, spikeBox,
                         player -> player.isAlive() && !player.isCreative() && !player.isSpectator())) {
+                    // 吸附力只结算一次：一轮冰刺 = 一次命中。
+                    if (!this.pushedThisRound.add(player.getUUID())) {
+                        continue;
+                    }
                     this.janus.hurtWithSkill(player, 10.0F);
                     player.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 0, false, true));
                     Vec3 push = unit.scale(1.2D);

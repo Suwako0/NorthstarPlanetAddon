@@ -9,7 +9,6 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -99,7 +98,9 @@ public class MoltenCoreSwordItem extends SwordItem {
 
         if (level instanceof ServerLevel serverLevel) {
             slash(serverLevel, player);
-            stack.hurtAndBreak(1, player, EquipmentSlot.MAINHAND);
+            // WP-5.3：按玩家**实际使用的那只手**扣耐久。写死 MAINHAND 时副手挥砍会去扣主手物品
+            //（而 {@code hurtAndBreak} 对不上槽位就什么都不做，等于副手可以无限放技能）。
+            stack.hurtAndBreak(1, player, LivingEntity.getSlotForHand(hand));
         }
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
     }

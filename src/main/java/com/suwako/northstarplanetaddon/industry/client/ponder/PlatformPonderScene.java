@@ -1,6 +1,5 @@
 package com.suwako.northstarplanetaddon.industry.client.ponder;
 
-import com.suwako.northstarplanetaddon.industry.registry.ModItems;
 import net.createmod.catnip.math.Pointing;
 import net.createmod.ponder.api.PonderPalette;
 import net.createmod.ponder.api.scene.SceneBuilder;
@@ -8,7 +7,6 @@ import net.createmod.ponder.api.scene.SceneBuildingUtil;
 import net.createmod.ponder.api.scene.Selection;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -100,8 +98,7 @@ public final class PlatformPonderScene {
                 .attachKeyFrame()
                 .pointAt(util.vector().centerOf(platform));
         scene.overlay().showControls(util.vector().centerOf(platform).add(0.0, 0.4, 0.0), Pointing.RIGHT, 80)
-                .rightClick()
-                .withItem(new ItemStack(ModItems.ROCKET_LOADING_PLATFORM.get()));
+                .rightClick();
         scene.idle(100);
 
         // 7) 拆掉平台 = 解除绑定

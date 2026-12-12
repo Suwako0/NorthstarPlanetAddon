@@ -34,6 +34,13 @@ public final class MinerOutputCategory extends AbstractRecipeCategory<MinerOutpu
     private static final int WIDTH = 176;
     private static final int HEIGHT = 104;
     private static final int COLS = 4;
+    /**
+     * 行距：槽位本身 18px 高，概率文字画在 {@code outputY + 19}。
+     *
+     * <p>原来行距 22，第二行槽位（{@code y=40}）会压在上一行的概率文字（{@code y=37..46}）上，
+     * 两行字与槽位框互相重叠。改成 28 后行间留出 9px，文字与下一行槽位不再打架。</p>
+     */
+    private static final int ROW_HEIGHT = 28;
 
     /** 一条 JEI 展示记录：维度 + 钻头档位 + 该档位的完整权重表。 */
     public record Entry(ResourceLocation dimension, String translationKey, DrillPoolTier tier,
@@ -110,6 +117,6 @@ public final class MinerOutputCategory extends AbstractRecipeCategory<MinerOutpu
     }
 
     private static int outputY(int index) {
-        return 18 + (index / COLS) * 22;
+        return 18 + (index / COLS) * ROW_HEIGHT;
     }
 }

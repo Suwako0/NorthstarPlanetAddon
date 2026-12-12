@@ -65,7 +65,7 @@ public final class ModArmorMaterials {
 
     /** 启明星战甲：终局，韧性 4/件、全套 16。 */
     public static final DeferredHolder<ArmorMaterial, ArmorMaterial> PHOSPHOROS =
-            ARMOR_MATERIALS.register("northstar_planet_addon", () -> new ArmorMaterial(
+            ARMOR_MATERIALS.register("phosphoros", () -> new ArmorMaterial(
                     defense(5, 10, 8, 4),
                     18,
                     SoundEvents.ARMOR_EQUIP_NETHERITE,

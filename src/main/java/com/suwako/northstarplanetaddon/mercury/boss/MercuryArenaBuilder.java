@@ -7,11 +7,17 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
- * 水星两个 Boss 场地的<b>建造助手</b>（设计案 2.2）。
+ * 水星两个 Boss 场地的<b>现场建造助手</b>（设计案 2.2）。
  *
- * <p>这不是世界生成：设计案要求的 {@code messenger_path} / {@code janus_temple} 结构本该走
- * {@code RuinBuilder}，但那套结构 JSON 要先有美术与布局定稿。这里先用指令搭出来，
- * 让战斗能测、方块能验收；等结构定稿后再把同一套形状搬进 RuinBuilder，玩法代码不用改。</p>
+ * <p><b>玩法路径是结构生成，不是这里</b>（WP-4.3）：正式落地版本是两个结构方块 .nbt ——
+ * {@code data/northstar_planet_addon/structure/mercury_messenger_arena.nbt} 与
+ * {@code mercury_janus_temple.nbt}，由 {@code worldgen/structure} 的 jigsaw 接入
+ * {@code #northstar:mercury_biomes}，生成器在 {@code tools/mercury/gen.mjs}。
+ * 结构里自带召唤祭坛，所以玩家找到场地就能开打。</p>
+ *
+ * <p>这个类保留给 {@code /mercuryboss arena messenger|janus} 指令做<b>现场调试</b>
+ * （没有结构生成的世界里也能一条命令搭出场地）。形状必须与生成器保持一致：改这里就要改
+ * {@code tools/mercury/gen.mjs}，反之亦然。</p>
  *
  * <ul>
  *   <li><b>晨昏线竞技场</b>：半径 24 的圆形硬地面 + 3 格高围墙（围墙是墨丘利「撞墙硬直」的支点）；</li>

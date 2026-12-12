@@ -1,0 +1,21 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "equipment",
+  "ingredients": [
+    {
+      "item": "northstar_planet_addon:corona_scale"
+    },
+    {
+      "item": "northstar:tungsten_ingot"
+    },
+    {
+      "item": "minecraft:glass"
+    },
+    {
+      "item": "minecraft:glass"
+    }
+  ],
+  "result": {
+    "id": "northstar_planet_addon:reflection_mirror"
+  }
+}

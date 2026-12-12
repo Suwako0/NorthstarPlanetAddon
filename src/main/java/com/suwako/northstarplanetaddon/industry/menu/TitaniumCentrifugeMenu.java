@@ -43,13 +43,22 @@ public class TitaniumCentrifugeMenu extends AbstractContainerMenu {
     public static final int DATA_PROGRESS = 0;
     public static final int DATA_PROCESSING_TIME = 1;
     public static final int DATA_STATUS = 2;
-    public static final int DATA_TANK = 3;
-    public static final int DATA_TANK_CAPACITY = 4;
-    public static final int DATA_SOLID_COUNT = 5;
-    public static final int DATA_SPEED = 6;
-    public static final int DATA_HAS_RECIPE = 7;
-    public static final int DATA_REQUIRES_VACUUM = 8;
-    public static final int DATA_COUNT = 9;
+    /**
+     * 罐内液体量与容量各占<b>两个</b>数据槽（高 16 位 + 低 16 位）。
+     *
+     * <p>原版 {@code AbstractContainerMenu#addDataSlots} 的网络同步用的是 {@code short}：
+     * 单个槽最大只能到 32767（无符号 65535）。罐容量可配到 64000 mB、液体量也可能超过 32767，
+     * 单槽同步会被截断成负数/错值，界面显示就乱了。这里拆成两半，支持到 65535×65535。</p>
+     */
+    public static final int DATA_TANK_LOW = 3;
+    public static final int DATA_TANK_HIGH = 4;
+    public static final int DATA_TANK_CAPACITY_LOW = 5;
+    public static final int DATA_TANK_CAPACITY_HIGH = 6;
+    public static final int DATA_SOLID_COUNT = 7;
+    public static final int DATA_SPEED = 8;
+    public static final int DATA_HAS_RECIPE = 9;
+    public static final int DATA_REQUIRES_VACUUM = 10;
+    public static final int DATA_COUNT = 11;
 
     /** 机器槽位在界面里的坐标（相对面板左上角，与 TitaniumCentrifugeScreen 保持一致）。 */
     private static final int INPUT_X = 100;
@@ -128,8 +137,10 @@ public class TitaniumCentrifugeMenu extends AbstractContainerMenu {
             case DATA_PROGRESS -> centrifuge.progress();
             case DATA_PROCESSING_TIME -> centrifuge.processingTime();
             case DATA_STATUS -> centrifuge.status().ordinal();
-            case DATA_TANK -> centrifuge.outputTank().getFluidAmount();
-            case DATA_TANK_CAPACITY -> centrifuge.outputTank().getCapacity();
+            case DATA_TANK_LOW -> centrifuge.outputTank().getFluidAmount() & 0xFFFF;
+            case DATA_TANK_HIGH -> (centrifuge.outputTank().getFluidAmount() >>> 16) & 0xFFFF;
+            case DATA_TANK_CAPACITY_LOW -> centrifuge.outputTank().getCapacity() & 0xFFFF;
+            case DATA_TANK_CAPACITY_HIGH -> (centrifuge.outputTank().getCapacity() >>> 16) & 0xFFFF;
             case DATA_SOLID_COUNT -> centrifuge.outputInv().getStackInSlot(0).getCount();
             case DATA_SPEED -> Math.round(centrifuge.getSpeed());
             case DATA_HAS_RECIPE -> centrifuge.hasRecipe() ? 1 : 0;
@@ -163,12 +174,15 @@ public class TitaniumCentrifugeMenu extends AbstractContainerMenu {
         return CentrifugeStatus.byOrdinal(data.get(DATA_STATUS));
     }
 
+    /** 罐内液体量（由高低 16 位拼回，见 {@link #DATA_TANK_LOW} 的说明）。 */
     public int tankAmount() {
-        return data.get(DATA_TANK);
+        return (data.get(DATA_TANK_LOW) & 0xFFFF) | ((data.get(DATA_TANK_HIGH) & 0xFFFF) << 16);
     }
 
+    /** 罐容量（同样高低 16 位拼接，支持到 64000 mB）。 */
     public int tankCapacity() {
-        return Math.max(0, data.get(DATA_TANK_CAPACITY));
+        return Math.max(0, (data.get(DATA_TANK_CAPACITY_LOW) & 0xFFFF)
+                | ((data.get(DATA_TANK_CAPACITY_HIGH) & 0xFFFF) << 16));
     }
 
     public int solidCount() {
@@ -189,7 +203,7 @@ public class TitaniumCentrifugeMenu extends AbstractContainerMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        if (player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > 64.0D * 64.0D) {
+        if (player.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > 64.0D) {
             return false;
         }
         return player.level().getBlockEntity(pos) instanceof TitaniumCentrifugeBlockEntity;

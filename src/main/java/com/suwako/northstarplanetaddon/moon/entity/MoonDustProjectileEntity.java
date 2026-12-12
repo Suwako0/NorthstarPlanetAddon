@@ -76,9 +76,13 @@ public final class MoonDustProjectileEntity extends ThrowableProjectile {
 
     @Override
     protected void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        // super 会写入位置与速度（ThrowableProjectile 的 owner/id 也在这里），漏掉它投掷物
+        // 在区块卸载后重载会瞬移回 0,0,0。
+        super.addAdditionalSaveData(tag);
     }
 
     @Override
     protected void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
     }
 }

@@ -47,6 +47,16 @@
       "entries": [
         {
           "type": "minecraft:item",
+          "name": "northstar_planet_addon:janus_inscription"
+        }
+      ]
+    },
+    {
+      "rolls": 1.0,
+      "bonus_rolls": 0.0,
+      "entries": [
+        {
+          "type": "minecraft:item",
           "name": "northstar:tungsten_nugget",
           "functions": [
             {

@@ -12,6 +12,7 @@ import com.suwako.northstarplanetaddon.industry.registry.ModItems;
 import com.suwako.northstarplanetaddon.industry.registry.ModMenus;
 import com.suwako.northstarplanetaddon.industry.registry.ModRecipes;
 import com.suwako.northstarplanetaddon.industry.registry.ModTabs;
+import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleChunkLoader;
 import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleTickHandler;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
@@ -69,6 +70,11 @@ public final class IndustryModule {
         ModTabs.CREATIVE_TABS.register(modBus);
         // Create 的内建注册表（机械动力臂交互点类型）：纯净集矿器要能被动力臂绑定（PLAN §4.5）。
         ModArmPoints.register(modBus);
+
+        // ---------------------------------------------------------- 区块票据控制器
+        // 自动航线的端点强加载走 NeoForge 的 TicketController（按航线独立命名空间 + owner），
+        // 不再与玩家 /forceload 或别的航线共用同一份 "forced" 票据。
+        modBus.addListener(ShuttleChunkLoader::onRegisterTicketControllers);
 
         // ---------------------------------------------------------- 配置
         // 服务端配置：航线数据与燃料转移只发生在服务端，客户端不需要读这些值。

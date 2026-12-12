@@ -3,17 +3,23 @@ package com.suwako.northstarplanetaddon.venus.item;
 import com.suwako.northstarplanetaddon.venus.registry.ModComponents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
 
@@ -36,9 +42,16 @@ public class ThunderCrossbowItem extends Item {
         super(properties);
     }
 
+    /**
+     * 蓄力上限 = 72000（WP-6.2）。
+     *
+     * <p>原来返回 {@code CHARGE_TICKS}（24），于是 {@code releaseUsing} 里
+     * {@code used = getUseDuration - timeLeft} 的第一个 tick 就等于 24，
+     * 判定「蓄力满」立刻通过 —— 弩根本没有蓄力过程，按下即放。</p>
+     */
     @Override
     public int getUseDuration(ItemStack stack, LivingEntity entity) {
-        return CHARGE_TICKS;
+        return 72000;
     }
 
     @Override
@@ -81,16 +94,35 @@ public class ThunderCrossbowItem extends Item {
             stack.set(ModComponents.CHARGE, charges - 1);
         }
 
-        HitResult hit = player.pick(RANGE, 0.0F, false);
-        if (hit.getType() != HitResult.Type.ENTITY || !(hit instanceof EntityHitResult entityHit)
-                || !(entityHit.getEntity() instanceof LivingEntity target)) {
+        // WP-6.2：原来用 player.pick()，那是**方块**射线，实体永远命中不了（弩只会吃耐久、打不出伤害）。
+        // 现在先用方块射线算遮挡距离，再用 ProjectileUtil 做实体射线，取最近的合法生物。
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        Vec3 end = eye.add(look.scale(RANGE));
+        BlockHitResult blockHit = level.clip(new ClipContext(eye, end,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        if (blockHit.getType() != HitResult.Type.MISS) {
+            end = blockHit.getLocation();
+        }
+        AABB searchBox = player.getBoundingBox().expandTowards(look.scale(RANGE)).inflate(1.0D);
+        EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(level, player, eye, end, searchBox,
+                candidate -> candidate instanceof LivingEntity living
+                        && living != player && living.isAlive() && !living.isSpectator()
+                        && !(candidate instanceof com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity));
+
+        if (entityHit == null || !(entityHit.getEntity() instanceof LivingEntity target)) {
             // 没打中：只消耗耐久
             stack.hurtAndBreak(1, player, LivingEntity.getSlotForHand(player.getUsedItemHand()));
+            level.playSound(null, player.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS,
+                    1.0F, empowered ? 1.5F : 1.0F);
+            player.getCooldowns().addCooldown(this, 10);
             return;
         }
 
         target.hurt(level.damageSources().playerAttack(player), BASE_DAMAGE * multiplier);
         stack.hurtAndBreak(1, player, LivingEntity.getSlotForHand(player.getUsedItemHand()));
+        level.playSound(null, player.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS,
+                1.0F, empowered ? 1.5F : 1.0F);
 
         // 连锁 3 目标：链到最近的 2 个其它目标
         List<LivingEntity> chain = level.getEntitiesOfClass(LivingEntity.class,
@@ -108,8 +140,10 @@ public class ThunderCrossbowItem extends Item {
         if (level instanceof net.minecraft.server.level.ServerLevel serverLevel) {
             serverLevel.sendParticles(net.minecraft.core.particles.ParticleTypes.ELECTRIC_SPARK,
                     target.getX(), target.getY() + 1.0D, target.getZ(), 18, 0.4D, 0.6D, 0.4D, 0.05D);
+            serverLevel.playSound(null, target.blockPosition(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS,
+                    0.6F, 1.6F);
         }
-        player.getCooldowns().addCooldown(this, 10);
+        player.getCooldowns().addCooldown(this, 12);
     }
 
     @Override
