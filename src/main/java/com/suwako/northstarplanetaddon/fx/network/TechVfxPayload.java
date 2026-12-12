@@ -32,6 +32,9 @@ public record TechVfxPayload(
     public static final byte KIND_SHIELD_RIPPLE = 5;
     public static final byte KIND_ENERGY_BURST = 6;
     public static final byte KIND_SHAKE_ONLY = 7;
+    public static final byte KIND_LUNAR_SIGIL = 8;
+    public static final byte KIND_CELESTIAL_BURST = 9;
+    public static final byte KIND_MOONBEAM_RAY = 10;
 
     public static final CustomPacketPayload.Type<TechVfxPayload> TYPE =
             new CustomPacketPayload.Type<>(

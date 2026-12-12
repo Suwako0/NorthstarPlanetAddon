@@ -18,8 +18,11 @@ from docx.enum.section import WD_SECTION
 from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 import os
+import sys
 
-OUT = r"D:\game\mod\NorthstarPlanetAddon\docs\北极星行星附属-特殊建筑介绍.docx"
+DEFAULT_OUT = r"D:\game\mod\NorthstarPlanetAddon\docs\北极星行星附属-特殊建筑介绍.docx"
+# 允许指定输出路径：python tools/gen-structure-doc.py <out.docx>
+OUT = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_OUT
 IMG = r"D:\game\mod\NorthstarPlanetAddon\out"
 
 CN_BODY = "等线"
@@ -457,7 +460,8 @@ h2("3.1  梦眠神殿  moon_sleep_temple", "")
 para("定位：中式梦幻风格的神殿，玩家在月林里会遇到的最大地标，内殿供奉月灵石坛。", indent=False, bold=True)
 bullets([
     "生成条件：jigsaw 结构，群系 #northstar:moon_biomes，random_spread（spacing 64 / separation 24），max_distance_from_center 112，terrain_adaptation 为 beard_thin，投影贴合世界表面。",
-    "体量：包围盒 101 (X) × 70 (Y) × 79 (Z)，共 42,256 个方块、175 条调色板状态；严格关于主轴 CX = 50 对称，面向正南。",
+    "体量：包围盒 101 (X) × 70 (Y) × 79 (Z)，共 42,430 个方块、253 条调色板状态、15 个方块实体；严格关于主轴 CX = 50 对称，面向正南。",
+    "照明：檐下与廊下共 66 盏荧石灯笼（northstar:glowstone_lantern，其中 58 盏吊挂），是神殿的人造光源；屋脊、光环与莲池底另有海晶灯与蛙明灯。",
 ])
 
 h3("四层结构（由低到高）")
@@ -478,6 +482,7 @@ table(
     [
         ["青绿琉璃瓦（反宇飞檐）", "海晶砖 / 氧化切制铜 / 海晶 / 诡异木板，及对应楼梯与半砖；檐口与暗檐底用暗海晶石"],
         ["发光屋脊与光环", "海晶灯 / 珠光蛙明灯 / 末地烛 / 海晶墙"],
+        ["檐下与廊下灯笼", "荧石灯笼 northstar:glowstone_lantern（吊挂 58 + 落地 8）"],
         ["台基 / 拱桥 / 假山 / 园路", "石砖 / 安山岩 / 磨制安山岩 / 裂纹石砖 / 苔藓石砖 / 深板岩砖 / northstar:moon_stone_bricks"],
         ["汉白玉栏杆与斗拱白饰", "平滑石英 / 石英柱 / 錾制石英 / 闪长岩墙"],
         ["深色木构与格栅暖窗", "深色橡木原木 / 深色橡木木板 / 云杉木板 / 云杉栅栏 / 云杉活板门 / 赭黄蛙明灯"],

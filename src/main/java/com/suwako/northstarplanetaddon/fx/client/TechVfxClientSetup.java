@@ -17,6 +17,8 @@ public final class TechVfxClientSetup {
         event.registerSpriteSet(ModParticles.TECH_SPARK.get(), TechParticle.SparkProvider::new);
         event.registerSpriteSet(ModParticles.TECH_ARC.get(), TechParticle.ArcProvider::new);
         event.registerSpriteSet(ModParticles.TECH_RING.get(), TechParticle.RingProvider::new);
+        event.registerSpriteSet(ModParticles.STAR_MOTE.get(), TechParticle.StarProvider::new);
+        event.registerSpriteSet(ModParticles.CRESCENT_MOON.get(), TechParticle.CrescentProvider::new);
     }
 
     private TechVfxClientSetup() {

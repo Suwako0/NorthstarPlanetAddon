@@ -32,7 +32,10 @@ public final class TechVfxManager {
         WARP_MATRIX,
         SLASH_ARC,
         SHIELD_RIPPLE,
-        ENERGY_BURST
+        ENERGY_BURST,
+        LUNAR_SIGIL,
+        CELESTIAL_BURST,
+        MOONBEAM_RAY
     }
 
     public static final class Instance {

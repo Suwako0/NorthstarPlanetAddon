@@ -1,11 +1,12 @@
 package com.suwako.northstarplanetaddon.moon.block;
 
+import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
+import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
 import com.suwako.northstarplanetaddon.moon.entity.MoonDeerEntity;
 import com.suwako.northstarplanetaddon.moon.registry.NMAEntityTypes;
 import com.suwako.northstarplanetaddon.moon.registry.NMAItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -102,6 +103,10 @@ public class DreamsleepAltarBlock extends Block {
         deer.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, player.position());
 
         serverLevel.playSound(null, pos, SoundEvents.RESPAWN_ANCHOR_CHARGE, SoundSource.BLOCKS, 1.0F, 0.5F);
+        VfxNetwork.lunarSigil(serverLevel, pos.getX() + 0.5D, pos.getY() + 0.05D, pos.getZ() + 0.5D,
+                4.8F, 18.0F, RITUAL_TICKS, 0xB8E6FF, 0xFFFFFF);
+        VfxNetwork.celestialBurst(serverLevel, pos.getX() + 0.5D, pos.getY() + 0.2D, pos.getZ() + 0.5D,
+                5.5F, 22.0F, 32, 0xFFFFFF, 0x86CCFF, 0.40F, 32.0F);
         moonlight(serverLevel, pos, 45);
 
         // The altar is spent once the moonlight finishes: burnt out, and it does not drop itself.
@@ -111,18 +116,27 @@ public class DreamsleepAltarBlock extends Block {
 
     @Override
     public void tick(BlockState state, ServerLevel level, BlockPos pos, RandomSource random) {
+        VfxNetwork.celestialBurst(level, pos.getX() + 0.5D, pos.getY() + 0.2D, pos.getZ() + 0.5D,
+                4.2F, 14.0F, 24, 0xFFFFFF, 0xB8E6FF, 0.25F, 24.0F);
         moonlight(level, pos, 60);
         level.playSound(null, pos, SoundEvents.BEACON_DEACTIVATE, SoundSource.BLOCKS, 1.0F, 1.5F);
         level.destroyBlock(pos, false);
     }
 
-    /** Moon-bright motes rising off the altar, plus a fainter wash of enchant light. */
+    /** 星月微光自祭坛袅袅升起（纯白星芒 + 淡蓝弯月 + 梦幻月雾）。 */
     private static void moonlight(ServerLevel level, BlockPos pos, int count) {
         double x = pos.getX() + 0.5D;
         double y = pos.getY() + 0.6D;
         double z = pos.getZ() + 0.5D;
-        level.sendParticles(ParticleTypes.END_ROD, x, y, z, count, 0.45D, 0.75D, 0.45D, 0.015D);
-        level.sendParticles(ParticleTypes.WITCH, x, y + 0.35D, z, Math.max(4, count / 4), 0.7D, 0.5D, 0.7D, 0.0D);
+        VfxNetwork.forceParticles(level,
+                TechParticleOptions.star(0xFFFFFF, 0xB8E6FF, 0.28F, 0.04F, 28, -0.012F),
+                x, y, z, Math.max(8, count / 2), 0.75D, 0.85D, 0.75D, 0.05D);
+        VfxNetwork.forceParticles(level,
+                TechParticleOptions.crescent(0xF0F8FF, 0x86CCFF, 0.30F, 0.07F, 34, -0.014F),
+                x, y + 0.4D, z, Math.max(4, count / 6), 0.85D, 0.70D, 0.85D, 0.04D);
+        VfxNetwork.forceParticles(level,
+                TechParticleOptions.glowTranslucent(0xD8F0FF, 0x86CCFF, 0.38F, 0.82F, 30, -0.010F),
+                x, y + 0.2D, z, Math.max(6, count / 4), 0.90D, 0.55D, 0.90D, 0.03D);
     }
 
     /**

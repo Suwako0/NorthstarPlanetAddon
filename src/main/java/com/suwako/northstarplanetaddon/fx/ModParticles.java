@@ -30,6 +30,14 @@ public final class ModParticles {
     public static final DeferredHolder<ParticleType<?>, TechParticleType> TECH_RING =
             PARTICLE_TYPES.register("tech_ring", () -> new TechParticleType(true));
 
+    /** 四芒星辉粒子（闪烁漂浮，适用于星辰/月华/梦幻风格）。 */
+    public static final DeferredHolder<ParticleType<?>, TechParticleType> STAR_MOTE =
+            PARTICLE_TYPES.register("star_mote", () -> new TechParticleType(true));
+
+    /** 柔光弯月粒子（缓飘微摆，适用于月相/星月/梦境风格）。 */
+    public static final DeferredHolder<ParticleType<?>, TechParticleType> CRESCENT_MOON =
+            PARTICLE_TYPES.register("crescent_moon", () -> new TechParticleType(true));
+
     private ModParticles() {
     }
 }

@@ -14,6 +14,8 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.util.List;
 
@@ -71,6 +73,9 @@ public final class TechVfxRenderer {
                 case SLASH_ARC -> renderSlashArc(poseStack, vc, inst, progress);
                 case SHIELD_RIPPLE -> renderShieldRipple(poseStack, vc, inst, progress);
                 case ENERGY_BURST -> renderEnergyBurst(poseStack, vc, inst, progress);
+                case LUNAR_SIGIL -> renderLunarSigil(poseStack, vc, inst, progress);
+                case CELESTIAL_BURST -> renderCelestialBurst(poseStack, vc, inst, progress);
+                case MOONBEAM_RAY -> renderMoonbeamRay(poseStack, vc, inst, progress);
             }
             poseStack.popPose();
         }
@@ -336,6 +341,321 @@ public final class TechVfxRenderer {
                     inst.secondaryColor, alpha * 0.85F, 0.05F);
             drawCylinder(ps.last().pose(), vc, -2.0F, inst.paramB, beamR * 0.45F, 8,
                     0xFFFFFF, alpha * 0.95F, 0.0F);
+        }
+    }
+
+    // ------------------------------------------------------------------ 8. 星月法阵（地面六芒星 + 旋转弯月 + 漂浮星芒）
+
+    /**
+     * paramA = 法阵半径, paramB = 柔光月幕高度（<= 0.1 则不绘制垂直光幕）
+     */
+    private static void renderLunarSigil(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float radius = Math.max(0.6F, inst.paramA);
+        float veilHeight = inst.paramB;
+        float fadeIn = Mth.clamp(t * 4.5F, 0.0F, 1.0F);
+        float fadeOut = t > 0.82F ? Mth.clamp((1.0F - t) / 0.18F, 0.0F, 1.0F) : 1.0F;
+        float pulse = 0.78F + 0.22F * Mth.sin(t * Mth.TWO_PI * 2.5F);
+        float alpha = fadeIn * fadeOut;
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f m = ps.last().pose();
+
+        // 外层双细环（银白外缘 + 淡蓝柔光内环）
+        float outerW = Math.min(0.14F, Math.max(0.05F, radius * 0.045F));
+        drawRing(m, vc, 0.06F, Math.max(0.04F, radius - outerW), radius, 40, accent, alpha * 0.88F * pulse);
+        drawRing(m, vc, 0.07F, Math.max(0.03F, radius * 0.90F - outerW * 0.75F), radius * 0.90F, 36,
+                primary, alpha * 0.72F);
+
+        // 地面柔和月辉底盘
+        drawRing(m, vc, 0.03F, 0.0F, radius * 0.92F, 32,
+                primary, alpha * (0.07F + 0.11F * t));
+
+        // 旋转六芒星（双反向正三角形交织）
+        float starRot = t * Mth.TWO_PI * 0.35F;
+        float triW = Math.min(0.12F, Math.max(0.045F, radius * 0.04F));
+        drawPolygonFrame(m, vc, 0.08F, radius * 0.86F, triW, 3, starRot, primary, alpha * 0.82F);
+        drawPolygonFrame(m, vc, 0.08F, radius * 0.86F, triW, 3, starRot + Mth.PI / 3.0F, accent, alpha * 0.76F);
+
+        // 阵心缓旋柔光弯月（随倒计时向中心微微亮起）
+        float crescentR = radius * 0.56F;
+        float crescentThick = Math.max(0.12F, radius * 0.16F);
+        float crescentRot = -t * Mth.TWO_PI * 0.55F;
+        drawCrescentXZ(m, vc, 0.10F, crescentR, crescentThick, crescentRot, 20, accent, alpha * 0.92F * pulse);
+        drawCrescentXZ(m, vc, 0.11F, crescentR * 1.03F, crescentThick * 1.28F, crescentRot, 20,
+                primary, alpha * 0.36F);
+
+        // 六芒星顶点漂浮的 6 颗闪烁四芒星
+        float starSize = Mth.clamp(radius * 0.14F, 0.16F, 0.85F);
+        for (int i = 0; i < 6; i++) {
+            float ang = starRot + i * (Mth.TWO_PI / 6.0F);
+            float sx = Mth.cos(ang) * radius * 0.86F;
+            float sz = Mth.sin(ang) * radius * 0.86F;
+            float sy = 0.22F + 0.24F * (0.5F + 0.5F * Mth.sin(t * Mth.TWO_PI * 2.0F + i * 1.05F));
+            float twinkle = 0.60F + 0.40F * Mth.sin(t * Mth.TWO_PI * 4.0F + i * 1.7F);
+            int col = (i % 2 == 0) ? accent : primary;
+            drawStar3D(m, vc, sx, sy, sz, starSize * twinkle, starSize * 0.24F * twinkle,
+                    col, alpha * 0.90F * twinkle);
+        }
+
+        // 可选：如月色洒下的柔和光幕
+        if (veilHeight > 0.2F) {
+            float curtainR = Mth.lerp(t, radius * 0.92F, radius * 0.72F);
+            drawCylinder(m, vc, 0.04F, veilHeight, curtainR, 20, primary,
+                    alpha * (0.14F + 0.14F * t), 0.0F);
+            float coreBeamR = Mth.clamp(radius * 0.08F, 0.06F, 0.42F) * (0.6F + 0.6F * t);
+            drawCylinder(m, vc, 0.05F, veilHeight * 1.1F, coreBeamR, 8, accent,
+                    alpha * (0.20F + 0.38F * t), 0.0F);
+        }
+    }
+
+    // ------------------------------------------------------------------ 9. 星月华爆（双月轮 + 升腾立体弯月 + 星芒绽放）
+
+    /**
+     * paramA = 爆发半径, paramB = 柔光月华光柱高度（<= 0.1 则无光柱）
+     */
+    private static void renderCelestialBurst(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float maxR = Math.max(1.0F, inst.paramA);
+        float pillarH = inst.paramB;
+        float ease = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+        float r = maxR * (0.12F + 0.88F * ease);
+        float alpha = (1.0F - t) * (1.0F - t * 0.30F);
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f baseM = ps.last().pose();
+
+        // 水平扩散星辉双月环
+        float ringW = Math.max(0.18F, maxR * 0.09F * (1.0F - t * 0.45F));
+        drawRing(baseM, vc, 0.12F, Math.max(0.05F, r - ringW), r, 40, accent, alpha * 0.82F);
+        drawRing(baseM, vc, 0.16F, Math.max(0.04F, r * 0.86F - ringW * 0.42F), r * 0.86F, 36,
+                primary, alpha * 0.92F);
+
+        // 双柔和倾斜星轨光环（轻盈舒展的梦幻轨道）
+        for (int i = 0; i < 2; i++) {
+            ps.pushPose();
+            float tilt = (i == 0 ? 28.0F : -28.0F);
+            ps.mulPose(Axis.YP.rotationDegrees((i == 0 ? 1.0F : -1.0F) * t * 110.0F + i * 75.0F));
+            ps.mulPose(Axis.XP.rotationDegrees(tilt));
+            Matrix4f om = ps.last().pose();
+            float orbR = r * (0.78F - i * 0.12F);
+            drawRing(om, vc, 0.0F, Math.max(0.05F, orbR - ringW * 0.45F), orbR, 32,
+                    i == 0 ? primary : accent, alpha * 0.68F);
+            ps.popPose();
+        }
+
+        // 中央升腾的立体柔光弯月徽记
+        ps.pushPose();
+        float moonY = 0.75F + Math.min(4.5F, maxR * 0.34F) * ease;
+        float moonR = Mth.clamp(maxR * 0.28F, 0.55F, 2.8F) * (0.65F + 0.45F * ease);
+        ps.translate(0.0F, moonY, 0.0F);
+        ps.mulPose(Axis.YP.rotationDegrees(t * 95.0F));
+        Matrix4f mm = ps.last().pose();
+        drawCrescentXY(mm, vc, 0.0F, 0.0F, 0.0F, moonR * 1.08F, moonR * 0.42F, 0.35F, 20, accent, alpha * 0.50F);
+        drawCrescentXY(mm, vc, 0.0F, 0.0F, 0.0F, moonR, moonR * 0.32F, 0.35F, 20, primary, alpha * 0.95F);
+        ps.popPose();
+
+        // 8 颗向外螺旋绽放的四芒星
+        float starScale = Mth.clamp(maxR * 0.11F, 0.18F, 0.78F) * (1.0F - t * 0.35F);
+        for (int i = 0; i < 8; i++) {
+            float ang = i * (Mth.TWO_PI / 8.0F) + t * 1.4F;
+            float dist = r * (0.55F + 0.38F * (i % 2));
+            float sy = 0.45F + (0.9F + (i % 3) * 0.55F) * ease * Math.min(2.6F, maxR * 0.35F);
+            int col = (i % 2 == 0) ? primary : accent;
+            drawStar3D(baseM, vc, Mth.cos(ang) * dist, sy, Mth.sin(ang) * dist,
+                    starScale, starScale * 0.25F, col, alpha * 0.92F);
+        }
+
+        // 可选：如月华倾泻的柔光光柱
+        if (pillarH > 0.2F) {
+            float env = t < 0.16F ? (t / 0.16F) : (1.0F - (t - 0.16F) / 0.84F);
+            float easeEnv = env * env;
+            float baseR = Mth.clamp(maxR * 0.22F, 0.35F, 2.2F) * (1.0F - 0.45F * t);
+            drawCylinder(baseM, vc, 0.0F, pillarH, baseR * 1.45F, 14, accent, 0.42F * easeEnv, 0.04F * easeEnv);
+            drawCylinder(baseM, vc, 0.0F, pillarH * 1.06F, baseR * 0.65F, 10, primary, 0.88F * easeEnv, 0.14F * easeEnv);
+        }
+    }
+
+    // ------------------------------------------------------------------ 10. 3D 月光射线
+
+    /**
+     * paramA/B/C = (endX - startX, endY - startY, endZ - startZ)
+     */
+    private static void renderMoonbeamRay(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float dx = inst.paramA;
+        float dy = inst.paramB;
+        float dz = inst.paramC;
+        float len = Mth.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 0.05F) {
+            return;
+        }
+        float alpha = (1.0F - t * 0.82F);
+        int coreCol = inst.primaryColor;
+        int outerCol = inst.secondaryColor;
+
+        // 将 +Y 轴对齐至光束方向向量
+        float nx = dx / len;
+        float ny = dy / len;
+        float nz = dz / len;
+        ps.pushPose();
+        Quaternionf rot;
+        if (ny < -0.9995F) {
+            rot = new Quaternionf().rotationX(Mth.PI);
+        } else {
+            rot = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), new Vector3f(nx, ny, nz));
+        }
+        ps.mulPose(rot);
+        Matrix4f m = ps.last().pose();
+
+        // 炽白细核 + 淡蓝梦幻外晕 + 柔和雾气外罩
+        float coreR = 0.13F * (1.0F - 0.30F * t);
+        float outerR = 0.34F * (1.0F - 0.22F * t);
+        float mistR = 0.56F * (1.0F - 0.15F * t);
+        drawCylinder(m, vc, 0.0F, len, mistR, 10, outerCol, alpha * 0.18F, alpha * 0.12F);
+        drawCylinder(m, vc, 0.0F, len, outerR, 10, outerCol, alpha * 0.52F, alpha * 0.40F);
+        drawCylinder(m, vc, 0.0F, len, coreR, 8, coreCol, alpha * 0.94F, alpha * 0.86F);
+
+        // 沿光束滑行的细密星环
+        int ringCount = Mth.clamp((int) (len / 4.5F), 2, 7);
+        for (int i = 0; i < ringCount; i++) {
+            float frac = ((i + 0.35F + t * 0.7F) / ringCount) % 1.0F;
+            float ry = frac * len;
+            float ringR = 0.42F + 0.16F * Mth.sin(frac * Mth.PI);
+            drawRing(m, vc, ry, ringR - 0.06F, ringR, 16, coreCol, alpha * 0.65F);
+        }
+
+        // 起点与命中终点的立体四芒星芒
+        drawStar3D(m, vc, 0.0F, 0.1F, 0.0F, 0.72F * (1.0F - 0.25F * t), 0.18F, coreCol, alpha * 0.95F);
+        drawStar3D(m, vc, 0.0F, len, 0.0F, 1.05F * (1.0F - 0.20F * t), 0.26F, outerCol, alpha * 0.80F);
+        drawStar3D(m, vc, 0.0F, len, 0.0F, 0.68F * (1.0F - 0.20F * t), 0.17F, coreCol, alpha * 0.95F);
+        ps.popPose();
+    }
+
+    // ------------------------------------------------------------------ 公共星月几何绘制原语（可供实体渲染层复用）
+
+    /** 在局部空间绘制一颗立体三轴四芒星（任意视角均呈锐利星芒）。 */
+    public static void drawStar3D(Matrix4f m, VertexConsumer vc,
+                                  float cx, float cy, float cz,
+                                  float outerR, float innerR, int rgb, float alpha) {
+        if (alpha <= 0.01F || outerR <= 0.005F) {
+            return;
+        }
+        // XY 平面双菱形
+        putQuad(m, vc,
+                cx, cy + outerR, cz,
+                cx + innerR, cy, cz,
+                cx, cy - outerR, cz,
+                cx - innerR, cy, cz,
+                rgb, alpha);
+        putQuad(m, vc,
+                cx + outerR, cy, cz,
+                cx, cy + innerR, cz,
+                cx - outerR, cy, cz,
+                cx, cy - innerR, cz,
+                rgb, alpha);
+        // ZY 平面双菱形
+        putQuad(m, vc,
+                cx, cy + outerR, cz,
+                cx, cy, cz + innerR,
+                cx, cy - outerR, cz,
+                cx, cy, cz - innerR,
+                rgb, alpha);
+        putQuad(m, vc,
+                cx, cy, cz + outerR,
+                cx, cy + innerR, cz,
+                cx, cy, cz - outerR,
+                cx, cy - innerR, cz,
+                rgb, alpha);
+        // XZ 水平平面双菱形
+        putQuad(m, vc,
+                cx + outerR, cy, cz,
+                cx, cy, cz + innerR,
+                cx - outerR, cy, cz,
+                cx, cy, cz - innerR,
+                rgb, alpha * 0.85F);
+        putQuad(m, vc,
+                cx, cy, cz + outerR,
+                cx + innerR, cy, cz,
+                cx, cy, cz - outerR,
+                cx - innerR, cy, cz,
+                rgb, alpha * 0.85F);
+    }
+
+    /** 在水平 XZ 平面绘制一轮优雅的弯月（两端自然收尖）。 */
+    public static void drawCrescentXZ(Matrix4f m, VertexConsumer vc, float y,
+                                      float outerR, float maxThickness, float rotOffset,
+                                      int segs, int rgb, float alpha) {
+        if (alpha <= 0.01F || outerR <= 0.01F || maxThickness <= 0.005F) {
+            return;
+        }
+        float halfArc = Mth.PI * 0.72F; // 约 260° 的优雅月弧
+        for (int i = 0; i < segs; i++) {
+            float u0 = i / (float) segs;
+            float u1 = (i + 1) / (float) segs;
+            float a0 = rotOffset + Mth.lerp(u0, -halfArc, halfArc);
+            float a1 = rotOffset + Mth.lerp(u1, -halfArc, halfArc);
+            float t0 = Mth.sin(u0 * Mth.PI);
+            float t1 = Mth.sin(u1 * Mth.PI);
+            float inR0 = Math.max(0.01F, outerR - maxThickness * t0 * (0.45F + 0.55F * t0));
+            float inR1 = Math.max(0.01F, outerR - maxThickness * t1 * (0.45F + 0.55F * t1));
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            putQuad(m, vc,
+                    c0 * inR0, y, s0 * inR0,
+                    c0 * outerR, y, s0 * outerR,
+                    c1 * outerR, y, s1 * outerR,
+                    c1 * inR1, y, s1 * inR1,
+                    rgb, alpha);
+        }
+    }
+
+    /** 在垂直 XY 平面绘制一轮立体的弯月（两端自然收尖，可叠加旋转）。 */
+    public static void drawCrescentXY(Matrix4f m, VertexConsumer vc,
+                                      float cx, float cy, float cz,
+                                      float outerR, float maxThickness, float rotZ,
+                                      int segs, int rgb, float alpha) {
+        if (alpha <= 0.01F || outerR <= 0.01F || maxThickness <= 0.005F) {
+            return;
+        }
+        float halfArc = Mth.PI * 0.72F;
+        for (int i = 0; i < segs; i++) {
+            float u0 = i / (float) segs;
+            float u1 = (i + 1) / (float) segs;
+            float a0 = rotZ + Mth.lerp(u0, -halfArc, halfArc);
+            float a1 = rotZ + Mth.lerp(u1, -halfArc, halfArc);
+            float t0 = Mth.sin(u0 * Mth.PI);
+            float t1 = Mth.sin(u1 * Mth.PI);
+            float inR0 = Math.max(0.01F, outerR - maxThickness * t0 * (0.45F + 0.55F * t0));
+            float inR1 = Math.max(0.01F, outerR - maxThickness * t1 * (0.45F + 0.55F * t1));
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            putQuad(m, vc,
+                    cx + c0 * inR0, cy + s0 * inR0, cz,
+                    cx + c0 * outerR, cy + s0 * outerR, cz,
+                    cx + c1 * outerR, cy + s1 * outerR, cz,
+                    cx + c1 * inR1, cy + s1 * inR1, cz,
+                    rgb, alpha);
+        }
+    }
+
+    /** 在垂直 XY 平面绘制一轮柔光满月光环（可用于满月/月蚀冠冕）。 */
+    public static void drawRingXY(Matrix4f m, VertexConsumer vc,
+                                  float cx, float cy, float cz,
+                                  float innerR, float outerR, int segs, int rgb, float alpha) {
+        if (alpha <= 0.01F || outerR <= innerR) {
+            return;
+        }
+        for (int i = 0; i < segs; i++) {
+            float a0 = i * Mth.TWO_PI / segs;
+            float a1 = (i + 1) * Mth.TWO_PI / segs;
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            putQuad(m, vc,
+                    cx + c0 * innerR, cy + s0 * innerR, cz,
+                    cx + c0 * outerR, cy + s0 * outerR, cz,
+                    cx + c1 * outerR, cy + s1 * outerR, cz,
+                    cx + c1 * innerR, cy + s1 * innerR, cz,
+                    rgb, alpha);
         }
     }
 

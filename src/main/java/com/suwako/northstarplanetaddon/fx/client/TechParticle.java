@@ -51,11 +51,20 @@ public class TechParticle extends TextureSheetParticle {
     private final boolean additive;
     private final boolean animateSprites;
     private final float spinSpeed;
+    private final boolean twinkle;
+    private final float twinklePhase;
 
     protected TechParticle(ClientLevel level, double x, double y, double z,
                            double vx, double vy, double vz,
                            TechParticleOptions options, SpriteSet sprites,
                            boolean animateSprites, float spinSpeed) {
+        this(level, x, y, z, vx, vy, vz, options, sprites, animateSprites, spinSpeed, false);
+    }
+
+    protected TechParticle(ClientLevel level, double x, double y, double z,
+                           double vx, double vy, double vz,
+                           TechParticleOptions options, SpriteSet sprites,
+                           boolean animateSprites, float spinSpeed, boolean twinkle) {
         super(level, x, y, z, vx, vy, vz);
         this.sprites = sprites;
         this.xd = vx;
@@ -76,6 +85,8 @@ public class TechParticle extends TextureSheetParticle {
         this.additive = options.additive();
         this.animateSprites = animateSprites;
         this.spinSpeed = spinSpeed;
+        this.twinkle = twinkle;
+        this.twinklePhase = level.random.nextFloat() * Mth.TWO_PI;
 
         this.friction = 0.94F;
         this.hasPhysics = false;
@@ -110,13 +121,21 @@ public class TechParticle extends TextureSheetParticle {
         this.bCol = Mth.lerp(easeOut, this.startB, this.endB);
         this.quadSize = Mth.lerp(easeOut, this.startScale, this.endScale);
 
-        // 前 15% 淡入，后 35% 淡出
+        // 前 15% 淡入，后 35% 淡出；星尘粒子附加梦幻呼吸闪烁
+        float baseAlpha;
         if (t < 0.15F) {
-            this.alpha = Mth.clamp(t / 0.15F, 0.0F, 1.0F);
+            baseAlpha = Mth.clamp(t / 0.15F, 0.0F, 1.0F);
         } else if (t > 0.65F) {
-            this.alpha = Mth.clamp((1.0F - t) / 0.35F, 0.0F, 1.0F);
+            baseAlpha = Mth.clamp((1.0F - t) / 0.35F, 0.0F, 1.0F);
         } else {
-            this.alpha = 1.0F;
+            baseAlpha = 1.0F;
+        }
+        if (this.twinkle) {
+            float shimmer = 0.62F + 0.38F * Mth.sin(this.age * 0.55F + this.twinklePhase);
+            this.alpha = baseAlpha * shimmer;
+            this.quadSize *= (0.88F + 0.24F * shimmer);
+        } else {
+            this.alpha = baseAlpha;
         }
 
         this.oRoll = this.roll;
@@ -200,6 +219,44 @@ public class TechParticle extends TextureSheetParticle {
                                        double x, double y, double z, double vx, double vy, double vz) {
             TechParticle p = new TechParticle(level, x, y, z, vx, vy, vz, options, this.sprites, false, 0.15F);
             p.friction = 0.98F;
+            return p;
+        }
+    }
+
+    public static final class StarProvider implements ParticleProvider<TechParticleOptions> {
+        private final SpriteSet sprites;
+
+        public StarProvider(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
+        @Nullable
+        @Override
+        public Particle createParticle(TechParticleOptions options, ClientLevel level,
+                                       double x, double y, double z, double vx, double vy, double vz) {
+            float spin = (level.random.nextBoolean() ? 1.0F : -1.0F) * (0.02F + level.random.nextFloat() * 0.04F);
+            TechParticle p = new TechParticle(level, x, y, z, vx, vy, vz, options, this.sprites, false, spin, true);
+            p.friction = 0.95F;
+            return p;
+        }
+    }
+
+    public static final class CrescentProvider implements ParticleProvider<TechParticleOptions> {
+        private final SpriteSet sprites;
+
+        public CrescentProvider(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
+        @Nullable
+        @Override
+        public Particle createParticle(TechParticleOptions options, ClientLevel level,
+                                       double x, double y, double z, double vx, double vy, double vz) {
+            float spin = (level.random.nextBoolean() ? 1.0F : -1.0F) * (0.015F + level.random.nextFloat() * 0.025F);
+            TechParticle p = new TechParticle(level, x, y, z, vx, vy, vz, options, this.sprites, false, spin, false);
+            p.friction = 0.96F;
+            p.roll = (level.random.nextFloat() - 0.5F) * 0.9F;
+            p.oRoll = p.roll;
             return p;
         }
     }

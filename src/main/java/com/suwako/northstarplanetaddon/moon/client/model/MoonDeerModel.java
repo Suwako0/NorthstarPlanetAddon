@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.moon.client.model;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.suwako.northstarplanetaddon.moon.MoonModule;
 import com.suwako.northstarplanetaddon.moon.entity.MoonDeerEntity;
 import com.suwako.northstarplanetaddon.moon.entity.NMACombatAnimation;
@@ -949,5 +950,38 @@ public class MoonDeerModel extends HierarchicalModel<MoonDeerEntity> {
 
     public ModelPart getRightAntlerTip() {
         return this.antler_right_tip;
+    }
+
+    /** 将矩阵栈变换到头部（眉心冠冕）局部坐标系。 */
+    public void transformToHead(PoseStack poseStack) {
+        this.root.translateAndRotate(poseStack);
+        this.body.translateAndRotate(poseStack);
+        this.neck.translateAndRotate(poseStack);
+        this.neck_upper.translateAndRotate(poseStack);
+        this.head.translateAndRotate(poseStack);
+    }
+
+    /** 将矩阵栈变换到左鹿角尖端局部坐标系。 */
+    public void transformToLeftAntlerTip(PoseStack poseStack) {
+        transformToHead(poseStack);
+        this.antler_left.translateAndRotate(poseStack);
+        this.antler_left_mid.translateAndRotate(poseStack);
+        this.antler_left_tip.translateAndRotate(poseStack);
+    }
+
+    /** 将矩阵栈变换到右鹿角尖端局部坐标系。 */
+    public void transformToRightAntlerTip(PoseStack poseStack) {
+        transformToHead(poseStack);
+        this.antler_right.translateAndRotate(poseStack);
+        this.antler_right_mid.translateAndRotate(poseStack);
+        this.antler_right_tip.translateAndRotate(poseStack);
+    }
+
+    /** 将矩阵栈变换到胸口月纹符文局部坐标系。 */
+    public void transformToChestRune(PoseStack poseStack) {
+        this.root.translateAndRotate(poseStack);
+        this.body.translateAndRotate(poseStack);
+        this.chest.translateAndRotate(poseStack);
+        this.rune.translateAndRotate(poseStack);
     }
 }

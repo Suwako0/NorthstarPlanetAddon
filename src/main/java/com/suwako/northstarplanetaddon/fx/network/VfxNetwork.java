@@ -97,6 +97,32 @@ public final class VfxNetwork {
                 x, y, z, radius, beamHeight, 0.0F, duration, primaryColor, accentColor, shakeIntensity, shakeRadius));
     }
 
+    /** 星月法阵（地面六芒星辉 + 旋转弯月 + 四芒星光点 + 可选柔光月幕，适用于预警/召唤/领域）。 */
+    public static void lunarSigil(ServerLevel level, double x, double y, double z,
+                                  float radius, float veilHeight, int duration,
+                                  int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_LUNAR_SIGIL,
+                x, y, z, radius, veilHeight, 0.0F, duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 星月华爆（柔光双月轮 + 升腾立体弯月 + 四芒星绽放 + 可选月华光柱，适用于转阶段/星落/梦陨）。 */
+    public static void celestialBurst(ServerLevel level, double x, double y, double z,
+                                      float radius, float pillarHeight, int duration,
+                                      int primaryColor, int accentColor, float shakeIntensity, float shakeRadius) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_CELESTIAL_BURST,
+                x, y, z, radius, pillarHeight, 0.0F, duration, primaryColor, accentColor, shakeIntensity, shakeRadius));
+    }
+
+    /** 3D 月光射线（起点至终点的白蓝星辉光束 + 沿程星环 + 起止星芒）。 */
+    public static void moonbeamRay(ServerLevel level, double startX, double startY, double startZ,
+                                   double endX, double endY, double endZ, int duration,
+                                   int coreColor, int outerColor, float shakeIntensity) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_MOONBEAM_RAY,
+                startX, startY, startZ,
+                (float) (endX - startX), (float) (endY - startY), (float) (endZ - startZ),
+                duration, coreColor, outerColor, shakeIntensity, 28.0F));
+    }
+
     /** force 通道远距粒子分发（避免 32 格 Boss 战粒子被原版裁剪）。 */
     public static void forceParticles(ServerLevel level, ParticleOptions option,
                                       double x, double y, double z,

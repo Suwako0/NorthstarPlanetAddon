@@ -1,11 +1,12 @@
 package com.suwako.northstarplanetaddon.moon.entity;
 
+import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
+import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
 import com.suwako.northstarplanetaddon.moon.registry.NMAEntityTypes;
 import com.suwako.northstarplanetaddon.moon.registry.NMAItems;
 import com.suwako.northstarplanetaddon.moon.registry.NMASounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundStopSoundPacket;
@@ -119,6 +120,18 @@ public class MoonDeerEntity extends Animal {
     public static final int METEOR_IMPACT_TICK = 61;
     public static final int METEOR_TOTAL_TICKS = 75;
 
+    /** 星月梦幻配色表（纯白 + 淡冰蓝 + 梦境蓝）。 */
+    private static final int VFX_WHITE = 0xFFFFFF;
+    private static final int VFX_STAR_WHITE = 0xF0F8FF;
+    private static final int VFX_PALE_BLUE = 0xB8E6FF;
+    private static final int VFX_MOON_BLUE = 0x86CCFF;
+    private static final int VFX_DREAM_AZURE = 0x62B2FF;
+    private static final int VFX_MIST_BLUE = 0xD8F0FF;
+
+    private static final byte STATE_FLAG_STUNNED = 1 << 0;
+    private static final byte STATE_FLAG_WEAKENED = 1 << 1;
+    private static final byte STATE_FLAG_PHASE_INVULN = 1 << 2;
+
     private final ServerBossEvent bossEvent = new ServerBossEvent(
             Component.translatable("entity.northstar_planet_addon.lunar_deer"),
             BossEvent.BossBarColor.BLUE,
@@ -139,6 +152,10 @@ public class MoonDeerEntity extends Animal {
      * synced explicitly for the deer to visibly wind up, cast and recover.
      */
     private static final EntityDataAccessor<Byte> COMBAT_ANIMATION = SynchedEntityData.defineId(
+            MoonDeerEntity.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Byte> SYNCED_PHASE = SynchedEntityData.defineId(
+            MoonDeerEntity.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Byte> SYNCED_STATE_FLAGS = SynchedEntityData.defineId(
             MoonDeerEntity.class, EntityDataSerializers.BYTE);
     private final List<Vec3> rainTargets = new ArrayList<>();
     private final Set<UUID> dashHitTargets = new HashSet<>();
@@ -167,6 +184,8 @@ public class MoonDeerEntity extends Animal {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(COMBAT_ANIMATION, (byte) NMACombatAnimation.IDLE.ordinal());
+        builder.define(SYNCED_PHASE, (byte) Phase.NEW_MOON.ordinal());
+        builder.define(SYNCED_STATE_FLAGS, (byte) 0);
     }
 
     // ------------------------------------------------------------------ 存盘
@@ -189,6 +208,7 @@ public class MoonDeerEntity extends Animal {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         this.phase = readPhase(tag);
+        this.entityData.set(SYNCED_PHASE, (byte) this.phase.ordinal());
         this.meteorUsed = tag.getBoolean("MeteorUsed");
         // 重载后绝不继承"隐身"和"半个技能"：旧版在影袭途中存档会把 invisible 一起写进 NBT，
         // 读档后月鹿永久隐身、也永远走不到结算伤害那一帧。这里强制回到干净状态。
@@ -211,6 +231,39 @@ public class MoonDeerEntity extends Animal {
     /** The animation the client model should be playing right now. */
     public NMACombatAnimation getCombatAnimation() {
         return NMACombatAnimation.byId(this.entityData.get(COMBAT_ANIMATION));
+    }
+
+    /** 客户端同步月相序号（0=新月, 1=上弦, 2=满月, 3=月蚀）。 */
+    public int getSyncedPhase() {
+        return Mth.clamp(this.entityData.get(SYNCED_PHASE), 0, Phase.values().length - 1);
+    }
+
+    public boolean isStunned() {
+        return (this.entityData.get(SYNCED_STATE_FLAGS) & STATE_FLAG_STUNNED) != 0;
+    }
+
+    public boolean isWeakened() {
+        return (this.entityData.get(SYNCED_STATE_FLAGS) & STATE_FLAG_WEAKENED) != 0;
+    }
+
+    public boolean isPhaseInvulnerable() {
+        return (this.entityData.get(SYNCED_STATE_FLAGS) & STATE_FLAG_PHASE_INVULN) != 0;
+    }
+
+    private void syncVisualState() {
+        byte flags = 0;
+        if (this.stunnedTicks > 0) {
+            flags |= STATE_FLAG_STUNNED;
+        }
+        if (this.weaknessTicks > 0) {
+            flags |= STATE_FLAG_WEAKENED;
+        }
+        if (this.phaseInvulnerabilityTicks > 0) {
+            flags |= STATE_FLAG_PHASE_INVULN;
+        }
+        if (this.entityData.get(SYNCED_STATE_FLAGS) != flags) {
+            this.entityData.set(SYNCED_STATE_FLAGS, flags);
+        }
     }
 
     private void setCombatAnimation(NMACombatAnimation animation) {
@@ -414,6 +467,7 @@ public class MoonDeerEntity extends Animal {
         }
         if (this.stunnedTicks > 0) {
             this.stunnedTicks--;
+            this.syncVisualState();
             this.getNavigation().stop();
             this.emitStunParticles();
             return;
@@ -421,6 +475,7 @@ public class MoonDeerEntity extends Animal {
         if (this.weaknessTicks > 0) {
             this.weaknessTicks--;
         }
+        this.syncVisualState();
 
         Player target = this.findCombatTarget();
         this.setTarget(target);
@@ -441,6 +496,13 @@ public class MoonDeerEntity extends Animal {
         if (distance <= 3.5D && this.meleeCooldown == 0) {
             this.doHurtTarget(target);
             this.meleeCooldown = 20;
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.slashArc(serverLevel, this.getX(), this.getY() + 1.65D, this.getZ(),
+                        this.yBodyRot, 3.6F, 125.0F, 8, VFX_MOON_BLUE, VFX_WHITE);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.24F, 0.03F, 12, 0.0F),
+                        target.getX(), target.getY() + 1.1D, target.getZ(), 10, 0.45D, 0.45D, 0.45D, 0.08D);
+            }
         } else {
             this.getNavigation().moveTo(target, 0.9D);
         }
@@ -463,6 +525,7 @@ public class MoonDeerEntity extends Animal {
         Phase next = Phase.forHealth(this.getHealth() / this.getMaxHealth());
         if (next != this.phase) {
             this.phase = next;
+            this.entityData.set(SYNCED_PHASE, (byte) this.phase.ordinal());
             this.phaseInvulnerabilityTicks = PHASE_INVULNERABILITY_TICKS;
             this.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 200, 1));
             this.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 200, 1));
@@ -522,12 +585,52 @@ public class MoonDeerEntity extends Animal {
         if (selected == Skill.DASH) {
             this.dashDirection = target.position().subtract(this.position()).normalize();
             this.dashHitTargets.clear();
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.lunarSigil(serverLevel, this.getX(), this.getY() + 0.04D, this.getZ(),
+                        2.8F, 0.0F, DASH_CHARGE_TICKS, VFX_PALE_BLUE, VFX_WHITE);
+            }
+        } else if (selected == Skill.BARRAGE) {
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.lunarSigil(serverLevel, this.getX(), this.getY() + 0.04D, this.getZ(),
+                        3.2F, 0.0F, BARRAGE_FIRE_TICK, VFX_PALE_BLUE, VFX_WHITE);
+            }
+        } else if (selected == Skill.RING) {
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.lunarSigil(serverLevel, this.getX(), this.getY() + 0.04D, this.getZ(),
+                        4.0F, 0.0F, RING_INNER_TICK, VFX_PALE_BLUE, VFX_WHITE);
+            }
+        } else if (selected == Skill.BEAM) {
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.lunarSigil(serverLevel, this.getX(), this.getY() + 0.04D, this.getZ(),
+                        3.4F, 9.0F, BEAM_WARNING_TICKS, VFX_MOON_BLUE, VFX_WHITE);
+                Vec3 groundTarget = groundPointAt(target.getX(), target.getZ());
+                VfxNetwork.lunarSigil(serverLevel, groundTarget.x, groundTarget.y + 0.04D, groundTarget.z,
+                        2.0F, 10.0F, 22, VFX_PALE_BLUE, VFX_WHITE);
+            }
         } else if (selected == Skill.MOON_RAIN) {
             this.prepareMoonRain(target);
         } else if (selected == Skill.MOON_DUST) {
             this.prepareMoonDustPull();
+        } else if (selected == Skill.SHADOW) {
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.celestialBurst(serverLevel, this.getX(), this.getY() + 0.2D, this.getZ(),
+                        3.2F, 6.0F, 16, VFX_STAR_WHITE, VFX_MOON_BLUE, 0.0F, 0.0F);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.glowTranslucent(VFX_MIST_BLUE, VFX_MOON_BLUE, 0.42F, 0.82F, 22, -0.01F),
+                        this.getX(), this.getY() + 1.4D, this.getZ(), 20, 0.9D, 0.9D, 0.9D, 0.04D);
+                Vec3 groundTarget = groundPointAt(target.getX(), target.getZ());
+                VfxNetwork.lunarSigil(serverLevel, groundTarget.x, groundTarget.y + 0.04D, groundTarget.z,
+                        1.8F, 3.5F, SHADOW_TELEPORT_TICK, VFX_PALE_BLUE, VFX_WHITE);
+            }
         } else if (selected == Skill.METEOR) {
             this.meteorUsed = true;
+            if (this.level() instanceof ServerLevel serverLevel) {
+                Vec3 ground = groundPointAt(this.getX(), this.getZ());
+                VfxNetwork.lunarSigil(serverLevel, ground.x, ground.y + 0.05D, ground.z,
+                        20.0F, 26.0F, METEOR_IMPACT_TICK, VFX_MOON_BLUE, VFX_WHITE);
+                VfxNetwork.celestialBurst(serverLevel, this.getX(), this.getY() + 0.2D, this.getZ(),
+                        5.2F, 18.0F, 28, VFX_WHITE, VFX_PALE_BLUE, 0.35F, 40.0F);
+            }
         }
     }
 
@@ -599,9 +702,33 @@ public class MoonDeerEntity extends Animal {
             return;
         }
         if (this.skillTicks <= DASH_TOTAL_TICKS) {
+            if (this.skillTicks == DASH_CHARGE_TICKS + 1 && this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.slashArc(serverLevel, this.getX(), this.getY() + 1.5D, this.getZ(),
+                        this.yBodyRot, 4.2F, 130.0F, 10, VFX_MOON_BLUE, VFX_WHITE);
+            }
             this.move(MoverType.SELF, this.dashDirection.scale(1.0D));
+            if (this.skillTicks % 2 == 0 && this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.24F, 0.03F, 14, 0.0F),
+                        this.getX(), this.getY() + 1.3D, this.getZ(), 5, 0.6D, 0.55D, 0.6D, 0.03D);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.glowTranslucent(VFX_MIST_BLUE, VFX_MOON_BLUE, 0.34F, 0.68F, 16, -0.005F),
+                        this.getX(), this.getY() + 0.9D, this.getZ(), 3, 0.45D, 0.4D, 0.45D, 0.02D);
+                if (this.skillTicks % 4 == 0) {
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_PALE_BLUE, 0.26F, 0.06F, 18, -0.006F),
+                            this.getX(), this.getY() + 1.6D, this.getZ(), 2, 0.5D, 0.4D, 0.5D, 0.03D);
+                }
+            }
             this.hitDashedPlayers();
             if (this.horizontalCollision) {
+                if (this.level() instanceof ServerLevel serverLevel) {
+                    VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.1D, this.getZ(),
+                            0.6F, 5.5F, 0.7F, 16, VFX_PALE_BLUE, VFX_WHITE, 0.45F, 24.0F);
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.star(VFX_WHITE, VFX_MOON_BLUE, 0.28F, 0.03F, 18, 0.01F),
+                            this.getX(), this.getEyeY(), this.getZ(), 18, 0.8D, 0.6D, 0.8D, 0.14D);
+                }
                 this.finishSkill();
                 this.stunnedTicks = STUN_TICKS;
                 this.playSound(SoundEvents.ANVIL_LAND, 1.0F, 0.85F);
@@ -619,6 +746,14 @@ public class MoonDeerEntity extends Animal {
                 Vec3 push = player.position().subtract(this.position()).normalize();
                 player.push(push.x * 1.8D, 0.45D, push.z * 1.8D);
                 player.hurtMarked = true;
+                if (this.level() instanceof ServerLevel serverLevel) {
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.30F, 0.04F, 16, 0.0F),
+                            player.getX(), player.getY() + 1.0D, player.getZ(), 14, 0.5D, 0.5D, 0.5D, 0.14D);
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_MOON_BLUE, 0.28F, 0.06F, 18, -0.005F),
+                            player.getX(), player.getY() + 1.2D, player.getZ(), 4, 0.4D, 0.4D, 0.4D, 0.08D);
+                }
             }
         }
     }
@@ -639,6 +774,13 @@ public class MoonDeerEntity extends Animal {
                 }
             }
             this.playSound(SoundEvents.WITHER_SHOOT, 1.0F, 1.25F);
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.celestialBurst(serverLevel, this.getX(), this.getY() + 0.8D, this.getZ(),
+                        4.6F, 0.0F, 16, VFX_WHITE, VFX_PALE_BLUE, 0.22F, 24.0F);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.26F, 0.03F, 16, 0.0F),
+                        this.getX(), this.getEyeY(), this.getZ(), 16, 0.7D, 0.5D, 0.7D, 0.12D);
+            }
         }
         if (this.skillTicks >= BARRAGE_TOTAL_TICKS) {
             finishSkill();
@@ -654,9 +796,21 @@ public class MoonDeerEntity extends Animal {
     private void tickRing() {
         if (this.skillTicks == RING_INNER_TICK) {
             damageRing(4.0D);
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.08D, this.getZ(),
+                        0.8F, 4.6F, 0.75F, 14, VFX_MOON_BLUE, VFX_WHITE, 0.30F, 22.0F);
+                VfxNetwork.lunarSigil(serverLevel, this.getX(), this.getY() + 0.04D, this.getZ(),
+                        8.0F, 0.0F, RING_OUTER_TICK - RING_INNER_TICK, VFX_PALE_BLUE, VFX_WHITE);
+            }
         }
         if (this.skillTicks == RING_OUTER_TICK) {
             damageRing(8.0D);
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.08D, this.getZ(),
+                        4.0F, 8.8F, 1.05F, 18, VFX_PALE_BLUE, VFX_WHITE, 0.45F, 28.0F);
+                VfxNetwork.celestialBurst(serverLevel, this.getX(), this.getY() + 0.15D, this.getZ(),
+                        8.5F, 0.0F, 20, VFX_WHITE, VFX_MOON_BLUE, 0.0F, 0.0F);
+            }
         }
         emitRingParticles(this.skillTicks < RING_OUTER_TICK ? 4.0D : 8.0D);
         if (this.skillTicks >= RING_TOTAL_TICKS) {
@@ -679,6 +833,11 @@ public class MoonDeerEntity extends Animal {
 
     private void tickBeam(Player target) {
         if (this.skillTicks <= BEAM_WARNING_TICKS) {
+            if (this.skillTicks == 21 && this.level() instanceof ServerLevel serverLevel) {
+                Vec3 groundTarget = groundPointAt(target.getX(), target.getZ());
+                VfxNetwork.lunarSigil(serverLevel, groundTarget.x, groundTarget.y + 0.04D, groundTarget.z,
+                        2.0F, 10.0F, 20, VFX_PALE_BLUE, VFX_WHITE);
+            }
             emitBeamWarning(target);
             return;
         }
@@ -691,6 +850,10 @@ public class MoonDeerEntity extends Animal {
         Vec3 desiredEnd = start.add(direction.scale(28.0D));
         BlockHitResult hit = this.level().clip(new ClipContext(start, desiredEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
         Vec3 end = hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS ? desiredEnd : hit.getLocation();
+        if (beamTick % 2 == 1 && this.level() instanceof ServerLevel serverLevel) {
+            VfxNetwork.moonbeamRay(serverLevel, start.x, start.y, start.z, end.x, end.y, end.z,
+                    3, VFX_WHITE, VFX_MOON_BLUE, beamTick == 1 ? 0.30F : 0.0F);
+        }
         emitBeamParticles(start, end);
         if (beamTick % 10 == 0) {
             damageAlongBeam(start, end);
@@ -731,14 +894,26 @@ public class MoonDeerEntity extends Animal {
             double angle = this.random.nextDouble() * Math.PI * 2.0D;
             double radius = 1.5D + this.random.nextDouble() * 6.0D;
             Vec3 point = target.position().add(Math.cos(angle) * radius, 0.0D, Math.sin(angle) * radius);
-            this.rainTargets.add(new Vec3(point.x, this.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                    (int) Math.floor(point.x), (int) Math.floor(point.z)), point.z));
+            Vec3 ground = new Vec3(point.x, this.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                    (int) Math.floor(point.x), (int) Math.floor(point.z)), point.z);
+            this.rainTargets.add(ground);
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.lunarSigil(serverLevel, ground.x, ground.y + 0.04D, ground.z,
+                        1.65F, 12.0F, MOON_RAIN_WARNING_TICKS, VFX_PALE_BLUE, VFX_WHITE);
+            }
         }
     }
 
     private void moonRainStrike(Vec3 point) {
         if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.END_ROD, point.x, point.y + 5.0D, point.z, 30, 0.25D, 2.5D, 0.25D, 0.05D);
+            VfxNetwork.celestialBurst(serverLevel, point.x, point.y + 0.06D, point.z,
+                    2.4F, 16.0F, 18, VFX_WHITE, VFX_MOON_BLUE, 0.25F, 24.0F);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.26F, 0.03F, 18, -0.005F),
+                    point.x, point.y + 4.5D, point.z, 18, 0.35D, 2.8D, 0.35D, 0.05D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_MOON_BLUE, 0.28F, 0.06F, 22, -0.006F),
+                    point.x, point.y + 1.2D, point.z, 4, 0.7D, 0.8D, 0.7D, 0.04D);
         }
         for (Player player : this.level().getEntitiesOfClass(Player.class,
                 new net.minecraft.world.phys.AABB(point.x - 1.5D, point.y - 1.0D, point.z - 1.5D, point.x + 1.5D, point.y + 6.0D, point.z + 1.5D),
@@ -754,6 +929,10 @@ public class MoonDeerEntity extends Animal {
         for (Player player : this.findEligibleCombatPlayers(MOON_DUST_RANGE)) {
             this.moonDustTargets.add(player.getUUID());
             emitMoonDustWarning(player);
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.lunarSigil(serverLevel, player.getX(), player.getBoundingBox().minY + 0.04D, player.getZ(),
+                        1.45F, 4.5F, 10, VFX_PALE_BLUE, VFX_WHITE);
+            }
         }
         this.playSound(SoundEvents.EVOKER_CAST_SPELL, 1.2F, 0.55F);
     }
@@ -798,8 +977,14 @@ public class MoonDeerEntity extends Animal {
                 // 玩家看到的是"伤害跳了但人没被拉过去"。
                 player.hurtMarked = true;
             }
-            serverLevel.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getBoundingBox().minY + 0.2D,
-                    player.getZ(), 16, 0.35D, 0.15D, 0.35D, 0.025D);
+            VfxNetwork.celestialBurst(serverLevel, player.getX(), player.getBoundingBox().minY + 0.1D, player.getZ(),
+                    2.4F, 0.0F, 12, VFX_STAR_WHITE, VFX_MOON_BLUE, 0.18F, 16.0F);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.26F, 0.04F, 16, -0.005F),
+                    player.getX(), player.getBoundingBox().minY + 0.6D, player.getZ(), 14, 0.45D, 0.35D, 0.45D, 0.06D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_PALE_BLUE, 0.24F, 0.06F, 20, -0.006F),
+                    player.getX(), player.getBoundingBox().minY + 0.9D, player.getZ(), 4, 0.4D, 0.3D, 0.4D, 0.04D);
         }
         this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.3F, 0.65F);
     }
@@ -809,14 +994,18 @@ public class MoonDeerEntity extends Animal {
             return;
         }
         double x = player.getX();
-        double y = player.getBoundingBox().minY + 0.05D;
+        double y = player.getBoundingBox().minY + 0.08D;
         double z = player.getZ();
-        for (int index = 0; index < 14; index++) {
-            double angle = Math.PI * 2.0D * index / 14.0D;
-            serverLevel.sendParticles(ParticleTypes.GLOW, x + Math.cos(angle) * 0.85D, y,
-                    z + Math.sin(angle) * 0.85D, 1, 0.0D, 0.01D, 0.0D, 0.0D);
+        for (int index = 0; index < 8; index++) {
+            double angle = Math.PI * 2.0D * index / 8.0D;
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.18F, 0.03F, 10, -0.006F),
+                    x + Math.cos(angle) * 0.95D, y, z + Math.sin(angle) * 0.95D,
+                    1, 0.0D, 0.04D, 0.0D, 0.01D);
         }
-        serverLevel.sendParticles(ParticleTypes.ENCHANT, x, y + 0.08D, z, 6, 0.28D, 0.02D, 0.28D, 0.01D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.glowTranslucent(VFX_MIST_BLUE, VFX_MOON_BLUE, 0.26F, 0.50F, 12, -0.008F),
+                x, y + 0.12D, z, 4, 0.32D, 0.05D, 0.32D, 0.015D);
     }
 
     /**
@@ -842,6 +1031,16 @@ public class MoonDeerEntity extends Animal {
             this.teleportTo(behind.x, behind.y, behind.z);
             this.getLookControl().setLookAt(target, 80.0F, 30.0F);
             this.playSound(SoundEvents.ENDERMAN_TELEPORT, 1.0F, 0.8F);
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.lunarSigil(serverLevel, behind.x, behind.y + 0.04D, behind.z,
+                        (float) SHADOW_HIT_RADIUS, 6.0F, SHADOW_HIT_TICK - SHADOW_TELEPORT_TICK + 2,
+                        VFX_MOON_BLUE, VFX_WHITE);
+                VfxNetwork.celestialBurst(serverLevel, behind.x, behind.y + 0.15D, behind.z,
+                        3.2F, 6.0F, 14, VFX_WHITE, VFX_PALE_BLUE, 0.0F, 0.0F);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_PALE_BLUE, 0.28F, 0.06F, 18, -0.005F),
+                        behind.x, behind.y + 1.4D, behind.z, 6, 0.7D, 0.7D, 0.7D, 0.05D);
+            }
             return;
         }
         if (this.skillTicks < SHADOW_HIT_TICK) {
@@ -851,6 +1050,16 @@ public class MoonDeerEntity extends Animal {
             return;
         }
         if (this.skillTicks == SHADOW_HIT_TICK) {
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.slashArc(serverLevel, this.getX(), this.getY() + 1.55D, this.getZ(),
+                        this.yBodyRot, 4.6F, 165.0F, 10, VFX_MOON_BLUE, VFX_WHITE);
+                VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.08D, this.getZ(),
+                        0.8F, (float) SHADOW_HIT_RADIUS + 0.3F, 0.7F, 12,
+                        VFX_PALE_BLUE, VFX_WHITE, 0.38F, 20.0F);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.star(VFX_WHITE, VFX_MOON_BLUE, 0.30F, 0.04F, 16, 0.0F),
+                        this.getX(), this.getY() + 1.3D, this.getZ(), 20, 1.4D, 0.6D, 1.4D, 0.14D);
+            }
             // WP-9（9.2.2）：影袭落点伤害必须校验「目标还在落点附近」。
             // 旧实现无条件结算，玩家按预警圈侧移出去了照样吃 10 点伤害 + 失明，等于躲不掉。
             if (this.distanceToSqr(target) <= SHADOW_HIT_RADIUS * SHADOW_HIT_RADIUS) {
@@ -917,9 +1126,15 @@ public class MoonDeerEntity extends Animal {
         if (this.skillTicks <= METEOR_RISE_TICKS) {
             this.setDeltaMovement(0.0D, 0.18D, 0.0D);
             emitGroundWarning(groundPointAt(this.getX(), this.getZ()), 20.0D);
-            if (this.level() instanceof ServerLevel serverLevel) {
-                serverLevel.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY(), this.getZ(), 8,
-                        0.5D, 0.5D, 0.5D, 0.05D);
+            if (this.level() instanceof ServerLevel serverLevel && this.skillTicks % 2 == 0) {
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.28F, 0.04F, 18, -0.008F),
+                        this.getX(), this.getY() + 1.0D, this.getZ(), 6, 1.1D, 0.8D, 1.1D, 0.05D);
+                if (this.skillTicks % 6 == 0) {
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_MOON_BLUE, 0.34F, 0.08F, 24, -0.008F),
+                            this.getX(), this.getY() + 1.4D, this.getZ(), 3, 1.2D, 0.8D, 1.2D, 0.04D);
+                }
             }
             return;
         }
@@ -928,10 +1143,32 @@ public class MoonDeerEntity extends Animal {
             // 下砸段：主动向下加速，落地由服务端自己的碰撞判定负责。
             this.setDeltaMovement(0.0D, -0.9D, 0.0D);
             emitGroundWarning(groundPointAt(this.getX(), this.getZ()), 20.0D);
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.star(VFX_WHITE, VFX_DREAM_AZURE, 0.34F, 0.05F, 14, 0.0F),
+                        this.getX(), this.getY() + 1.2D, this.getZ(), 8, 0.8D, 0.7D, 0.8D, 0.08D);
+            }
             return;
         }
         if (!this.meteorImpacted) {
             this.meteorImpacted = true;
+            if (this.level() instanceof ServerLevel serverLevel) {
+                VfxNetwork.celestialBurst(serverLevel, this.getX(), this.getY() + 0.15D, this.getZ(),
+                        14.5F, 36.0F, 34, VFX_WHITE, VFX_MOON_BLUE, 1.25F, 52.0F);
+                VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.12D, this.getZ(),
+                        1.5F, 20.5F, 2.2F, 26, VFX_MOON_BLUE, VFX_WHITE, 0.0F, 0.0F);
+                VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.08D, this.getZ(),
+                        2.5F, 24.0F, 1.3F, 32, VFX_PALE_BLUE, VFX_STAR_WHITE, 0.0F, 0.0F);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.42F, 0.05F, 32, -0.008F),
+                        this.getX(), this.getY() + 1.5D, this.getZ(), 64, 4.2D, 2.2D, 4.2D, 0.35D);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_MOON_BLUE, 0.44F, 0.10F, 36, -0.010F),
+                        this.getX(), this.getY() + 2.0D, this.getZ(), 22, 3.6D, 2.4D, 3.6D, 0.22D);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.glowTranslucent(VFX_MIST_BLUE, VFX_MOON_BLUE, 0.65F, 1.25F, 34, -0.012F),
+                        this.getX(), this.getY() + 0.8D, this.getZ(), 32, 4.8D, 1.0D, 4.8D, 0.14D);
+            }
             for (Player player : this.findEligibleCombatPlayers(20.0D)) {
                 player.hurt(this.damageSources().magic(), 18.0F);
                 Vec3 push = player.position().subtract(this.position()).normalize();
@@ -980,65 +1217,98 @@ public class MoonDeerEntity extends Animal {
     }
 
     private void emitChargeParticles() {
-        if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.ENCHANT, this.getX(), this.getEyeY(), this.getZ(), 8,
-                    0.7D, 0.7D, 0.7D, 0.02D);
+        if (this.level() instanceof ServerLevel serverLevel && this.skillTicks % 2 == 0) {
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.22F, 0.03F, 14, -0.005F),
+                    this.getX(), this.getEyeY(), this.getZ(), 5, 0.75D, 0.65D, 0.75D, 0.04D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.glowTranslucent(VFX_MIST_BLUE, VFX_MOON_BLUE, 0.28F, 0.55F, 16, -0.008F),
+                    this.getX(), this.getY() + 1.0D, this.getZ(), 3, 0.65D, 0.45D, 0.65D, 0.02D);
         }
     }
 
     private void emitStunParticles() {
         if (this.level() instanceof ServerLevel serverLevel && this.tickCount % 5 == 0) {
-            serverLevel.sendParticles(ParticleTypes.CRIT, this.getX(), this.getEyeY() + 0.6D, this.getZ(), 6,
-                    0.45D, 0.2D, 0.45D, 0.0D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.star(VFX_STAR_WHITE, VFX_PALE_BLUE, 0.22F, 0.04F, 14, 0.0F),
+                    this.getX(), this.getEyeY() + 0.6D, this.getZ(), 4, 0.5D, 0.25D, 0.5D, 0.02D);
         }
     }
 
     private void emitPhaseParticles() {
         if (this.level() instanceof ServerLevel serverLevel) {
-            serverLevel.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getEyeY(), this.getZ(), 40,
-                    1.2D, 1.4D, 1.2D, 0.05D);
+            VfxNetwork.celestialBurst(serverLevel, this.getX(), this.getY() + 0.15D, this.getZ(),
+                    9.5F, 22.0F, 28, VFX_WHITE, VFX_MOON_BLUE, 0.55F, 36.0F);
+            VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.10D, this.getZ(),
+                    1.0F, 12.5F, 0.9F, 22, VFX_PALE_BLUE, VFX_WHITE, 0.0F, 0.0F);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.34F, 0.04F, 28, -0.008F),
+                    this.getX(), this.getEyeY(), this.getZ(), 36, 1.6D, 1.6D, 1.6D, 0.16D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_MOON_BLUE, 0.36F, 0.08F, 32, -0.010F),
+                    this.getX(), this.getEyeY(), this.getZ(), 14, 1.5D, 1.4D, 1.5D, 0.10D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.glowTranslucent(VFX_MIST_BLUE, VFX_MOON_BLUE, 0.48F, 0.95F, 28, -0.010F),
+                    this.getX(), this.getY() + 1.0D, this.getZ(), 20, 1.8D, 1.0D, 1.8D, 0.08D);
         }
     }
 
     private void emitRingParticles(double radius) {
-        if (this.level() instanceof ServerLevel serverLevel && this.tickCount % 2 == 0) {
-            for (int index = 0; index < 24; index++) {
-                double angle = Math.PI * 2.0D * index / 24.0D;
-                serverLevel.sendParticles(ParticleTypes.GLOW, this.getX() + Math.cos(angle) * radius,
-                        this.getY() + 0.15D, this.getZ() + Math.sin(angle) * radius,
-                        1, 0.0D, 0.02D, 0.0D, 0.0D);
+        if (this.level() instanceof ServerLevel serverLevel && this.tickCount % 3 == 0) {
+            int count = radius > 6.0D ? 16 : 12;
+            for (int index = 0; index < count; index++) {
+                double angle = Math.PI * 2.0D * index / count + this.tickCount * 0.08D;
+                TechParticleOptions opt = (index % 3 == 0)
+                        ? TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_PALE_BLUE, 0.22F, 0.05F, 14, -0.006F)
+                        : TechParticleOptions.star(VFX_WHITE, VFX_MOON_BLUE, 0.20F, 0.03F, 12, -0.005F);
+                VfxNetwork.forceParticles(serverLevel, opt,
+                        this.getX() + Math.cos(angle) * radius,
+                        this.getY() + 0.18D,
+                        this.getZ() + Math.sin(angle) * radius,
+                        1, 0.0D, 0.03D, 0.0D, 0.005D);
             }
         }
     }
 
     private void emitBeamWarning(Player target) {
         emitGroundWarning(target.position(), 1.5D);
-        if (this.level() instanceof ServerLevel serverLevel && this.skillTicks % 5 == 0) {
-            serverLevel.sendParticles(ParticleTypes.ENCHANT, this.getX(), this.getEyeY(), this.getZ(), 5,
-                    0.45D, 0.45D, 0.45D, 0.01D);
+        if (this.level() instanceof ServerLevel serverLevel && this.skillTicks % 4 == 0) {
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.24F, 0.04F, 14, -0.004F),
+                    this.getX(), this.getEyeY(), this.getZ(), 6, 0.6D, 0.6D, 0.6D, 0.03D);
         }
     }
 
     private void emitBeamParticles(Vec3 start, Vec3 end) {
-        if (!(this.level() instanceof ServerLevel serverLevel)) {
+        if (!(this.level() instanceof ServerLevel serverLevel) || this.skillTicks % 2 != 0) {
             return;
         }
-        // One point per block is visually continuous while avoiding dozens of individual particle packets per tick.
-        int points = Math.max(1, (int) Math.ceil(start.distanceTo(end)));
-        for (int index = 0; index <= points; index++) {
+        // 主光束由 3D MOONBEAM_RAY 承担，粒子仅点缀星尘与弯月余晖，兼顾梦幻观感与网络带宽
+        int points = Math.max(4, (int) Math.ceil(start.distanceTo(end) / 2.2D));
+        for (int index = 1; index <= points; index++) {
             Vec3 point = start.lerp(end, index / (double) points);
-            serverLevel.sendParticles(ParticleTypes.END_ROD, point.x, point.y, point.z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+            TechParticleOptions opt = (index % 4 == 0)
+                    ? TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_PALE_BLUE, 0.22F, 0.05F, 14, -0.005F)
+                    : TechParticleOptions.star(VFX_WHITE, VFX_MOON_BLUE, 0.20F, 0.03F, 12, -0.004F);
+            VfxNetwork.forceParticles(serverLevel, opt, point.x, point.y, point.z,
+                    1, 0.14D, 0.14D, 0.14D, 0.015D);
         }
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.glow(VFX_WHITE, VFX_MOON_BLUE, 0.34F, 0.05F, 10, 0.0F),
+                end.x, end.y, end.z, 3, 0.25D, 0.25D, 0.25D, 0.05D);
     }
 
     private void emitGroundWarning(Vec3 point, double radius) {
-        if (!(this.level() instanceof ServerLevel serverLevel) || this.tickCount % 3 != 0) {
+        if (!(this.level() instanceof ServerLevel serverLevel) || this.tickCount % 5 != 0) {
             return;
         }
-        for (int index = 0; index < 20; index++) {
-            double angle = Math.PI * 2.0D * index / 20.0D;
-            serverLevel.sendParticles(ParticleTypes.GLOW, point.x + Math.cos(angle) * radius, point.y + 0.08D,
-                    point.z + Math.sin(angle) * radius, 1, 0.0D, 0.01D, 0.0D, 0.0D);
+        int count = radius > 10.0D ? 16 : 8;
+        for (int index = 0; index < count; index++) {
+            double angle = Math.PI * 2.0D * index / count + this.tickCount * 0.06D;
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.18F, 0.02F, 14, -0.006F),
+                    point.x + Math.cos(angle) * radius, point.y + 0.10D, point.z + Math.sin(angle) * radius,
+                    1, 0.0D, 0.03D, 0.0D, 0.005D);
         }
     }
 
@@ -1071,6 +1341,19 @@ public class MoonDeerEntity extends Animal {
     @Override
     public void die(DamageSource source) {
         this.cancelActiveSkill();
+        if (this.level() instanceof ServerLevel serverLevel) {
+            VfxNetwork.celestialBurst(serverLevel, this.getX(), this.getY() + 0.2D, this.getZ(),
+                    8.5F, 24.0F, 36, VFX_WHITE, VFX_PALE_BLUE, 0.55F, 32.0F);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.crescent(VFX_STAR_WHITE, VFX_PALE_BLUE, 0.36F, 0.08F, 40, -0.012F),
+                    this.getX(), this.getEyeY(), this.getZ(), 18, 1.8D, 1.4D, 1.8D, 0.08D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.star(VFX_WHITE, VFX_MOON_BLUE, 0.34F, 0.04F, 36, -0.010F),
+                    this.getX(), this.getEyeY(), this.getZ(), 42, 2.0D, 1.6D, 2.0D, 0.14D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.glowTranslucent(VFX_MIST_BLUE, VFX_MOON_BLUE, 0.55F, 1.15F, 38, -0.014F),
+                    this.getX(), this.getY() + 1.0D, this.getZ(), 24, 2.2D, 1.2D, 2.2D, 0.06D);
+        }
         super.die(source);
         for (ServerPlayer player : this.bossEvent.getPlayers()) {
             this.stopBattleMusic(player);

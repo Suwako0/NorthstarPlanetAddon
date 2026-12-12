@@ -54,6 +54,18 @@ public record TechParticleOptions(
                 startColor, endColor, startScale, endScale, lifetime, 0.0F, true);
     }
 
+    public static TechParticleOptions star(int startColor, int endColor, float startScale, float endScale,
+                                           int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.STAR_MOTE.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, true);
+    }
+
+    public static TechParticleOptions crescent(int startColor, int endColor, float startScale, float endScale,
+                                               int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.CRESCENT_MOON.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, true);
+    }
+
     public static MapCodec<TechParticleOptions> codec(ParticleType<TechParticleOptions> type) {
         return RecordCodecBuilder.mapCodec(instance -> instance.group(
                 Codec.INT.fieldOf("start_color").forGetter(TechParticleOptions::startColor),

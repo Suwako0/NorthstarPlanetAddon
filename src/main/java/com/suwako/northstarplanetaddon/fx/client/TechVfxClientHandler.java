@@ -17,6 +17,9 @@ public final class TechVfxClientHandler {
             case TechVfxPayload.KIND_SLASH_ARC -> TechVfxManager.Kind.SLASH_ARC;
             case TechVfxPayload.KIND_SHIELD_RIPPLE -> TechVfxManager.Kind.SHIELD_RIPPLE;
             case TechVfxPayload.KIND_ENERGY_BURST -> TechVfxManager.Kind.ENERGY_BURST;
+            case TechVfxPayload.KIND_LUNAR_SIGIL -> TechVfxManager.Kind.LUNAR_SIGIL;
+            case TechVfxPayload.KIND_CELESTIAL_BURST -> TechVfxManager.Kind.CELESTIAL_BURST;
+            case TechVfxPayload.KIND_MOONBEAM_RAY -> TechVfxManager.Kind.MOONBEAM_RAY;
             default -> null;
         };
         if (kind != null) {
