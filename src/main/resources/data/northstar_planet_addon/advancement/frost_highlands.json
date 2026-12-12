@@ -27,6 +27,7 @@
             "predicate": {
               "location": {
                 "dimension": "northstar_planet_addon:venus_clouds",
+                "biomes": "northstar_planet_addon:metal_frost_highlands",
                 "position": {
                   "y": {
                     "min": 180

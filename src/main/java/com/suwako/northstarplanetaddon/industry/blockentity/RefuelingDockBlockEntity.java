@@ -64,6 +64,20 @@ public class RefuelingDockBlockEntity extends BlockEntity implements IHaveGoggle
     private int appliedCapacity = -1;
     private long lastTransferSoundTick = Long.MIN_VALUE;
 
+    // ------------------------------------------------------------------ 客户端镜像（WP-9 / 9.1.6）
+    //
+    // 别名与「绑定到航线哪一端」都存在服务端的 RefuelingDockRegistry 里，客户端拿不到；
+    // 罐里的流体原来也从不同步。结果护目镜在客户端永远显示「空 / 未绑定 / 无别名」。
+    // 这些字段只由 block-entity 更新标签填充，护目镜只读它们。
+    private String goggleAlias = "";
+    private ShuttleEndpointSide goggleSide = ShuttleEndpointSide.UNKNOWN;
+    private boolean goggleRemoteOnly;
+    private int goggleFluidAmount;
+    private int goggleCapacity = 8000;
+    private String goggleFluidId = "";
+    @Nullable
+    private CompoundTag lastGoggleSnapshot;
+
     private final IFluidHandler inputHandler = new IFluidHandler() {
         @Override
         public int getTanks() {
@@ -179,6 +193,7 @@ public class RefuelingDockBlockEntity extends BlockEntity implements IHaveGoggle
 
     public void markFluidChanged() {
         setChanged();
+        syncGoggleSnapshot();
     }
 
     /**
@@ -190,24 +205,94 @@ public class RefuelingDockBlockEntity extends BlockEntity implements IHaveGoggle
     @Override
     public boolean addToGoggleTooltip(List<Component> tooltip, boolean isPlayerSneaking) {
         GoggleText.header(tooltip, "block.northstar_planet_addon.refueling_dock");
-        FluidStack buffered = bufferedFluid();
+        // WP-9（9.1.6）：只读同步下来的字段 —— 客户端的 tank / registry 都是空的。
         GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.dock.buffer",
-                buffered.isEmpty()
-                        ? Component.translatable("gui.northstar_planet_addon.dock.label.empty")
-                        : buffered.getHoverName(),
-                buffered.getAmount(), bufferCapacity());
-        String alias = alias();
-        if (!alias.isEmpty()) {
-            GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.dock.alias", alias);
+                goggleFluidName(), goggleFluidAmount, goggleCapacity);
+        if (!goggleAlias.isEmpty()) {
+            GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.dock.alias", goggleAlias);
         }
-        RefuelingDockRegistry.DockRecord record = record();
-        ShuttleEndpointSide side = record == null ? ShuttleEndpointSide.UNKNOWN : record.side();
         GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.dock.endpoint",
-                Component.translatable(side.translationKey()));
-        if (isRemoteOnlyDock()) {
+                Component.translatable(goggleSide.translationKey()));
+        if (goggleRemoteOnly) {
             GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.dock.remote_only");
         }
         return true;
+    }
+
+    /** 同步下来的流体显示名；空罐时退化成语言文件里的「空」。 */
+    private Component goggleFluidName() {
+        if (goggleFluidAmount <= 0 || goggleFluidId.isEmpty()) {
+            return Component.translatable("gui.northstar_planet_addon.dock.label.empty");
+        }
+        net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(goggleFluidId);
+        Fluid fluid = id == null ? null
+                : net.minecraft.core.registries.BuiltInRegistries.FLUID.get(id);
+        if (fluid == null || fluid == net.minecraft.world.level.material.Fluids.EMPTY) {
+            return Component.translatable("gui.northstar_planet_addon.dock.label.empty");
+        }
+        return new FluidStack(fluid, Math.max(1, goggleFluidAmount)).getHoverName();
+    }
+
+    // ------------------------------------------------------------------ 客户端同步（WP-9 / 9.1.6）
+
+    /** 护目镜摘要：别名 / 端点归属 / 是否仅定位 / 储罐流体与容量。 */
+    private CompoundTag writeGoggleSnapshot() {
+        CompoundTag tag = new CompoundTag();
+        RefuelingDockRegistry.DockRecord record = record();
+        FluidStack buffered = tank.getFluid();
+        tag.putString("GoggleAlias", record == null ? "" : record.alias());
+        tag.putString("GoggleSide", (record == null ? ShuttleEndpointSide.UNKNOWN : record.side()).name());
+        tag.putBoolean("GoggleRemoteOnly", isRemoteOnlyDock());
+        tag.putInt("GoggleFluidAmount", buffered.getAmount());
+        tag.putInt("GoggleCapacity", tank.getCapacity());
+        tag.putString("GoggleFluid", buffered.isEmpty()
+                ? ""
+                : net.minecraft.core.registries.BuiltInRegistries.FLUID.getKey(buffered.getFluid()).toString());
+        return tag;
+    }
+
+    private void applyGoggleSnapshot(CompoundTag tag) {
+        goggleAlias = tag.getString("GoggleAlias");
+        goggleSide = readSide(tag.getString("GoggleSide"));
+        goggleRemoteOnly = tag.getBoolean("GoggleRemoteOnly");
+        goggleFluidAmount = tag.getInt("GoggleFluidAmount");
+        goggleCapacity = Math.max(1, tag.getInt("GoggleCapacity"));
+        goggleFluidId = tag.getString("GoggleFluid");
+    }
+
+    /** 摘要变化时才发包（罐量一变护目镜马上跟上，不必等玩家的界面刷新）。 */
+    private void syncGoggleSnapshot() {
+        if (!(level instanceof ServerLevel)) {
+            return;
+        }
+        CompoundTag snapshot = writeGoggleSnapshot();
+        if (snapshot.equals(lastGoggleSnapshot)) {
+            return;
+        }
+        lastGoggleSnapshot = snapshot.copy();
+        applyGoggleSnapshot(snapshot);
+        BlockState state = getBlockState();
+        level.sendBlockUpdated(worldPosition, state, state, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+    }
+
+    private static ShuttleEndpointSide readSide(String name) {
+        for (ShuttleEndpointSide value : ShuttleEndpointSide.values()) {
+            if (value.name().equals(name)) {
+                return value;
+            }
+        }
+        return ShuttleEndpointSide.UNKNOWN;
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return writeGoggleSnapshot();
+    }
+
+    @Override
+    public net.minecraft.network.protocol.Packet<
+            net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket() {
+        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
     }
 
     /**
@@ -264,6 +349,8 @@ public class RefuelingDockBlockEntity extends BlockEntity implements IHaveGoggle
                 .ensure(GlobalPos.of(level.dimension(), worldPosition));
 
         sendStatusToViewers();
+        // 护目镜读的是客户端方块实体，跟界面快照一起按同一个节拍推。
+        syncGoggleSnapshot();
     }
 
     // ------------------------------------------------------------------ 状态快照
@@ -359,6 +446,10 @@ public class RefuelingDockBlockEntity extends BlockEntity implements IHaveGoggle
         }
         if (tag.contains("Tank", Tag.TAG_COMPOUND)) {
             tank.readFromNBT(registries, tag.getCompound("Tank"));
+        }
+        // 只出现在 block-entity 更新标签里的护目镜摘要（见 writeGoggleSnapshot）。
+        if (tag.contains("GoggleSide")) {
+            applyGoggleSnapshot(tag);
         }
     }
 }

@@ -30,7 +30,7 @@ public class ThunderChickEntity extends Bat {
 
     public ThunderChickEntity(EntityType<? extends ThunderChickEntity> type, Level level) {
         super(type, level);
-        this.setPersistenceRequired();
+        // WP-9（9.2.3）：群居小怪不该 persistent（会永久占住刷怪上限，雷暴带越打越多）。
     }
 
     public static AttributeSupplier.Builder createAttributes() {

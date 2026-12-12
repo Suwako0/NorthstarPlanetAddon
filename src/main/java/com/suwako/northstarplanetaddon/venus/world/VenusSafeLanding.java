@@ -159,12 +159,16 @@ public final class VenusSafeLanding {
     }
 
     /**
-     * 地表目的地：目标列上方 {@code y} 处若是空气就直接用，否则往上找最高非空面 +2，
-     * 保证不会把玩家塞进山体。
+     * 地表目的地：目标列最高非空面之上 {@code clearanceAboveSurface} 格。
+     *
+     * <p>WP-9（9.1.1 第 4 条）：旧实现传的是<b>绝对高度</b>（固定 250），低洼地形的列顶只有
+     * 60~70 格时玩家被放在 250 高空，{@code 600 tick}（30 秒）缓降根本撑不到落地就失效，直接摔死。
+     * 现在改成「相对列顶的高度差」，落点永远是脚下几十格内的空气，
+     * 并且至少留 2 格站立空间，不会把人塞进山体。</p>
      */
-    public static double surfaceArrivalY(ServerLevel level, int x, int z, int preferredY) {
+    public static double surfaceArrivalY(ServerLevel level, int x, int z, int clearanceAboveSurface) {
         int columnTop = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
-        double target = Math.max(preferredY, columnTop + 2);
+        double target = columnTop + Math.max(2, clearanceAboveSurface);
         return Math.min(target, level.getMaxBuildHeight() - 4);
     }
 

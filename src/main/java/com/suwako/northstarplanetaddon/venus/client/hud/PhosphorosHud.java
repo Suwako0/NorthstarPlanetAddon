@@ -41,28 +41,32 @@ public final class PhosphorosHud {
         // ---------------- 气压计读数（温度 / 腐蚀 / 季风） ----------------
         boolean barometerVisible = BarometerCache.isVisible();
         if (barometerVisible) {
-            int x = width - 152;
-            int y = 8;
-            graphics.fill(x, y + 2, x + 120, y + 8, 0xAA000000);
-            graphics.fill(x + 1, y + 3, x + 120, y + 7, ICON_COLOR);
             // 季风进行中显示剩余秒数，否则显示距下一次的天数（数据来自酸雨季风状态机）
             Component monsoon = ClientMonsoonCache.isActive()
                     ? Component.translatable("hud.northstar_planet_addon.monsoon.active",
                     ClientMonsoonCache.remainingSeconds())
                     : Component.translatable("hud.northstar_planet_addon.monsoon.next",
                     BarometerCache.daysToMonsoon());
-            graphics.drawString(minecraft.font,
-                    Component.translatable("hud.northstar_planet_addon.barometer",
-                            Math.round(BarometerCache.temperature()),
-                            BarometerCache.corrosion(),
-                            monsoon),
-                    x, y + 12, TEXT_COLOR, false);
+            Component barometer = Component.translatable("hud.northstar_planet_addon.barometer",
+                    Math.round(BarometerCache.temperature()),
+                    BarometerCache.corrosion(),
+                    monsoon);
+            // WP-9（9.2.4）：整行按实际文本宽度右对齐。旧实现把左边界写死在 width-152，
+            // 季风文案一变长（中文 + 三位数秒数）就会从屏幕右边裁掉。
+            int barometerWidth = minecraft.font.width(barometer);
+            int x = Math.max(8, width - 8 - barometerWidth);
+            int y = 8;
+            graphics.fill(x - 2, y + 2, x + barometerWidth + 2, y + 8, 0xAA000000);
+            graphics.fill(x - 1, y + 3, x + barometerWidth + 1, y + 7, ICON_COLOR);
+            graphics.drawString(minecraft.font, barometer, x, y + 12, TEXT_COLOR, false);
         }
 
         // ---------------- Boss 弱点提示 ----------------
         AbstractBossEntity boss = minecraft.level == null ? null : minecraft.level.getEntitiesOfClass(
                 AbstractBossEntity.class, minecraft.player.getBoundingBox().inflate(40.0D),
-                entity -> entity.isAlive()).stream().findFirst().orElse(null);
+                // WP-9（9.2.4）：没有弱点数据的 Boss（水星三 Boss）不参与 HUD，
+                // 否则右上角会一直挂着一行没有意义的「0 / 0」。
+                entity -> entity.isAlive() && !entity.getWeakPoints().isEmpty()).stream().findFirst().orElse(null);
         if (boss == null) {
             return;
         }

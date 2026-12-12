@@ -215,6 +215,18 @@ public abstract class MercuryBossEntity extends AbstractBossEntity implements So
                     net.minecraft.world.effect.MobEffects.WEAKNESS, 40, 0, false, false));
         }
         this.setSpeedModifier(TWILIGHT_SLOW_ID, this.isTwilight() ? TWILIGHT_SPEED_BONUS : null);
+        // 读档后属性实例是新建的：每 tick 幂等地把阶段加成补回去（值没变时 setSpeedModifier 直接返回）。
+        this.refreshPhaseSpeedModifier();
+    }
+
+    /**
+     * 把 {@link #phaseSpeedMultiplier} 映射成 {@link #PHASE_SPEED_ID} 修饰符（幂等）。
+     *
+     * <p>WP-9（9.2.4）：读档 / 属性重建后靠它把阶段移速加成补回来。</p>
+     */
+    private void refreshPhaseSpeedModifier() {
+        double delta = this.phaseSpeedMultiplier - 1.0D;
+        this.setSpeedModifier(PHASE_SPEED_ID, Math.abs(delta) < 1.0E-6D ? null : delta);
     }
 
     /**
@@ -326,6 +338,8 @@ public abstract class MercuryBossEntity extends AbstractBossEntity implements So
         }
         tag.putInt("MercuryTwilight", this.twilightTicks);
         tag.putInt("MercuryDaylight", this.lastDaylightFlag);
+        // WP-9（9.2.4）：阶段移速加成必须写档，否则读档后 P3 的 +10% 消失
+        tag.putDouble("MercuryPhaseSpeed", this.phaseSpeedMultiplier);
         CompoundTag cooldowns = new CompoundTag();
         this.skillCooldowns.forEach(cooldowns::putInt);
         tag.put("MercurySkillCooldowns", cooldowns);
@@ -341,6 +355,14 @@ public abstract class MercuryBossEntity extends AbstractBossEntity implements So
         }
         this.twilightTicks = tag.getInt("MercuryTwilight");
         this.lastDaylightFlag = tag.contains("MercuryDaylight") ? tag.getInt("MercuryDaylight") : -1;
+        // WP-9（9.2.4）：先把乘数读回来，再把 PHASE_SPEED_ID 修饰符重挂上去。
+        // 只在 buffBaseMoveSpeed 那一侧改乘数的话，读档后乘数还在但属性修饰符没了 ——
+        // 表现就是「阶段回了，移速加成却消失」。
+        if (tag.contains("MercuryPhaseSpeed")) {
+            double saved = tag.getDouble("MercuryPhaseSpeed");
+            this.phaseSpeedMultiplier = saved <= 0.0D ? 1.0D : saved;
+        }
+        this.refreshPhaseSpeedModifier();
         CompoundTag cooldowns = tag.getCompound("MercurySkillCooldowns");
         for (String key : cooldowns.getAllKeys()) {
             this.skillCooldowns.put(key, cooldowns.getInt(key));

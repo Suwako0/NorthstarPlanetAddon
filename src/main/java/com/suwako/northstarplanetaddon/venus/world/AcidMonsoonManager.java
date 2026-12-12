@@ -134,8 +134,13 @@ public final class AcidMonsoonManager {
         }
         if (state.monsoonEndGameTime() != 0L) {
             // 刚结束
+            //
+            // WP-9（9.1.7）：这里原来写的是 `now + COOLDOWN_TICKS`，把
+            // `MONSOON_INTERVAL_DAYS` 天数间隔直接覆写成 0 —— 配置项只在「开始」那一支生效过一次，
+            // 一场季风结束后配置就再也不起作用。现在结束与开始用同一个口径。
             state.setMonsoonEndGameTime(0L);
-            state.setNextMonsoonRollGameTime(now + COOLDOWN_TICKS);
+            long configured = Math.max(1, PhosphorosConfig.MONSOON_INTERVAL_DAYS.get()) * TICKS_PER_DAY;
+            state.setNextMonsoonRollGameTime(now + COOLDOWN_TICKS + configured);
             broadcast(surface, clouds, false, 0);
             announce(surface, clouds, false);
             return;
@@ -201,7 +206,13 @@ public final class AcidMonsoonManager {
 
     /** 玩家登录 / 跨维度时单独补发一份当前状态。 */
     public static void syncTo(ServerPlayer player) {
-        if (!(player.level() instanceof ServerLevel level) || !isVenusDimension(level)) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+        if (!isVenusDimension(level)) {
+            // WP-9（9.1.7）：离开金星（回主世界 / 去月球）必须显式下发一次「无季风」，
+            // 否则客户端缓存会一直挂着最后一次收到的金星天气，HUD 在别的星球继续显示季风倒计时。
+            PacketDistributor.sendToPlayer(player, new AcidMonsoonPayload(false, 0, 0));
             return;
         }
         int remaining = remainingTicks(level);

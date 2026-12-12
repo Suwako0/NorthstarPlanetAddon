@@ -38,15 +38,19 @@ public class ObservationTowerFeature extends Feature<NoneFeatureConfiguration> {
 
         RuinBuilder.platform(level, origin, 5, 3, stone);
         RuinBuilder.tower(level, origin, 3, HEIGHT, metal, crystal);
-        // WP-6.4：开门 + 梯子。原来 5×5 塔身四面封死、内部无通高通道，
-        // 玩家既进不去、上不到顶层平台（塔底 4 个箱子与顶层信标都拿不到）。
+        RuinPalette.truss(level, origin, 3, HEIGHT);
+
+        // WP-9（9.2.3）：门洞必须在 truss **之后**才挖。
+        // truss 每隔 4 格沿四面墙补一根铜柱，其中 (0,1,3) 正好是门洞的下半格 ——
+        // 旧顺序「先挖门 → 再 truss」等于把门又砌回去了，玩家进不了塔、也上不到顶层。
         var air = Blocks.AIR.defaultBlockState();
         level.setBlock(origin.offset(0, 1, 3), air, 2);
         level.setBlock(origin.offset(0, 2, 3), air, 2);
+        // 梯子挂在**对面**那条实墙（z=-2，支撑是 z=-3 的北墙，所以朝南），进门直走就能爬。
         var ladder = Blocks.LADDER.defaultBlockState()
-                .setValue(net.minecraft.world.level.block.LadderBlock.FACING, Direction.NORTH);
+                .setValue(net.minecraft.world.level.block.LadderBlock.FACING, Direction.SOUTH);
         for (int y = 1; y <= HEIGHT + 1; y++) {
-            level.setBlock(origin.offset(0, y, 2), ladder, 2);
+            level.setBlock(origin.offset(0, y, -2), ladder, 2);
         }
 
         // 顶层平台（梯子穿出的位置保持空）
@@ -55,7 +59,7 @@ public class ObservationTowerFeature extends Feature<NoneFeatureConfiguration> {
                 level.setBlock(origin.offset(dx, HEIGHT + 1, dz), stone, 2);
             }
         }
-        level.setBlock(origin.offset(0, HEIGHT + 1, 2), ladder, 2);
+        level.setBlock(origin.offset(0, HEIGHT + 1, -2), ladder, 2);
         level.setBlock(origin.offset(0, HEIGHT + 2, 0), crystal, 2);
 
         // 塔底箱子（含气压计）
@@ -67,7 +71,6 @@ public class ObservationTowerFeature extends Feature<NoneFeatureConfiguration> {
                 Direction.NORTH);
         RuinBuilder.chest(level, origin.offset(-1, 1, -1), "chests/observation_tower", random.nextLong(),
                 Direction.NORTH);
-        RuinPalette.truss(level, origin, 3, HEIGHT);
         RuinPalette.detail(level, origin, 5, 4);
         return true;
     }

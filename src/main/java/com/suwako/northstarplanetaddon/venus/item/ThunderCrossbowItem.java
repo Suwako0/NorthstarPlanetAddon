@@ -105,10 +105,12 @@ public class ThunderCrossbowItem extends Item {
             end = blockHit.getLocation();
         }
         AABB searchBox = player.getBoundingBox().expandTowards(look.scale(RANGE)).inflate(1.0D);
+        // WP-9（9.1.2）：这里原来排除所有 AbstractBossEntity，导致雷羽弩**主箭永远打不中**
+        // 涅斐勒 / 赫菲斯托斯 / 阿佛洛狄忒（只有连锁伤害能蹭到），弩对 Boss 等于废掉。
+        // Boss 自己的免伤逻辑（护盾期 / 弱点窗口）由 AbstractBossEntity#hurt 负责，不需要在射线里挡。
         EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(level, player, eye, end, searchBox,
                 candidate -> candidate instanceof LivingEntity living
-                        && living != player && living.isAlive() && !living.isSpectator()
-                        && !(candidate instanceof com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity));
+                        && living != player && living.isAlive() && !living.isSpectator());
 
         if (entityHit == null || !(entityHit.getEntity() instanceof LivingEntity target)) {
             // 没打中：只消耗耐久

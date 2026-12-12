@@ -110,7 +110,11 @@ public final class VacuumScan {
         }
         int baseBudget = Math.max(Math.max(0, capacity) + HARD_LIMIT_PADDING,
                 MAX_SEALED_VOLUME + HARD_LIMIT_PADDING);
+        // 只装「腔体格」：气密墙体不进 visited（否则先扫到非吸气面就会漏掉叠泵容量）。
         LongSet visited = new LongOpenHashSet();
+        // 已经贡献过容量的泵（按墙体位置去重）。只有在真的拿到 > 0 容量时才记入，
+        // 于是「先扫到非吸气面 → 返回 0」不会挡住后面真正的吸气面。
+        LongSet countedPumps = new LongOpenHashSet();
         ArrayDeque<Long> queue = new ArrayDeque<>();
 
         long start = from.asLong();
@@ -137,13 +141,14 @@ public final class VacuumScan {
                 collector.add(pos.asLong());
             }
             if (size > MAX_SEALED_VOLUME) {
-                if (queue.isEmpty()) {
-                    // 真的扫完了、只是体积太大 → 空间超限。
-                    return new Result(false, size, true, false, false, extraCapacity);
+                // WP-9（9.1.5 第 2 条）：第 2501 格先看「它还有没有没访问过的可穿透邻格」。
+                // 旧实现直接看 queue 是否为空 —— 而队列在「刚 poll 出最后一个格子」时本来就是空的，
+                // 于是 1×1 超长直管（比如一口几千格深的竖井）在还有下文时就被判成 tooLarge。
+                // 现在只有确认「四周再也没有可穿透的新格子」才算「空间闭合、单纯太大」。
+                if (hasUnvisitedOpenNeighbour(level, pos, visited)) {
+                    return new Result(false, size, false, false, true, extraCapacity);
                 }
-                // 还没扫完就超过硬上限：无法确定它闭合，按「对外敞开」处理。
-                // 旧实现一律报 tooLarge，于是「没有屋顶的大厅」被误报成「空间超限」。
-                return new Result(false, size, false, false, true, extraCapacity);
+                return new Result(false, size, true, false, false, extraCapacity);
             }
             if (visited.size() > baseBudget + extraCapacity) {
                 // 保险：即便 capacity 很大也不无限扩散。此时无法确定是否闭合，按「敞开」处理。
@@ -158,18 +163,29 @@ public final class VacuumScan {
             for (Direction direction : DIRECTIONS) {
                 BlockPos neighbourPos = pos.relative(direction);
                 long neighbour = neighbourPos.asLong();
-                if (!visited.add(neighbour)) {
-                    continue;
-                }
                 if (!level.isLoaded(neighbourPos)) {
                     return new Result(false, size, false, true, false, extraCapacity);
                 }
                 BlockState neighbourState = level.getBlockState(neighbourPos);
                 if (isAirtight(level, neighbourPos, neighbourState)) {
-                    // 墙体：不入队，只问一句「这堵墙是不是另一台对着本腔体工作的真空装置」。
-                    if (wallCapacity != null) {
-                        extraCapacity += Math.max(0, wallCapacity.apply(neighbour, pos.asLong()));
+                    // 墙体：**不进 visited**，也不入队，只问一句「这堵墙是不是另一台对着本腔体
+                    // 工作的真空装置」。
+                    //
+                    // WP-9（9.1.5 第 1 条）：旧实现先把每堵墙写进 visited，于是「先被扫到的
+                    // 非吸气面」会把整台叠放的泵标记成已访问，之后真正的吸气面再也不会问一次，
+                    // 叠泵容量就丢了。现在墙体不在 visited 里，用独立的 countedPumps 去重，
+                    // 并且只在真的拿到 > 0 的容量时才记入 —— 无论 BFS 先扫到哪一面，
+                    // 只要碰到吸气口就一定计入。
+                    if (wallCapacity != null && !countedPumps.contains(neighbour)) {
+                        int contributed = Math.max(0, wallCapacity.apply(neighbour, pos.asLong()));
+                        if (contributed > 0) {
+                            countedPumps.add(neighbour);
+                            extraCapacity += contributed;
+                        }
                     }
+                    continue;
+                }
+                if (!visited.add(neighbour)) {
                     continue;
                 }
                 queue.addLast(neighbour);
@@ -179,6 +195,25 @@ public final class VacuumScan {
             return new Result(false, size, false, false, true, extraCapacity);
         }
         return new Result(true, size, size > (capacity + extraCapacity), false, false, extraCapacity);
+    }
+
+    /**
+     * 第 {@value #MAX_SEALED_VOLUME} 格之后的分档依据：它四周还有没有「没访问过的可穿透邻格」。
+     *
+     * <p>有 → 空间还在继续（无法确认闭合，按「敞开 / 不可判定」报）；
+     * 没有 → 四周全是墙体或已访问过的格，空间确实闭合，只是太大了（{@code tooLarge}）。</p>
+     */
+    private static boolean hasUnvisitedOpenNeighbour(Level level, BlockPos pos, LongSet visited) {
+        for (Direction direction : DIRECTIONS) {
+            BlockPos neighbourPos = pos.relative(direction);
+            if (visited.contains(neighbourPos.asLong())) {
+                continue;
+            }
+            if (!isAirtight(level, neighbourPos, level.getBlockState(neighbourPos))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

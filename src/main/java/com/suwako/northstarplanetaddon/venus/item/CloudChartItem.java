@@ -94,7 +94,8 @@ public class CloudChartItem extends Item {
             return InteractionResultHolder.success(stack);
         }
 
-        String direction = describeDirection(playerPos, nearest);
+        // WP-9（9.2.3）：方向是「组件」而非服务端求值过的字符串（见 describeDirection）。
+        Component direction = describeDirection(playerPos, nearest);
         int distance = (int) Math.sqrt(nearestDistance);
         if (fragments >= LOG_THRESHOLD) {
             player.displayClientMessage(Component.translatable("message.northstar_planet_addon.chart_exact",
@@ -115,22 +116,30 @@ public class CloudChartItem extends Item {
      *
      * <p>中文拼出「东北」，英文拼出「NE」，都不需要为 8 个方向各写一条键；
      * 距离太近（&lt; 4 格）时两段都为空，退回语言文件里的「脚下 / here」。</p>
+     *
+     * <p>WP-9（9.2.3）：返回 {@link Component} 而不是 {@code String}。
+     * 旧实现用 {@code Component.translatable(...).getString()} 在<b>服务端</b>求值 ——
+     * 服务端没有玩家语言环境，永远拿到 en_us，中文客户端看到的是「NE 32」而不是「东北 32」。
+     * 把组件原样塞进外层消息，翻译留到客户端渲染时再做。</p>
      */
-    private static String describeDirection(BlockPos from, BlockPos to) {
+    private static Component describeDirection(BlockPos from, BlockPos to) {
         int dx = to.getX() - from.getX();
         int dz = to.getZ() - from.getZ();
-        String northSouth = Math.abs(dz) < 4 ? ""
-                : Component.translatable(dz > 0
-                ? "message.northstar_planet_addon.chart.direction.s"
-                : "message.northstar_planet_addon.chart.direction.n").getString();
-        String eastWest = Math.abs(dx) < 4 ? ""
-                : Component.translatable(dx > 0
-                ? "message.northstar_planet_addon.chart.direction.e"
-                : "message.northstar_planet_addon.chart.direction.w").getString();
-        String horizontal = northSouth + eastWest;
-        if (horizontal.isEmpty()) {
-            return Component.translatable("message.northstar_planet_addon.chart.direction.here").getString();
+        boolean hasNS = Math.abs(dz) >= 4;
+        boolean hasEW = Math.abs(dx) >= 4;
+        if (!hasNS && !hasEW) {
+            return Component.translatable("message.northstar_planet_addon.chart.direction.here");
         }
-        return horizontal;
+        Component northSouth = hasNS
+                ? Component.translatable(dz > 0
+                ? "message.northstar_planet_addon.chart.direction.s"
+                : "message.northstar_planet_addon.chart.direction.n")
+                : Component.empty();
+        Component eastWest = hasEW
+                ? Component.translatable(dx > 0
+                ? "message.northstar_planet_addon.chart.direction.e"
+                : "message.northstar_planet_addon.chart.direction.w")
+                : Component.empty();
+        return Component.empty().append(northSouth).append(eastWest);
     }
 }

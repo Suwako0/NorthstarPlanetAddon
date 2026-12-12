@@ -218,8 +218,12 @@ public class MoonSpiritElixirItem extends Item {
         if (event.getEntity() instanceof ServerPlayer player) {
             MoonSpiritState state = state(player);
             applyBonus(player, state.uses());
-            float restored = player.getHealth() + (float) (MoonSpiritState.MAX_HEALTH_PER_USE * state.uses());
-            player.setHealth(Math.min(player.getMaxHealth(), restored));
+            // WP-9（9.2.2）：过末地传送门触发的 Clone 带的是「当前血量」，把它和最大血量一起
+            // 抬满等于白送一次回血。现在只有真死亡才按新上限回满；换维度只保持原血量（且不超过上限）。
+            float restored = event.isWasDeath()
+                    ? player.getMaxHealth()
+                    : Math.min(player.getMaxHealth(), event.getOriginal().getHealth());
+            player.setHealth(restored);
         }
     }
 

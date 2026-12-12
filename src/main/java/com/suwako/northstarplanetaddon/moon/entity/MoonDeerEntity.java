@@ -105,6 +105,13 @@ public class MoonDeerEntity extends Animal {
     public static final int SHADOW_TOTAL_TICKS = 40;
     /** 影袭瞬移后离目标多远。 */
     private static final double SHADOW_BEHIND_DISTANCE = 2.4D;
+    /**
+     * 影袭结算的命中半径（格）：结算那一 tick 目标必须还在这半径内才算打中。
+     *
+     * <p>WP-9（9.2.2）：没有这一条时，站在预警圈里侧移出去的玩家照样吃伤害 + 失明，
+     * 「躲避」在实际手感上完全无效。</p>
+     */
+    private static final double SHADOW_HIT_RADIUS = 4.5D;
     /** 月尘拉扯：4 tick 预警，随后结算，12 tick 结束。 */
     public static final int MOON_DUST_TOTAL_TICKS = 12;
     /** 梦陨：0–45 升空，46–61 下砸，第 61 tick 或落地时结算，75 tick 结束。 */
@@ -363,6 +370,11 @@ public class MoonDeerEntity extends Animal {
         }
         this.cancelActiveSkill();
         this.setTarget(null);
+        // WP-9（9.2.2）：退场前先把每位玩家的战斗音乐停掉，否则和平模式切下去之后
+        // 那段 MUSIC 流会一直播着（Boss 已经不在了，客户端没有任何东西会再停下它）。
+        for (ServerPlayer player : this.bossEvent.getPlayers()) {
+            this.stopBattleMusic(player);
+        }
         this.bossEvent.setVisible(false);
         this.bossEvent.removeAllPlayers();
         this.discard();
@@ -839,9 +851,13 @@ public class MoonDeerEntity extends Animal {
             return;
         }
         if (this.skillTicks == SHADOW_HIT_TICK) {
-            target.hurt(this.damageSources().mobAttack(this), 10.0F);
-            target.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0));
-            this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.3F, 0.7F);
+            // WP-9（9.2.2）：影袭落点伤害必须校验「目标还在落点附近」。
+            // 旧实现无条件结算，玩家按预警圈侧移出去了照样吃 10 点伤害 + 失明，等于躲不掉。
+            if (this.distanceToSqr(target) <= SHADOW_HIT_RADIUS * SHADOW_HIT_RADIUS) {
+                target.hurt(this.damageSources().mobAttack(this), 10.0F);
+                target.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0));
+                this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 1.3F, 0.7F);
+            }
         }
         if (this.skillTicks >= SHADOW_TOTAL_TICKS) {
             finishSkill();

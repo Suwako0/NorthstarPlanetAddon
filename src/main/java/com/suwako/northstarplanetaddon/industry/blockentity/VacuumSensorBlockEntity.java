@@ -111,6 +111,8 @@ public class VacuumSensorBlockEntity extends BlockEntity implements IHaveGoggleI
         if (nowVacuum != vacuum) {
             vacuum = nowVacuum;
             setChanged();
+            // WP-9（9.1.6）：护目镜信息在客户端读这份状态，状态一变就推一次。
+            syncToClients();
         }
 
         BlockState state = getBlockState();
@@ -191,6 +193,7 @@ public class VacuumSensorBlockEntity extends BlockEntity implements IHaveGoggleI
             status = newStatus;
             spaceSize = newSize;
             setChanged();
+            syncToClients();
         }
     }
 
@@ -227,6 +230,41 @@ public class VacuumSensorBlockEntity extends BlockEntity implements IHaveGoggleI
             GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.sensor.hint");
         }
         return true;
+    }
+
+    // ------------------------------------------------------------------ 客户端同步（WP-9 / 9.1.6）
+    //
+    // 这个方块实体原来是纯服务端的：护目镜信息在客户端永远读到真空=false、空间=0
+    // （客户端那份 BlockEntity 从没收到过任何状态）。现在把护目镜要用的三个轻量字段
+    // 写进 block-entity 更新标签，状态一变就 sendBlockUpdated 推一次。
+
+    /** 状态变化后立刻把轻量快照推给客户端（护目镜在客户端读它）。 */
+    private void syncToClients() {
+        if (level == null || level.isClientSide()) {
+            return;
+        }
+        BlockState state = getBlockState();
+        level.sendBlockUpdated(worldPosition, state, state, Block.UPDATE_CLIENTS);
+    }
+
+    /** 护目镜需要的轻量字段（状态 / 是否真空 / 空间大小），不含任何容器内容。 */
+    private CompoundTag writeSyncTag() {
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("Status", status.ordinal());
+        tag.putBoolean("Vacuum", vacuum);
+        tag.putInt("SpaceSize", spaceSize);
+        return tag;
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return writeSyncTag();
+    }
+
+    @Override
+    public net.minecraft.network.protocol.Packet<
+            net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket() {
+        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
     }
 
     @Override

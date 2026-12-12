@@ -365,9 +365,13 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
                     2.0F, 0.6F);
             serverLevel.players().forEach(player -> {
                 if (player.distanceToSqr(this) < 32.0D * 32.0D) {
+                    // WP-9（9.2.3）：reason 原来是裸英文单词 "damage"/"timeout" 直接塞进 %s，
+                    // 中文客户端看到「茧破开了（damage）」。改成翻译键，渲染时才本地化。
                     player.displayClientMessage(
                             net.minecraft.network.chat.Component.translatable(
-                                            "message.northstar_planet_addon.aphrodite_cocoon_broken", reason)
+                                            "message.northstar_planet_addon.aphrodite_cocoon_broken",
+                                            net.minecraft.network.chat.Component.translatable(
+                                                    "message.northstar_planet_addon.aphrodite_cocoon_reason." + reason))
                                     .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE), true);
                 }
             });

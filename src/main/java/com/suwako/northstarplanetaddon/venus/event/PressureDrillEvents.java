@@ -86,7 +86,11 @@ public final class PressureDrillEvents {
                     if (!serverPlayer.mayInteract(level, pos)) {
                         continue;
                     }
-                    if (level.destroyBlock(pos, !serverPlayer.isCreative(), serverPlayer)) {
+                    // WP-9（9.1.3）：`Level#destroyBlock(pos, drop, null)` 不走玩家上下文，
+                    // 连锁的 8 格全是 0 掉落（时运 / 精准采集 / 方块事件也全部失效）。
+                    // 改走玩家自己的游戏模式入口：它会读主手工具、按工具的掉落规则结算并触发方块事件；
+                    // 外层 chaining 守卫已经挡住 BreakEvent 重入，不会链式扩散。
+                    if (serverPlayer.gameMode.destroyBlock(pos)) {
                         broken++;
                     }
                 }

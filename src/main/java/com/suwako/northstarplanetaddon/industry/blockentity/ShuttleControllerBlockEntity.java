@@ -15,6 +15,7 @@ import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteSavedData;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.RocketLoadingPlatformRegistry;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleState;
+import com.suwako.northstarplanetaddon.industry.shuttle.integration.NorthstarRocketAdapter;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -47,6 +48,21 @@ public class ShuttleControllerBlockEntity extends BlockEntity implements IHaveGo
 
     /** 红石日志节流用的时间戳（不持久化）。 */
     private long lastRedstoneLogTick = Long.MIN_VALUE;
+
+    // ------------------------------------------------------------------ 客户端镜像（WP-9 / 9.1.6）
+    //
+    // 航线数据本体在 SavedData 里，只在服务端存在；客户端那份 BlockEntity 拿不到它，
+    // 于是护目镜里永远是「航线丢失」/未设置端点。现在把护目镜要读的轻量摘要
+    // （状态 / 错误 / 两端点 / 火箭）写进 block-entity 更新标签，客户端只读这些字段。
+    private boolean goggleRoutePresent;
+    private ShuttleState goggleState = ShuttleState.DISABLED;
+    private ShuttleError goggleError = ShuttleError.NONE;
+    private String goggleEndpointA = "";
+    private String goggleEndpointB = "";
+    private String goggleRocket = "";
+    /** 上一次推给客户端的摘要，用来避免无变化时每 10 tick 空发包。 */
+    @Nullable
+    private CompoundTag lastGoggleSnapshot;
 
     public ShuttleControllerBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.SHUTTLE_CONTROLLER.get(), pos, state);
@@ -101,38 +117,43 @@ public class ShuttleControllerBlockEntity extends BlockEntity implements IHaveGo
     @Override
     public boolean addToGoggleTooltip(List<net.minecraft.network.chat.Component> tooltip, boolean isPlayerSneaking) {
         GoggleText.header(tooltip, "block.northstar_planet_addon.shuttle_controller");
-        ShuttleRouteSavedData data = level instanceof ServerLevel serverLevel
-                ? ShuttleRouteSavedData.get(serverLevel.getServer())
-                : null;
-        ShuttleRouteData route = data == null ? null : data.byId(routeId);
-        if (route == null) {
+        // WP-9（9.1.6）：只读同步下来的字段 —— 客户端没有 ShuttleRouteSavedData。
+        if (!goggleRoutePresent) {
             GoggleText.highlight(tooltip, "gui.northstar_planet_addon.shuttle.msg.route_missing");
             return true;
         }
         GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.controller.state",
-                net.minecraft.network.chat.Component.translatable(route.state().translationKey()));
-        if (route.error() != ShuttleError.NONE) {
+                net.minecraft.network.chat.Component.translatable(goggleState.translationKey()));
+        if (goggleError != ShuttleError.NONE) {
             GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.controller.error",
-                    net.minecraft.network.chat.Component.translatable(route.error().translationKey()));
+                    net.minecraft.network.chat.Component.translatable(goggleError.translationKey()));
         }
         GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.controller.endpoint_a",
-                endpointSummary(route.endpoint(ShuttleEndpointSide.A)));
+                endpointComponent(goggleEndpointA));
         GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.controller.endpoint_b",
-                endpointSummary(route.endpoint(ShuttleEndpointSide.B)));
-        if (route.rocketIdentity() == null) {
+                endpointComponent(goggleEndpointB));
+        if (goggleRocket.isEmpty()) {
             GoggleText.highlight(tooltip, "northstar_planet_addon.industry.goggles.controller.no_rocket");
         } else {
             GoggleText.line(tooltip, "northstar_planet_addon.industry.goggles.controller.rocket",
-                    route.rocketIdentity().toString().substring(0, 8));
+                    goggleRocket);
         }
         return true;
     }
 
-    /** 端点摘要：未配置时显示语言文件里的「未设置」，否则压缩维度名 + 坐标。 */
-    private static net.minecraft.network.chat.Component endpointSummary(@Nullable GlobalPos endpoint) {
-        if (endpoint == null) {
+    /** 已同步的端点文本 → 组件；空串表示「未设置」。 */
+    private static net.minecraft.network.chat.Component endpointComponent(String text) {
+        if (text.isEmpty()) {
             return net.minecraft.network.chat.Component.translatable(
                     "gui.northstar_planet_addon.shuttle.label.not_set");
+        }
+        return net.minecraft.network.chat.Component.literal(text);
+    }
+
+    /** 端点摘要：压缩维度名 + 坐标；未配置时返回空串（由护目镜换成「未设置」）。 */
+    static String endpointText(@Nullable GlobalPos endpoint) {
+        if (endpoint == null) {
+            return "";
         }
         String dimension = endpoint.dimension().location().toString();
         if (dimension.startsWith("minecraft:")) {
@@ -141,8 +162,7 @@ public class ShuttleControllerBlockEntity extends BlockEntity implements IHaveGo
             dimension = dimension.substring("northstar_planet_addon:".length());
         }
         BlockPos pos = endpoint.pos();
-        return net.minecraft.network.chat.Component.literal(
-                dimension + " @ " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        return dimension + " @ " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 
     // ------------------------------------------------------------------ 状态快照
@@ -245,7 +265,84 @@ public class ShuttleControllerBlockEntity extends BlockEntity implements IHaveGo
 
         if (serverLevel.getGameTime() % 10L == 0L) {
             sendStatusToViewers();
+            syncGoggleSnapshot(data);
         }
+    }
+
+    // ------------------------------------------------------------------ 客户端同步（WP-9 / 9.1.6）
+
+    /** 护目镜摘要：状态 / 错误 / 两端点 / 火箭（纯展示，不含任何存档数据）。 */
+    private CompoundTag writeGoggleSnapshot(@Nullable ShuttleRouteSavedData data) {
+        CompoundTag tag = new CompoundTag();
+        ShuttleRouteData route = data == null ? null : data.byId(routeId);
+        tag.putBoolean("GoggleRoute", route != null);
+        if (route == null) {
+            return tag;
+        }
+        tag.putString("GoggleState", route.state().name());
+        tag.putString("GoggleError", route.error().name());
+        tag.putString("GoggleA", endpointText(route.endpoint(ShuttleEndpointSide.A)));
+        tag.putString("GoggleB", endpointText(route.endpoint(ShuttleEndpointSide.B)));
+        tag.putString("GoggleRocket", route.rocketIdentity() == null
+                ? ""
+                : route.rocketIdentity().toString().substring(0, 8));
+        return tag;
+    }
+
+    /** 把同步标签写进客户端镜像字段（服务端与客户端共用同一份读取路径）。 */
+    private void applyGoggleSnapshot(CompoundTag tag) {
+        goggleRoutePresent = tag.getBoolean("GoggleRoute");
+        goggleState = readState(tag.getString("GoggleState"));
+        goggleError = readError(tag.getString("GoggleError"));
+        goggleEndpointA = tag.getString("GoggleA");
+        goggleEndpointB = tag.getString("GoggleB");
+        goggleRocket = tag.getString("GoggleRocket");
+    }
+
+    /** 摘要变化时才发包；护目镜站在旁边就能看到状态翻转。 */
+    private void syncGoggleSnapshot(@Nullable ShuttleRouteSavedData data) {
+        if (level == null || level.isClientSide()) {
+            return;
+        }
+        CompoundTag snapshot = writeGoggleSnapshot(data);
+        if (snapshot.equals(lastGoggleSnapshot)) {
+            return;
+        }
+        lastGoggleSnapshot = snapshot.copy();
+        applyGoggleSnapshot(snapshot);
+        BlockState state = getBlockState();
+        level.sendBlockUpdated(worldPosition, state, state, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+    }
+
+    private static ShuttleState readState(String name) {
+        for (ShuttleState value : ShuttleState.values()) {
+            if (value.name().equals(name)) {
+                return value;
+            }
+        }
+        return ShuttleState.DISABLED;
+    }
+
+    private static ShuttleError readError(String name) {
+        for (ShuttleError value : ShuttleError.values()) {
+            if (value.name().equals(name)) {
+                return value;
+            }
+        }
+        return ShuttleError.NONE;
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return writeGoggleSnapshot(level instanceof ServerLevel serverLevel
+                ? ShuttleRouteSavedData.get(serverLevel.getServer())
+                : null);
+    }
+
+    @Override
+    public net.minecraft.network.protocol.Packet<
+            net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket() {
+        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
     }
 
     /**
@@ -264,6 +361,10 @@ public class ShuttleControllerBlockEntity extends BlockEntity implements IHaveGo
                     && level.getBlockState(bound.pos()).is(ModBlocks.ROCKET_LOADING_PLATFORM.get())) {
                 return;
             }
+            // WP-9（9.2.1）：清 `loadingPlatformPos` 之前必须先释放平台那一格的强加载票据。
+            // 票据的 owner 是控制器坐标；先清位置再释放就再也算不出票据键，那个区块会被永久占用
+            // （跨区块装卸平台拆除后服务器一直替它加载区块）。
+            NorthstarRocketAdapter.applyPlatformChunkLoading(serverLevel.getServer(), bound, here.pos(), false);
             route.setLoadingPlatformPos(null);
             data.markDirty();
         }
@@ -328,5 +429,9 @@ public class ShuttleControllerBlockEntity extends BlockEntity implements IHaveGo
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         routeId = tag.hasUUID("RouteId") ? tag.getUUID("RouteId") : null;
+        // 只出现在 block-entity 更新标签里的护目镜摘要（见 writeGoggleSnapshot）。
+        if (tag.contains("GoggleRoute")) {
+            applyGoggleSnapshot(tag);
+        }
     }
 }

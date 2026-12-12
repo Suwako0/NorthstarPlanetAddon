@@ -13,16 +13,18 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+
+import javax.annotation.Nullable;
 
 /**
  * 玩家侧规则：腐蚀累积（12.4 节）、云海掉出岛屿（9.2 节）、四套护甲被动（6.1 节）。
@@ -51,6 +53,9 @@ public final class PlayerEvents {
             return;
         }
         tickArmorPassives(player);
+        // 下潜缓降的落地清除：逐 tick 检查（tickVenusLayers 是 20 tick 一次的降频通道，
+        // 放在那里会让 1200 tick 的计数变成 1200 秒）。
+        tickDiveSlowFalling(player);
         if (player.tickCount % 20 == 0) {
             tickCorrosion(player);
             tickVenusLayers(player);
@@ -156,6 +161,10 @@ public final class PlayerEvents {
 
     /** 酸雨：腐蚀 +2/s 并造成 1 点酸蚀伤害（走 {@code #northstar_planet_addon:acid} 标签）。 */
     private static void tickCorrosion(Player player) {
+        // WP-9（9.2.3）：创造 / 旁观不参与腐蚀 —— 建图与观战时不该被酸雨扣血、也不该累积腐蚀。
+        if (player.isCreative() || player.isSpectator()) {
+            return;
+        }
         CompoundTag data = player.getPersistentData();
         int corrosion = data.getInt(CORROSION_KEY);
         boolean exposed = isAcidExposed(player);
@@ -187,30 +196,47 @@ public final class PlayerEvents {
     }
 
     // ================================================================== 云海 / 地表二层
-    /** 穿云下潜后落在地表的高度。 */
-    private static final int SURFACE_ARRIVAL_Y = 250;
-    /** 未解锁时，地表在这个高度以上视为「大气层截留」（乘火箭抵达会先落进云海）。 */
-    private static final int CLOUD_INTERCEPT_Y = 260;
-    /** 地表升到这个高度即视为返航云海。 */
+    /** 穿云下潜的落点：地表列顶之上这么多格（相对高度，见 {@link VenusSafeLanding#surfaceArrivalY}）。 */
+    private static final int SURFACE_DIVE_CLEARANCE = 50;
+    /** 下潜缓降时长（tick，= 60 秒）；落地即清除，见 {@link #tickDiveSlowFalling}。 */
+    private static final int SURFACE_DIVE_SLOW_FALL_TICKS = 1200;
+    /** 从云海撤到地表的落点：只比列顶高 20 格，几秒内就能落地去坐火箭。 */
+    private static final int SURFACE_RETREAT_CLEARANCE = 20;
+    /** 地表升到这个高度即视为返航云海（乘骑玩家除外）。 */
     private static final int VENUS_ASCENT_Y = 310;
-    /** 云海升到这个高度即视为「原路撤离」（回轨道或回地表）。 */
+    /** 云海升到这个高度即视为「原路撤离」。 */
     private static final int CLOUD_ASCENT_Y = 300;
-    /** 从云海撤到地表时的期望高度（低于截留线，避免立刻又被弹回云海）。 */
-    private static final int SURFACE_RETREAT_Y = 200;
-    /** 金星轨道维度（Northstar 提供；没有就退回地表）。 */
-    private static final ResourceKey<Level> ORBIT_KEY =
-            ResourceKey.create(net.minecraft.core.registries.Registries.DIMENSION,
-                    ResourceLocation.fromNamespaceAndPath("northstar", "venus_orbit"));
+    /**
+     * 撤离豁免（tick，= 10 秒）。
+     *
+     * <p>从云海撤离到地表后玩家需要时间登船，这段时间里「大气乱流保护」不再把他送回云海。</p>
+     */
+    private static final int EVACUATION_EXEMPT_TICKS = 200;
+
+    /** 停泊载具（北极星火箭）所在的维度（{@link ResourceLocation} 字符串）。 */
+    private static final String PARKED_DIM_KEY = "northstar_planet_addon:parked_dim";
+    /** 停泊载具的坐标（{@link BlockPos#asLong()}）。 */
+    private static final String PARKED_POS_KEY = "northstar_planet_addon:parked_pos";
+    /** 撤离豁免的到期 {@code gameTime}。 */
+    private static final String EVAC_EXEMPT_KEY = "northstar_planet_addon:evac_exempt_until";
+    /** 本模组施加的下潜缓降剩余 tick（落地即清除，不留 1200 tick 的漂浮 buff）。 */
+    private static final String DIVE_FALL_KEY = "northstar_planet_addon:dive_fall_ticks";
 
     /**
-     * 金星「先云海、后地表」二层架构的通行判定（WP-6.4）。
+     * 金星「先云海、后地表」二层架构的通行判定（WP-6.4，WP-9 / 9.1.1 返工）。
      *
      * <ul>
-     *   <li><b>首次抵达截留</b>：还没击败涅斐勒的玩家在 {@code northstar:venus} 高于
-     *       {@value #CLOUD_INTERCEPT_Y} 时被引导进云海，落到安全岛面；</li>
+     *   <li><b>乘坐载具（含北极星火箭）时一律不参与判定</b>：绝不把玩家从火箭里拽出来、
+     *       也绝不把载具单独丢在 430°C 的地表上（旧实现把正在起飞的玩家丢回云海，金星永远离不开）；</li>
+     *   <li><b>首次抵达截留</b>：还没击败涅斐勒的玩家徒步站在 {@code northstar:venus} 上就被
+     *       「大气乱流保护」送进云海（落到安全岛面），并<b>记下他停泊载具的坐标</b>；</li>
      *   <li><b>向下穿云</b>：云海掉到 {@code CLOUD_VOID_Y} 以下 —— 已解锁且耐压 ≥100 atm 的
-     *       玩家平滑下潜到地表；否则弹回最近的安全云石平台并给一次酸压警报；</li>
-     *   <li><b>向上返航</b>：地表升到 {@value #VENUS_ASCENT_Y} 即安全传回云海。</li>
+     *       玩家平滑下潜到地表（<b>优先落回自己停泊的火箭那一列</b>，这就是「带得回火箭」的兑现）；
+     *       否则弹回最近的安全云石平台并给一次酸压警报；</li>
+     *   <li><b>云海向上撤离</b>：送到 {@code northstar:venus} 的安全表面落点（<b>不再</b>丢进
+     *       {@code northstar:venus_orbit} —— 那里 gravity 0、无地面、−270°C 纯真空，进去就是困死），
+     *       并给 10 秒撤离豁免；没有金星地表时才退回重生点；</li>
+     *   <li><b>地表向上返航</b>：地表升到 {@value #VENUS_ASCENT_Y} 即安全传回云海。</li>
      * </ul>
      *
      * <p>创造 / 旁观玩家不参与（否则建图时没法自由飞行）。</p>
@@ -222,7 +248,7 @@ public final class PlayerEvents {
         if (!(player.level() instanceof ServerLevel level)) {
             return;
         }
-        if (player.isSpectator() || player.getAbilities().instabuild) {
+        if (player.isSpectator() || player.getAbilities().instabuild || player.isDeadOrDying()) {
             return;
         }
         ResourceLocation dimension = level.dimension().location();
@@ -231,31 +257,24 @@ public final class PlayerEvents {
         if (!inClouds && !onSurface) {
             return;
         }
+
+        // WP-9（9.1.1 第 1 条）：乘坐任何载具 / 火箭时绝不触发二层传送。
+        // 乘骑时只顺手刷新「停泊载具坐标」，解锁后下潜才能落回同一列把火箭带回去。
+        if (player.isPassenger()) {
+            if (onSurface) {
+                rememberParkedVehicle(player, player.getVehicle());
+            }
+            return;
+        }
+
         VenusWorldState state = VenusWorldState.get(level);
         boolean unlocked = state.isNepheleDefeated();
         boolean pressureSafe = com.suwako.northstarplanetaddon.venus.combat.ArmorSetBonus.pressureRating(player) >= 100;
 
         if (inClouds) {
-            // 向上返航（WP-6.4 的「原路撤离」）：云海升到高空即可离开，避免前期被困云海。
-            // 优先送回轨道维度，没有轨道维度就落回金星地表（那里才是 Northstar 认可的起飞维度）。
+            // 云海向上撤离：回金星地表（而不是真空轨道），位置优先取停泊火箭那一列。
             if (player.getY() >= CLOUD_ASCENT_Y) {
-                ServerLevel orbit = level.getServer().getLevel(ORBIT_KEY);
-                if (orbit != null) {
-                    VenusSafeLanding.teleportTo(serverPlayer, orbit, player.getX(), 220.0D, player.getZ(), 200);
-                    player.displayClientMessage(Component.translatable(
-                                    "message.northstar_planet_addon.cloud_ascent_orbit")
-                            .withStyle(ChatFormatting.AQUA), true);
-                    return;
-                }
-                ServerLevel surface = AcidMonsoonManager.surfaceLevel(level.getServer());
-                if (surface != null) {
-                    double y = VenusSafeLanding.surfaceArrivalY(surface, (int) Math.floor(player.getX()),
-                            (int) Math.floor(player.getZ()), SURFACE_RETREAT_Y);
-                    VenusSafeLanding.teleportTo(serverPlayer, surface, player.getX(), y, player.getZ(), 400);
-                    player.displayClientMessage(Component.translatable(
-                                    "message.northstar_planet_addon.cloud_ascent_surface")
-                            .withStyle(ChatFormatting.AQUA), true);
-                }
+                evacuateFromClouds(serverPlayer, level);
                 return;
             }
             if (player.getY() >= PhosphorosConfig.CLOUD_VOID_Y.get()) {
@@ -263,14 +282,17 @@ public final class PlayerEvents {
             }
             ServerLevel surface = AcidMonsoonManager.surfaceLevel(level.getServer());
             if (unlocked && pressureSafe && surface != null) {
-                // 已解锁且备好 100 atm 耐压：平滑下潜到地表
-                double x = player.getX();
-                double z = player.getZ();
-                double y = VenusSafeLanding.surfaceArrivalY(surface, (int) Math.floor(x), (int) Math.floor(z),
-                        SURFACE_ARRIVAL_Y);
-                VenusSafeLanding.teleportTo(serverPlayer, surface, x, y, z, 600);
-                player.displayClientMessage(Component.translatable(
-                                "message.northstar_planet_addon.cloud_dive_unlocked")
+                // 已解锁且备好 100 atm 耐压：平滑下潜到地表，优先落在停泊火箭那一列。
+                BlockPos parked = parkedVehiclePos(player);
+                int x = parked != null ? parked.getX() : (int) Math.floor(player.getX());
+                int z = parked != null ? parked.getZ() : (int) Math.floor(player.getZ());
+                double y = VenusSafeLanding.surfaceArrivalY(surface, x, z, SURFACE_DIVE_CLEARANCE);
+                VenusSafeLanding.teleportTo(serverPlayer, surface, x + 0.5D, y, z + 0.5D,
+                        SURFACE_DIVE_SLOW_FALL_TICKS);
+                markDiveSlowFalling(serverPlayer, SURFACE_DIVE_SLOW_FALL_TICKS);
+                player.displayClientMessage(Component.translatable(parked != null
+                                ? "message.northstar_planet_addon.cloud_dive_parked"
+                                : "message.northstar_planet_addon.cloud_dive_unlocked")
                         .withStyle(ChatFormatting.AQUA), true);
                 return;
             }
@@ -285,7 +307,14 @@ public final class PlayerEvents {
             return;
         }
 
-        if (!unlocked && player.getY() >= CLOUD_INTERCEPT_Y) {
+        // ------------------------------------------------------------ 地表层
+        if (!unlocked) {
+            // 首次抵达截留：徒步（非乘骑）站在地表就送进云海，落点安全、载具坐标已记下。
+            // 旧实现只在 Y≥260 才截留，于是「乘火箭落地 → 走两步」的玩家再也进不了云海，
+            // 同时整艘火箭被丢在 430°C 的地表上（WP-9 / 9.1.1 第 2 条）。
+            if (hasEvacuationExemption(player)) {
+                return;
+            }
             ServerLevel clouds = AcidMonsoonManager.cloudsLevel(level.getServer());
             if (clouds != null) {
                 BlockPos landing = VenusSafeLanding.findOrCreate(clouds,
@@ -293,14 +322,17 @@ public final class PlayerEvents {
                                 (int) Math.floor(player.getZ())));
                 VenusSafeLanding.teleportTo(serverPlayer, clouds, landing.getX() + 0.5D, landing.getY(),
                         landing.getZ() + 0.5D, 600);
-                player.displayClientMessage(Component.translatable(
-                                "message.northstar_planet_addon.cloud_intercept")
+                BlockPos parked = parkedVehiclePos(player);
+                player.displayClientMessage(Component.translatable(parked != null
+                                ? "message.northstar_planet_addon.cloud_intercept_parked"
+                                : "message.northstar_planet_addon.cloud_intercept",
+                        parked != null ? Component.literal(parked.toShortString()) : Component.empty())
                         .withStyle(ChatFormatting.GOLD), true);
             }
             return;
         }
 
-        if (unlocked && player.getY() >= VENUS_ASCENT_Y) {
+        if (player.getY() >= VENUS_ASCENT_Y) {
             ServerLevel clouds = AcidMonsoonManager.cloudsLevel(level.getServer());
             if (clouds != null) {
                 BlockPos landing = VenusSafeLanding.findOrCreate(clouds,
@@ -313,6 +345,106 @@ public final class PlayerEvents {
                         .withStyle(ChatFormatting.AQUA), true);
             }
         }
+    }
+
+    /**
+     * 云海向上撤离的落地处理（WP-9 / 9.1.1 第 3 条）。
+     *
+     * <p>旧实现把玩家传进 {@code northstar:venus_orbit}：Northstar 0.6.5 里那是
+     * {@code gravity: 0.0}、没有地面、−270°C 的纯真空维度，徒步玩家进去就再也出不来。
+     * 现在改成送回 {@code northstar:venus} 的安全表面落点（那里才能乘北极星火箭离星），
+     * 位置优先取玩家自己停泊的火箭那一列，并给 10 秒撤离豁免防止立刻又被截留。</p>
+     */
+    private static void evacuateFromClouds(net.minecraft.server.level.ServerPlayer player, ServerLevel clouds) {
+        ServerLevel surface = AcidMonsoonManager.surfaceLevel(clouds.getServer());
+        if (surface != null) {
+            BlockPos parked = parkedVehiclePos(player);
+            int x = parked != null ? parked.getX() : (int) Math.floor(player.getX());
+            int z = parked != null ? parked.getZ() : (int) Math.floor(player.getZ());
+            double y = VenusSafeLanding.surfaceArrivalY(surface, x, z, SURFACE_RETREAT_CLEARANCE);
+            VenusSafeLanding.teleportTo(player, surface, x + 0.5D, y, z + 0.5D, SURFACE_DIVE_SLOW_FALL_TICKS);
+            markDiveSlowFalling(player, SURFACE_DIVE_SLOW_FALL_TICKS);
+            grantEvacuationExemption(player);
+            player.displayClientMessage(Component.translatable(parked != null
+                            ? "message.northstar_planet_addon.cloud_ascent_parked"
+                            : "message.northstar_planet_addon.cloud_ascent_surface")
+                    .withStyle(ChatFormatting.AQUA), true);
+            return;
+        }
+
+        // 没装金星地表维度：退回重生点（总比留在真空轨道里强）。
+        ServerLevel target = clouds.getServer().getLevel(player.getRespawnDimension());
+        BlockPos spawn = player.getRespawnPosition();
+        if (target == null || spawn == null) {
+            target = clouds.getServer().overworld();
+            spawn = target.getSharedSpawnPos();
+        }
+        VenusSafeLanding.teleportTo(player, target, spawn.getX() + 0.5D, spawn.getY(), spawn.getZ() + 0.5D, 200);
+        markDiveSlowFalling(player, 200);
+        player.displayClientMessage(Component.translatable(
+                        "message.northstar_planet_addon.cloud_ascent_spawn")
+                .withStyle(ChatFormatting.AQUA), true);
+    }
+
+    // ------------------------------------------------------------------ 停泊载具 / 缓降 / 豁免
+
+    /** 记下玩家正在乘坐的载具位置（只在金星地表记录，撤离/下潜时用它找回火箭）。 */
+    private static void rememberParkedVehicle(Player player, @Nullable Entity vehicle) {
+        if (vehicle == null || !player.level().dimension().location()
+                .equals(AcidMonsoonManager.VENUS_SURFACE)) {
+            return;
+        }
+        CompoundTag data = player.getPersistentData();
+        data.putString(PARKED_DIM_KEY, AcidMonsoonManager.VENUS_SURFACE.toString());
+        data.putLong(PARKED_POS_KEY, vehicle.blockPosition().asLong());
+    }
+
+    /** 玩家上次停泊在金星地表的载具坐标；没有、或不是金星地表就返回 {@code null}。 */
+    @Nullable
+    private static BlockPos parkedVehiclePos(Player player) {
+        CompoundTag data = player.getPersistentData();
+        if (!data.contains(PARKED_POS_KEY) || !data.contains(PARKED_DIM_KEY)) {
+            return null;
+        }
+        if (!data.getString(PARKED_DIM_KEY).equals(AcidMonsoonManager.VENUS_SURFACE.toString())) {
+            return null;
+        }
+        return BlockPos.of(data.getLong(PARKED_POS_KEY));
+    }
+
+    /** 记录本模组施加的下潜缓降，落地即清（见 {@link #tickDiveSlowFalling}）。 */
+    private static void markDiveSlowFalling(Player player, int ticks) {
+        player.getPersistentData().putInt(DIVE_FALL_KEY, ticks);
+    }
+
+    /** 下潜缓降的落地清除：没有这一段，玩家落地后还会顶着 60 秒的缓降 buff 漂着。 */
+    private static void tickDiveSlowFalling(Player player) {
+        CompoundTag data = player.getPersistentData();
+        int ticks = data.getInt(DIVE_FALL_KEY);
+        if (ticks <= 0) {
+            return;
+        }
+        if (player.onGround() || ticks <= 1) {
+            player.removeEffect(MobEffects.SLOW_FALLING);
+            data.remove(DIVE_FALL_KEY);
+            return;
+        }
+        data.putInt(DIVE_FALL_KEY, ticks - 1);
+    }
+
+    /** 撤离豁免：10 秒内不再被「大气乱流保护」送回云海。 */
+    private static void grantEvacuationExemption(Player player) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+        player.getPersistentData().putLong(EVAC_EXEMPT_KEY, level.getGameTime() + EVACUATION_EXEMPT_TICKS);
+    }
+
+    private static boolean hasEvacuationExemption(Player player) {
+        if (!(player.level() instanceof ServerLevel level)) {
+            return false;
+        }
+        return player.getPersistentData().getLong(EVAC_EXEMPT_KEY) > level.getGameTime();
     }
 
     /**

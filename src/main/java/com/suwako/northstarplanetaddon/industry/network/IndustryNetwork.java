@@ -18,26 +18,33 @@ public final class IndustryNetwork {
     public static void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
         PayloadRegistrar registrar = event.registrar(PROTOCOL_VERSION);
 
+        // WP-9（9.2.1）：处理器在网络线程里取上下文（Netty 线程）拿到的是**那一刻**的玩家引用，
+        // 玩家在这之后掉线 / 换维度会让 `context.player().level()` 直接 NPE。
+        // 统一挪进 enqueueWork（主线程）再读，并补非空保护。
         registrar.playToClient(ShuttleStatusPayload.TYPE, ShuttleStatusPayload.STREAM_CODEC,
-                (payload, context) -> {
-                    // 缓存按「维度 + 坐标」键控：维度必须在网络线程里取（enqueueWork 之后上下文已失效），
-                    // 客户端此时一定拿得到玩家所在维度。
-                    var dimension = context.player().level().dimension();
-                    context.enqueueWork(() -> ShuttleStatusCache.accept(dimension, payload));
-                });
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (!(context.player() instanceof ServerPlayer player) || player.level() == null) {
+                        return;
+                    }
+                    ShuttleStatusCache.accept(player.level().dimension(), payload);
+                }));
 
         registrar.playToClient(ShuttleBindOptionsPayload.TYPE, ShuttleBindOptionsPayload.STREAM_CODEC,
-                (payload, context) -> {
-                    var dimension = context.player().level().dimension();
-                    context.enqueueWork(() -> ShuttleBindOptionsCache.accept(dimension, payload));
-                });
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (!(context.player() instanceof ServerPlayer player) || player.level() == null) {
+                        return;
+                    }
+                    ShuttleBindOptionsCache.accept(player.level().dimension(), payload);
+                }));
 
         // 火箭装卸平台的界面快照（绑定 / 模式 / 等待时长 / 进度）。
         registrar.playToClient(RocketLoadingPlatformStatusPayload.TYPE, RocketLoadingPlatformStatusPayload.STREAM_CODEC,
-                (payload, context) -> {
-                    var dimension = context.player().level().dimension();
-                    context.enqueueWork(() -> RocketLoadingPlatformStatusCache.accept(dimension, payload));
-                });
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (!(context.player() instanceof ServerPlayer player) || player.level() == null) {
+                        return;
+                    }
+                    RocketLoadingPlatformStatusCache.accept(player.level().dimension(), payload);
+                }));
 
         // 工业原件的右键交互在方块自己的 useItemOn 里完成（扳手交给 Create 的扳手物品），
         // 不再需要客户端长按判定与 C2S 交互包。

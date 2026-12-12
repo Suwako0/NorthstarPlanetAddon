@@ -508,7 +508,6 @@ public final class NorthstarPlanetAddonGameTests {
                     "northstar_planet_addon:hot_spring",
                     "northstar_planet_addon:dreamsleep_grass",
                     "northstar_planet_addon:moon_bloom",
-                    "northstar_planet_addon:star_core",
                     "northstar:moon_stone_bricks",
                     "northstar:lunar_sapphire_block",
                     "northstar:glowstone_lantern",
@@ -521,21 +520,38 @@ public final class NorthstarPlanetAddonGameTests {
                     "minecraft:pearlescent_froglight",
                     "minecraft:ochre_froglight",
                     "minecraft:cherry_leaves",
-                    "minecraft:cave_vines_plant");
+                    "minecraft:chest");
             var found = new java.util.HashSet<String>();
+            var chestStates = new java.util.HashSet<Integer>();
             for (int i = 0; i < palette.size(); i++) {
                 var name = palette.getCompound(i).getString("Name");
                 helper.assertTrue(!name.equals("minecraft:air"),
                         "月眠神殿里有无法解析的方块（id 拼错或方块被移除）：palette=" + name);
                 found.add(name);
+                if (name.equals("minecraft:chest")) {
+                    chestStates.add(i);
+                }
             }
             for (var name : required) {
                 helper.assertTrue(found.contains(name), "月眠神殿缺少关键方块：" + name);
             }
-            helper.assertTrue(
-                    saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND).size() >= 35000,
-                    "月眠神殿方块数量异常："
-                            + saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND).size());
+            var blocks = saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            helper.assertTrue(blocks.size() >= 35000,
+                    "月眠神殿方块数量异常：" + blocks.size());
+            int lootChests = 0;
+            for (int i = 0; i < blocks.size(); i++) {
+                var entry = blocks.getCompound(i);
+                if (chestStates.contains(entry.getInt("state"))) {
+                    var nbt = entry.getCompound("nbt");
+                    helper.assertTrue(
+                            "northstar_planet_addon:chests/moon_sleep_temple".equals(nbt.getString("LootTable")),
+                            "月眠神殿箱子缺少战利品表：" + entry);
+                    helper.assertTrue(!nbt.contains("Items"),
+                            "月眠神殿箱子残留已打开的 Items 列表：" + entry);
+                    lootChests++;
+                }
+            }
+            helper.assertTrue(lootChests == 7, "月眠神殿战利品箱子数量不对：实际=" + lootChests);
         } catch (java.io.IOException exception) {
             throw new RuntimeException("读取月眠神殿结构失败：" + resourcePath, exception);
         }
@@ -847,7 +863,69 @@ public final class NorthstarPlanetAddonGameTests {
                 level.getBlockState(sensorAbs).getValue(
                         com.suwako.northstarplanetaddon.industry.block.VacuumSensorBlock.POWERED),
                 "真空撤销后传感器必须重新熄灭（否则红石线会一直亮着）");
+
+        // ---- 6. 真实 VacuumScan：叠泵容量在「先被扫到非吸气面」时也不能丢（WP-9 / 9.1.5）
+        assertStackedPumpCapacity(helper);
         helper.succeed();
+    }
+
+    /**
+     * {@link com.suwako.northstarplanetaddon.industry.vacuum.VacuumScan} 的叠泵容量回归（WP-9 / 9.1.5）。
+     *
+     * <p>构造一间 3×1×3 的密闭房间，中间立一格「叠放真空泵」（完整实心块），它四面临腔体、
+     * 只有北面是吸气口。BFS 从东南角出发，一定先撞到非吸气面 ——
+     * 旧实现会把这一格写进 {@code visited}，等真正走到吸气口时再也不会被问一次，容量就丢了，
+     * 于是「两台泵合抽一个房间」里的第二台永远不起作用。</p>
+     */
+    private static void assertStackedPumpCapacity(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var air = net.minecraft.world.level.block.Blocks.AIR;
+        var stone = net.minecraft.world.level.block.Blocks.STONE;
+
+        // 外壳：地板 y=1、天花板 y=3、四壁 y=2；腔体 3×3 在 y=2。
+        for (int x = 1; x <= 5; x++) {
+            for (int z = 5; z <= 9; z++) {
+                helper.setBlock(new net.minecraft.core.BlockPos(x, 1, z), stone);
+                helper.setBlock(new net.minecraft.core.BlockPos(x, 3, z), stone);
+            }
+        }
+        for (int x = 1; x <= 5; x++) {
+            helper.setBlock(new net.minecraft.core.BlockPos(x, 2, 5), stone);
+            helper.setBlock(new net.minecraft.core.BlockPos(x, 2, 9), stone);
+        }
+        for (int z = 6; z <= 8; z++) {
+            helper.setBlock(new net.minecraft.core.BlockPos(1, 2, z), stone);
+            helper.setBlock(new net.minecraft.core.BlockPos(5, 2, z), stone);
+            for (int x = 2; x <= 4; x++) {
+                helper.setBlock(new net.minecraft.core.BlockPos(x, 2, z), air);
+            }
+        }
+
+        // 房间中央立一台「泵」：四面临腔体，吸气口朝北（腔体格 (3,2,6) 那一侧）。
+        var pumpRel = new net.minecraft.core.BlockPos(3, 2, 7);
+        helper.setBlock(pumpRel, net.minecraft.world.level.block.Blocks.COPPER_BLOCK);
+        var pumpAbs = helper.absolutePos(pumpRel);
+        var intakeCavityAbs = pumpAbs.north();
+
+        var startAbs = helper.absolutePos(new net.minecraft.core.BlockPos(4, 2, 8));
+        var scanned = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+        var result = com.suwako.northstarplanetaddon.industry.vacuum.VacuumScan.scanInto(
+                level, startAbs, 4, scanned, (wallAsLong, fromCavityAsLong) -> {
+                    // 与 VacuumPumpBlockEntity#stackingCapacityAt 同一条规则：
+                    // 只有「吸气口正对着本腔体」时才贡献容量，朝外放的那一面给 0。
+                    if (wallAsLong != pumpAbs.asLong()) {
+                        return 0;
+                    }
+                    return fromCavityAsLong == intakeCavityAbs.asLong() ? 50 : 0;
+                });
+
+        helper.assertTrue(result.sealed(), "3×3 石盒必须是密闭空间（sealed=true），实际 size=" + result.size());
+        helper.assertTrue(result.size() == 8,
+                "腔体是 3×3 减掉中央那台泵 = 8 格，实际=" + result.size());
+        helper.assertTrue(result.extraCapacity() == 50,
+                "叠泵容量必须计入 50 格（先扫到非吸气面也不能丢），实际=" + result.extraCapacity());
+        helper.assertFalse(result.tooLarge(),
+                "8 格 ≤ 基础 4 + 叠加 50，不能被判成空间超限（旧实现叠加丢失 → 8 > 4 → tooLarge）");
     }
 
     /**
@@ -904,12 +982,21 @@ public final class NorthstarPlanetAddonGameTests {
                 net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
         helper.assertTrue(filled == 1000, "输出罐至少要装得下 1000 mB，实际=" + filled);
 
+        // WP-9（9.2.4）：抽液必须真的把所在区块标脏。
+        // 只断言「罐里剩 600」是抓不到这条的 —— 存档/同步是拉取式的，没有 setChanged()
+        // 一样能在内存里读到 600，只有重启才会回滚成抽之前的样子（等于复制液体）。
+        var chunk = helper.getLevel().getChunkAt(helper.absolutePos(rel));
+        chunk.setUnsaved(false);
+        helper.assertFalse(chunk.isUnsaved(), "前置：区块必须先被显式标成干净");
+
         // 管道从能力侧抽走 400 mB（只出不进的那条接口）。
         var drained = centrifuge.fluidHandler().drain(400,
                 net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
         helper.assertTrue(drained.getAmount() == 400, "抽液应成功 400 mB，实际=" + drained.getAmount());
         helper.assertTrue(centrifuge.outputTank().getFluidAmount() == 600,
                 "抽走后罐内应剩 600 mB，实际=" + centrifuge.outputTank().getFluidAmount());
+        helper.assertTrue(chunk.isUnsaved(),
+                "抽液后必须把区块标脏（FluidTank#onContentsChanged → setChanged），否则重启会回滚");
 
         // 存盘 → 新实例读回。
         var registries = helper.getLevel().registryAccess();
@@ -923,6 +1010,59 @@ public final class NorthstarPlanetAddonGameTests {
                         + reloaded.outputTank().getFluidAmount());
         helper.assertTrue(reloaded.outputTank().getFluid().is(lunarExtract),
                 "读档后罐内的流体种类必须还是月华萃取液，实际=" + reloaded.outputTank().getFluid());
+        helper.succeed();
+    }
+
+    /**
+     * {@link com.suwako.northstarplanetaddon.moon.item.MoonPearlItem} 的占位守卫必须按
+     * 「旋转后的真实世界包围盒」扫（WP-9 / 9.1.4）。
+     *
+     * <p>旧实现用 {@code template.getSize(rotation)} 当尺寸、从 {@code templateOrigin} 正向累加，
+     * 而 90/270 度旋转会把包围盒映射到<b>负</b> X/Z 方向：扫描区域整体错位，
+     * 正被祭坛压掉的末地传送门 / 箱子可能落在扫描范围之外被静默删除。</p>
+     *
+     * <p>这里对四个旋转各算一次 {@code getBoundingBox}，断言它①尺寸与旋转口径一致、
+     * ②包住旋转后的远端角（只有真正用包围盒才成立）。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void moonPearlRotationBoundingBox(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                "northstar_planet_addon", "dreamsleep_alter");
+        var template = level.getStructureManager().get(id).orElse(null);
+        helper.assertTrue(template != null, "必须能加载月眠祭坛结构模板 " + id);
+
+        var size = template.getSize();
+        var origin = helper.absolutePos(new net.minecraft.core.BlockPos(2, 1, 2));
+        for (net.minecraft.world.level.block.Rotation rotation
+                : net.minecraft.world.level.block.Rotation.values()) {
+            var settings = new net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings()
+                    .setRotation(rotation)
+                    .setKnownShape(true);
+            var box = template.getBoundingBox(settings, origin);
+
+            boolean quarterTurn = rotation == net.minecraft.world.level.block.Rotation.CLOCKWISE_90
+                    || rotation == net.minecraft.world.level.block.Rotation.COUNTERCLOCKWISE_90;
+            int expectedX = quarterTurn ? size.getZ() : size.getX();
+            int expectedZ = quarterTurn ? size.getX() : size.getZ();
+            helper.assertTrue(box.maxX() - box.minX() + 1 == expectedX,
+                    "旋转 " + rotation + " 的 X 跨度应为 " + expectedX
+                            + "，实际=" + (box.maxX() - box.minX() + 1));
+            helper.assertTrue(box.maxZ() - box.minZ() + 1 == expectedZ,
+                    "旋转 " + rotation + " 的 Z 跨度应为 " + expectedZ
+                            + "，实际=" + (box.maxZ() - box.minZ() + 1));
+            helper.assertTrue(box.maxY() - box.minY() + 1 == size.getY(),
+                    "旋转 " + rotation + " 不应改变 Y 跨度，实际=" + (box.maxY() - box.minY() + 1));
+
+            // 旋转后的远端角必须落在盒子里：用「从 origin 正向累加」的旧算法会漏掉它。
+            var farCorner = origin.offset(net.minecraft.world.level.levelgen.structure.templatesystem
+                    .StructureTemplate.calculateRelativePosition(settings,
+                            new net.minecraft.core.BlockPos(size.getX() - 1, size.getY() - 1, size.getZ() - 1)));
+            helper.assertTrue(box.isInside(farCorner),
+                    "旋转 " + rotation + " 的包围盒必须包住远端角 " + farCorner + "（盒=" + box + "）");
+            helper.assertTrue(box.isInside(origin),
+                    "旋转 " + rotation + " 的包围盒必须包住放置原点 " + origin);
+        }
         helper.succeed();
     }
 

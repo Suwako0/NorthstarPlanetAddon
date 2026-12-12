@@ -110,6 +110,14 @@ public class ShuttleControllerBlock extends BaseEntityBlock implements UiMachine
             if (route != null) {
                 // 先记下「飞行中」这个事实：下面会把状态改成 DISABLED，改完就看不出来了。
                 boolean inFlight = route.state().inFlightLike() || isFlightInProgress(server, route);
+                if (inFlight && !route.state().inFlightLike()) {
+                    // WP-9（9.2.1）：状态字段说「不在飞」、实体其实还在飞时，先把状态刷成 IN_FLIGHT。
+                    // 否则下一 tick ShuttleStateMachine 看到
+                    // `pendingCleanupAfterLanding() && !state().inFlightLike()` 就会立刻 discardRoute，
+                    // 强加载票据跟着消失，落在半空的火箭再也没人管（也不会在落地后自动清理）。
+                    route.setState(ShuttleState.IN_FLIGHT);
+                    data.markDirty();
+                }
 
                 // 顺便把装卸平台绑定解除：控制器没了，平台不该继续声称"被绑定"。
                 // 注意**不要**在这里清 route.loadingPlatformPos()：清理时要靠它释放平台那一格的

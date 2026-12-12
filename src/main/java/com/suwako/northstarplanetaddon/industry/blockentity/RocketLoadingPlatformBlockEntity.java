@@ -127,6 +127,18 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
 
     private int tickCounter;
 
+    // ------------------------------------------------------------------ 客户端镜像（WP-9 / 9.1.6）
+    //
+    // 护目镜信息是在客户端算的，而这个方块实体原来只把状态推给「打开界面的玩家」。
+    // 于是客户端那份 BlockEntity 全是默认值：模式永远 UNLOAD、缓存 0/9、永远显示「未绑定」。
+    // 下面几个字段只由 block-entity 更新标签填充（服务端 tick 里对比快照后 sendBlockUpdated）。
+    private boolean syncedBound;
+    private int syncedCachedCount;
+    private boolean syncedCacheEmpty = true;
+    /** 上一次推给客户端的快照，用来避免每 5 tick 无脑发包。 */
+    @Nullable
+    private CompoundTag lastClientSnapshot;
+
     public RocketLoadingPlatformBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.ROCKET_LOADING_PLATFORM.get(), pos, state);
         // 构造器里**不读** IndustryConfig：方块实体可能早于服务端配置加载就被创建，
@@ -220,7 +232,7 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
 
     /** 平台是否已经绑定控制器（界面显示「被绑定 / 未被绑定」）。 */
     public boolean bound() {
-        return controllerPos != null;
+        return controllerPos != null || syncedBound;
     }
 
     @Nullable
@@ -230,6 +242,10 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
 
     /** 缓存是否为空（卸货模式启动前必须为空）。 */
     public boolean cacheEmpty() {
+        if (isClientMirror()) {
+            // 客户端拿不到缓存内容，用同步下来的布尔值（容器内容不会为了护目镜整包同步）。
+            return syncedCacheEmpty;
+        }
         for (int i = 0; i < cache.getSlots(); i++) {
             if (!cache.getStackInSlot(i).isEmpty()) {
                 return false;
@@ -247,6 +263,9 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
 
     /** 缓存里所有物品的总数（界面/日志用）。 */
     public int cachedItemCount() {
+        if (isClientMirror()) {
+            return syncedCachedCount;
+        }
         int total = 0;
         for (int i = 0; i < cache.getSlots(); i++) {
             ItemStack stack = cache.getStackInSlot(i);
@@ -255,6 +274,11 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
             }
         }
         return total;
+    }
+
+    /** 客户端那份方块实体（只吃同步标签，缓存内容不同步）。 */
+    private boolean isClientMirror() {
+        return level != null && level.isClientSide();
     }
 
     /**
@@ -567,11 +591,55 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
         if (tickCounter % STATUS_INTERVAL_TICKS != 0) {
             return;
         }
+        // 护目镜读的是客户端方块实体，跟界面快照一起按同一个节拍推。
+        syncClientState();
         for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
             if (player.containerMenu instanceof RocketLoadingPlatformMenu menu && menu.pos().equals(worldPosition)) {
                 RocketLoadingPlatformStatusPayload.sendTo(player, status());
             }
         }
+    }
+
+    // ------------------------------------------------------------------ 客户端同步（WP-9 / 9.1.6）
+
+    /** 护目镜要用的轻量字段：模式 / 等待时长 / 是否绑定 / 进度 / 缓存占用。 */
+    private CompoundTag writeClientSnapshot() {
+        CompoundTag tag = new CompoundTag();
+        tag.putString("Mode", mode.name());
+        tag.putInt("WaitSeconds", waitSeconds);
+        tag.putInt("Moved", movedCount);
+        tag.putBoolean("CycleStarted", cycleStarted);
+        tag.putBoolean("CycleDone", cycleDone);
+        tag.putBoolean("Bound", controllerPos != null);
+        tag.putInt("CachedCount", cachedItemCount());
+        tag.putBoolean("CacheEmpty", cacheEmpty());
+        return tag;
+    }
+
+    /** 快照有变化才发包（缓存被管道抽空 / 绑定变化 / 装卸进度变化都在这里体现）。 */
+    private void syncClientState() {
+        if (level == null || level.isClientSide()) {
+            return;
+        }
+        CompoundTag snapshot = writeClientSnapshot();
+        if (snapshot.equals(lastClientSnapshot)) {
+            return;
+        }
+        lastClientSnapshot = snapshot.copy();
+        BlockState state = getBlockState();
+        level.sendBlockUpdated(worldPosition, state, state,
+                net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+    }
+
+    @Override
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        return writeClientSnapshot();
+    }
+
+    @Override
+    public net.minecraft.network.protocol.Packet<
+            net.minecraft.network.protocol.game.ClientGamePacketListener> getUpdatePacket() {
+        return net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this);
     }
 
     /** 界面用状态快照（打开界面时立即推一次）。 */
@@ -640,6 +708,16 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
         movedCount = tag.getInt("Moved");
         cycleStarted = tag.getBoolean("CycleStarted");
         cycleDone = tag.getBoolean("CycleDone");
+        // 只出现在 block-entity 更新标签里的镜像字段（见 writeClientSnapshot）。
+        if (tag.contains("Bound")) {
+            syncedBound = tag.getBoolean("Bound");
+        }
+        if (tag.contains("CachedCount")) {
+            syncedCachedCount = tag.getInt("CachedCount");
+        }
+        if (tag.contains("CacheEmpty")) {
+            syncedCacheEmpty = tag.getBoolean("CacheEmpty");
+        }
     }
 
     @Nullable

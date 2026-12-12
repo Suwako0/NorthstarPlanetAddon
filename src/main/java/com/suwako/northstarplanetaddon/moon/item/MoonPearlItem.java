@@ -3,7 +3,6 @@ package com.suwako.northstarplanetaddon.moon.item;
 import com.suwako.northstarplanetaddon.moon.registry.NMABlocks;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Vec3i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -21,6 +20,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
@@ -104,7 +104,11 @@ public final class MoonPearlItem extends Item {
         // The altar is a 7×3×7 ritual platform, so placing it overwrites whatever occupies that box.
         // Bedrock and other indestructible blocks, plus anything holding a block entity (chests,
         // machines, banners…), must never be silently deleted by an item; refuse instead.
-        if (!canOverwrite(serverLevel, templateOrigin, template.getSize(rotation))) {
+        // WP-9（9.1.4）：守卫必须按**旋转后的真实世界包围盒**扫。旧实现拿 `template.getSize(rotation)`
+        // 当尺寸从 templateOrigin 正向累加，而 90/270 度旋转是把包围盒映射到负 X/Z 方向上的，
+        // 于是扫描区域整体错位 —— 正被祭坛压掉的末地传送门 / 箱子可能在扫描范围之外被静默删除。
+        BoundingBox box = template.getBoundingBox(settings, templateOrigin);
+        if (!canOverwrite(serverLevel, box)) {
             if (player != null) {
                 player.displayClientMessage(Component.translatable(
                         "item.northstar_planet_addon.moon_pearl.blocked").withStyle(ChatFormatting.RED), true);
@@ -138,13 +142,16 @@ public final class MoonPearlItem extends Item {
      * True when every non-air cell of the box may be replaced by the ritual platform: neither
      * indestructible ({@code destroySpeed < 0}, e.g. bedrock or barrier) nor the host of a block
      * entity (which would destroy its contents together with the block).
+     *
+     * <p>WP-9（9.1.4）：{@code box} 是 {@link StructureTemplate#getBoundingBox} 算出的<b>旋转后世界包围盒</b>
+     * （min 含、max 含），所以 90/270 度旋转也扫得对。</p>
      */
-    private static boolean canOverwrite(ServerLevel level, BlockPos origin, Vec3i size) {
+    private static boolean canOverwrite(ServerLevel level, BoundingBox box) {
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
-        for (int dx = 0; dx < size.getX(); dx++) {
-            for (int dy = 0; dy < size.getY(); dy++) {
-                for (int dz = 0; dz < size.getZ(); dz++) {
-                    cursor.setWithOffset(origin, dx, dy, dz);
+        for (int x = box.minX(); x <= box.maxX(); x++) {
+            for (int y = box.minY(); y <= box.maxY(); y++) {
+                for (int z = box.minZ(); z <= box.maxZ(); z++) {
+                    cursor.set(x, y, z);
                     BlockState state = level.getBlockState(cursor);
                     if (state.isAir()) {
                         continue;
