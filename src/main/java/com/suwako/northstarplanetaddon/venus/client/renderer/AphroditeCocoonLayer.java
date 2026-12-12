@@ -2,27 +2,31 @@ package com.suwako.northstarplanetaddon.venus.client.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
+import com.suwako.northstarplanetaddon.fx.client.TechVfxRenderer;
 import com.suwako.northstarplanetaddon.venus.VenusModule;
 import com.suwako.northstarplanetaddon.venus.entity.boss.AphroditeEntity;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import org.joml.Matrix4f;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoRenderer;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 
 /**
- * 阿佛洛狄忒 P2「结茧」的茧壳渲染层 —— 做法照火星 Boss 阿瑞斯的 {@code ShieldLayer}。
+ * 阿佛洛狄忒 P2「结茧」的茧壳与紫绿毒酸力场渲染层 —— 做法对照火星 Boss 阿瑞斯的 {@code ShieldLayer}。
  *
- * <h2>为什么用独立骨骼 + 独立贴图</h2>
- * <p>{@code cocoon} 骨骼（59 个方块：壳身 + 顶盖 + 尖顶）是 geo 的一部分，主通道每次都会画它一遍。
- * 所以主贴图 {@code aphrodite.png} 在茧壳那块 UV 上是**全透明**的 —— {@code entityCutoutNoCull}
- * 会把这些像素直接丢弃，茧壳只在 {@link #renderForBone} 里用独立贴图重画一次；没结茧时它完全不可见。</p>
- *
- * <h2>颜色随护壁变化</h2>
- * <p>顶点色（ARGB）与贴图相乘，茧壳贴图是接近白的浅灰，所以染色完全由代码控制：
- * 满护壁 240 → <b>酸绿</b>；掉到一半 → <b>黄</b>；快破 → <b>橙红</b>。
- * 玩家不用看血条就知道还能打几下。alpha 走顶点色（0xB4 ≈ 70%），壳外仍能看到里面的女王。</p>
+ * <h2>渲染层次</h2>
+ * <ol>
+ *   <li>底层半透明茧壳（{@code aphrodite_cocoon.png}）：顶点色随护壁从酸绿 → 硫黄 → 橙红渐变，
+ *       alpha 固定 0xB4（≈70%），从壳外仍可看见茧内女王；</li>
+ *   <li>外层滚动紫绿腐蚀脉动膜（{@link RenderType#energySwirl}）：沿对角持续流动的生物酸液脉络；</li>
+ *   <li>3D 环绕紫绿酸蚀拘束环与悬浮沸腾酸泡：使用 {@link TechVfxRenderer} 公共几何原语绘制。</li>
+ * </ol>
  */
 public class AphroditeCocoonLayer extends GeoRenderLayer<AphroditeEntity> {
 
@@ -49,9 +53,70 @@ public class AphroditeCocoonLayer extends GeoRenderLayer<AphroditeEntity> {
         if (!animatable.isCocooned() || !COCOON_BONE.equals(bone.getName())) {
             return;
         }
+        float ratio = animatable.getCocoonHealthRatio();
+        float time = animatable.tickCount + partialTick;
+
+        // 1. 底层半透明茧壳（颜色随护壁从酸绿 → 硫黄 → 橙红）
         VertexConsumer cocoonBuffer = bufferSource.getBuffer(COCOON_RENDER_TYPE);
-        this.renderer.renderCubesOfBone(poseStack, bone, cocoonBuffer, packedLight, packedOverlay,
-                tintFor(animatable.getCocoonHealthRatio()));
+        this.renderer.renderCubesOfBone(poseStack, bone, cocoonBuffer, packedLight, packedOverlay, tintFor(ratio));
+
+        // 2. 外层滚动紫绿酸液脉络膜（energySwirl）
+        float uOff = (time * 0.008F) % 1.0F;
+        float vOff = (-time * 0.016F) % 1.0F;
+        RenderType swirlType = RenderType.energySwirl(TEXTURE, uOff, vOff);
+        float pulse = 0.34F + 0.18F * Mth.sin(time * 0.22F);
+        int sr = ratio > 0.35F ? 0xA6 : 0xFF;
+        int sg = ratio > 0.35F ? 0xFF : 0x5A;
+        int sb = ratio > 0.35F ? 0x62 : 0xB8;
+        int sa = Mth.clamp(Math.round(pulse * 255.0F), 0, 255);
+        int swirlColor = (sa << 24) | (sr << 16) | (sg << 8) | sb;
+
+        poseStack.pushPose();
+        poseStack.scale(1.018F, 1.012F, 1.018F);
+        VertexConsumer swirlBuf = bufferSource.getBuffer(swirlType);
+        this.renderer.renderCubesOfBone(poseStack, bone, swirlBuf,
+                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, swirlColor);
+        poseStack.popPose();
+
+        // 3. 3D 环绕茧壳的紫绿酸蚀拘束环 + 升腾 3D 沸腾酸泡
+        VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
+        poseStack.pushPose();
+        // 茧壳中心约在 cocoon 枢轴 (0, 4, 0) 上方 +34 单位
+        poseStack.translate(0.0F, 34.0F / 16.0F, 0.0F);
+        Matrix4f m = poseStack.last().pose();
+
+        int ringPrimary = ratio > 0.45F ? AphroditeEntity.COLOR_ACID_LIME : 0xFF5CE0;
+        int ringAccent = AphroditeEntity.COLOR_VENOM_VIOLET;
+        float ringAlpha = 0.58F + 0.18F * Mth.sin(time * 0.20F);
+        float flow = time * 0.08F;
+
+        // 上下双层倾斜旋转酸蚀拘束环
+        for (int i = 0; i < 2; i++) {
+            poseStack.pushPose();
+            poseStack.translate(0.0F, i == 0 ? 0.65F : -0.75F, 0.0F);
+            poseStack.mulPose(Axis.XP.rotationDegrees(i == 0 ? 16.0F : -18.0F));
+            poseStack.mulPose(Axis.YP.rotationDegrees((i == 0 ? 1.0F : -1.0F) * time * 1.4F));
+            TechVfxRenderer.drawAcidCausticRingXZ(poseStack.last().pose(), vc, 0.0F,
+                    2.28F, 0.14F, 7, 0.15F, (i == 0 ? flow : -flow * 1.2F),
+                    i == 0 ? ringPrimary : ringAccent, ringAlpha);
+            poseStack.popPose();
+        }
+
+        // 4 枚沿茧壳周身缓缓上升的立体 3D 发光酸泡
+        for (int i = 0; i < 4; i++) {
+            float cycle = ((time * 0.022F) + i * 0.25F) % 1.0F;
+            float ang = time * 0.035F + i * Mth.HALF_PI;
+            float r = 2.15F + 0.22F * Mth.sin(cycle * Mth.PI);
+            float by = Mth.lerp(cycle, -1.85F, 2.05F);
+            float bAlpha = Mth.sin(cycle * Mth.PI) * 0.82F;
+            TechVfxRenderer.drawAcidBubble3D(m, vc,
+                    Mth.cos(ang) * r, by, Mth.sin(ang) * r,
+                    0.22F * (0.75F + 0.35F * Mth.sin(cycle * Mth.PI)),
+                    (i % 2 == 0) ? ringPrimary : ringAccent,
+                    AphroditeEntity.COLOR_SULFUR_WHITE, bAlpha);
+        }
+
+        poseStack.popPose();
     }
 
     /**

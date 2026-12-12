@@ -123,6 +123,148 @@ public final class VfxNetwork {
                 duration, coreColor, outerColor, shakeIntensity, 28.0F));
     }
 
+    /** 机械齿轮奇幻法阵（啮合旋转双齿轮 + 十二刻度钟盘 + 可选升腾齿轮光柱，适用于蓄力/领域/预警/召唤）。 */
+    public static void clockworkSigil(ServerLevel level, double x, double y, double z,
+                                      float radius, float columnHeight, int duration,
+                                      int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_CLOCKWORK_SIGIL,
+                x, y, z, radius, columnHeight, 0.0F, duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 机械齿轮爆发（多轴立体旋转齿轮 + 钟针射线 + 冲击环 + 可选震屏，适用于冲刺爆发/撞墙崩齿/转阶段）。 */
+    public static void clockworkBurst(ServerLevel level, double x, double y, double z,
+                                      float radius, float pillarHeight, int duration,
+                                      int primaryColor, int accentColor, float shakeIntensity, float shakeRadius) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_CLOCKWORK_BURST,
+                x, y, z, radius, pillarHeight, 0.0F, duration, primaryColor, accentColor, shakeIntensity, shakeRadius));
+    }
+
+    /** 3D 机械奇幻冲刺拖尾段（起点至终点的速度流光带 + 双螺旋奥术流 + 沿程垂直自旋齿轮环）。 */
+    public static void dashTrail(ServerLevel level, double startX, double startY, double startZ,
+                                 double endX, double endY, double endZ, int duration,
+                                 int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_DASH_TRAIL,
+                startX, startY, startZ,
+                (float) (endX - startX), (float) (endY - startY), (float) (endZ - startZ),
+                duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 六角雪花冰阵（地面旋转六瓣晶雪 + 双层冰环 + 漂浮冰晶星点 + 可选寒雾冰幕，适用于夜形态冻结领域/预警）。 */
+    public static void frostSigil(ServerLevel level, double x, double y, double z,
+                                  float radius, float veilHeight, int duration,
+                                  int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_FROST_SIGIL,
+                x, y, z, radius, veilHeight, 0.0F, duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 烈焰日冕法阵（地面十二芒日冕火舌 + 熔金八角日印 + 跃动立体火舌 + 可选烈焰光柱，适用于昼形态日冕/陨石预警/太阳风暴）。 */
+    public static void solarSigil(ServerLevel level, double x, double y, double z,
+                                  float radius, float flameHeight, int duration,
+                                  int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_SOLAR_SIGIL,
+                x, y, z, radius, flameHeight, 0.0F, duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 3D 冰晶尖刺破土（六棱晶锥急速刺出 + 侧翼碎冰簇 + 地面雪花裂环，适用于夜形态冰刺突袭）。 */
+    public static void iceSpike(ServerLevel level, double x, double y, double z,
+                                float baseRadius, float height, int duration,
+                                int primaryColor, int accentColor, float shakeIntensity) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_ICE_SPIKE,
+                x, y, z, baseRadius, height, 0.0F, duration, primaryColor, accentColor, shakeIntensity, 22.0F));
+    }
+
+    /** 冰火交织双面共鸣爆发（反向旋转的日冕与雪花阵 + 冰火双螺旋升腾光带 + 倾斜双环 + 可选贯穿光柱，适用于形态切换/破防/闪现）。 */
+    public static void dualConvergence(ServerLevel level, double x, double y, double z,
+                                       float radius, float pillarHeight, int duration,
+                                       int fireColor, int frostColor, float shakeIntensity, float shakeRadius) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_DUAL_CONVERGENCE,
+                x, y, z, radius, pillarHeight, 0.0F, duration, fireColor, frostColor, shakeIntensity, shakeRadius));
+    }
+
+    /** 3D 高压蒸汽喷柱（喷口机械齿轮阀环 + 双层高压螺旋蒸汽柱 + 疾升压力马赫环 + 顶冠蒸汽环，适用于蒸汽喷发/锅炉泄压）。 */
+    public static void steamGeyser(ServerLevel level, double x, double y, double z,
+                                   float radius, float height, int duration,
+                                   int steamColor, int valveColor, float shakeIntensity) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_STEAM_GEYSER,
+                x, y, z, radius, height, 0.0F, duration, steamColor, valveColor, shakeIntensity, 24.0F));
+    }
+
+    /** 3D 熔炉锻锤裂地火环（熔岩裂纹脉络 + 扩张黄铜机械齿环 + 立体跃动火舌圈 + 热浪冲击环，适用于熔岩拳/熔渣落点/地震踏/过载爆发）。 */
+    public static void forgeCrater(ServerLevel level, double x, double y, double z,
+                                   float radius, float flameHeight, int duration,
+                                   int magmaColor, int brassColor, float shakeIntensity) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_FORGE_CRATER,
+                x, y, z, radius, flameHeight, 0.0F, duration, magmaColor, brassColor, shakeIntensity, 32.0F));
+    }
+
+    /** 3D 奇幻云环法阵（蓬松云瓣花环 + 收缩预警云圈 + 环绕立体云朵与星辉 + 可选天幕风带，适用于云爆弹预警/唤鳐法阵/俯冲信标）。 */
+    public static void cloudSigil(ServerLevel level, double x, double y, double z,
+                                  float radius, float veilHeight, int duration,
+                                  int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_CLOUD_SIGIL,
+                x, y, z, radius, veilHeight, 0.0F, duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 3D 奇幻云瀑绽放（双层翻涌云浪 + 立体积云朵冠 + 倾斜虹彩光环 + 闪烁星芒 + 可选升腾云柱，适用于云爆弹/转阶段/俯冲落点/碎甲）。 */
+    public static void cloudBurst(ServerLevel level, double x, double y, double z,
+                                  float radius, float plumeHeight, int duration,
+                                  int primaryColor, int accentColor, float shakeIntensity, float shakeRadius) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_CLOUD_BURST,
+                x, y, z, radius, plumeHeight, 0.0F, duration, primaryColor, accentColor, shakeIntensity, shakeRadius));
+    }
+
+    /** 3D 穿云流光云轨（起点至终点的柔光风带 + 双螺旋虹彩云丝 + 穿云音爆云环，适用于云鲸高空俯冲拖尾）。 */
+    public static void cloudWake(ServerLevel level, double startX, double startY, double startZ,
+                                 double endX, double endY, double endZ, int duration,
+                                 int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_CLOUD_WAKE,
+                startX, startY, startZ,
+                (float) (endX - startX), (float) (endY - startY), (float) (endZ - startZ),
+                duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 3D 奇幻云浪横扫弧光（蓬松云瓣新月浪带 + 翻涌尾流云朵 + 闪烁星尘，适用于云鲸尾扫气浪）。 */
+    public static void cloudGaleArc(ServerLevel level, double x, double y, double z,
+                                    float yawDeg, float radius, float arcDeg, int duration,
+                                    int primaryColor, int accentColor, float shakeIntensity) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_CLOUD_GALE_ARC,
+                x, y, z, yawDeg, radius, arcDeg, duration, primaryColor, accentColor, shakeIntensity, 24.0F));
+    }
+
+    /** 3D 毒酸蚀阵（波浪酸液蚀环 + 双层六瓣毒莲法阵 + 升腾沸腾酸泡 + 可选酸雾垂幕与双螺旋酸带，适用于预警/结茧/酸位/召唤）。 */
+    public static void acidSigil(ServerLevel level, double x, double y, double z,
+                                 float radius, float veilHeight, int duration,
+                                 int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_ACID_SIGIL,
+                x, y, z, radius, veilHeight, 0.0F, duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 3D 剧毒酸潮浪弧（沿朝向涌动的波浪液态酸墙 + 荧光酸沫前缘 + 飞溅立体酸滴与毒泡，适用于阿佛洛狄忒酸浪）。 */
+    public static void acidWaveArc(ServerLevel level, double x, double y, double z,
+                                   float yawDeg, float radius, float arcDeg, int duration,
+                                   int primaryColor, int accentColor, float shakeIntensity) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_ACID_WAVE_ARC,
+                x, y, z, yawDeg, radius, arcDeg, duration, primaryColor, accentColor, shakeIntensity, 26.0F));
+    }
+
+    /** 3D 剧毒酸针穿刺射线（起点至终点的锐利酸晶毒刺 + 紫绿双螺旋酸丝 + 沿程腐蚀溅环 + 命中爆溅，适用于阿佛洛狄忒酸针连射）。 */
+    public static void acidNeedleRay(ServerLevel level, double startX, double startY, double startZ,
+                                     double endX, double endY, double endZ, int duration,
+                                     int coreColor, int outerColor, float shakeIntensity) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_ACID_NEEDLE_RAY,
+                startX, startY, startZ,
+                (float) (endX - startX), (float) (endY - startY), (float) (endZ - startZ),
+                duration, coreColor, outerColor, shakeIntensity, 24.0F));
+    }
+
+    /** 3D 剧毒酸爆绽放（双层腐蚀波浪环 + 飞溅酸液王冠 + 倾斜紫绿轨环 + 沸腾酸泡 + 可选升腾酸柱，适用于破茧/冲击波/硫火环/转阶段/酸爆）。 */
+    public static void acidBurst(ServerLevel level, double x, double y, double z,
+                                 float radius, float pillarHeight, int duration,
+                                 int primaryColor, int accentColor, float shakeIntensity, float shakeRadius) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_ACID_BURST,
+                x, y, z, radius, pillarHeight, 0.0F, duration, primaryColor, accentColor, shakeIntensity, shakeRadius));
+    }
+
     /** force 通道远距粒子分发（避免 32 格 Boss 战粒子被原版裁剪）。 */
     public static void forceParticles(ServerLevel level, ParticleOptions option,
                                       double x, double y, double z,

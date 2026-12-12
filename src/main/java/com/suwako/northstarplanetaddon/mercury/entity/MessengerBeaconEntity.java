@@ -1,5 +1,7 @@
 package com.suwako.northstarplanetaddon.mercury.entity;
 
+import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
+import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
 import com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -75,8 +77,16 @@ public class MessengerBeaconEntity extends ThrowableItemProjectile {
                 cloud.setOwner(owner);
             }
             server.addFreshEntity(cloud);
-            server.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY() + 0.2D, this.getZ(),
-                    24, 1.0D, 0.2D, 1.0D, 0.02D);
+            VfxNetwork.clockworkSigil(server, this.getX(), this.getY() + 0.06D, this.getZ(),
+                    CLOUD_RADIUS, 0.0F, CLOUD_DURATION, 0xFFD25A, 0x5CF2FF);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.gear(0xFFD25A, 0xE88B28, 0.24F, 0.06F, 18, 0.01F),
+                    this.getX(), this.getY() + 0.3D, this.getZ(),
+                    10, 0.8D, 0.25D, 0.8D, 0.06D);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.spark(0x5CF2FF, 0xFFD25A, 0.18F, 0.03F, 12, 0.0F),
+                    this.getX(), this.getY() + 0.25D, this.getZ(),
+                    14, 0.9D, 0.2D, 0.9D, 0.08D);
         }
         this.discard();
     }

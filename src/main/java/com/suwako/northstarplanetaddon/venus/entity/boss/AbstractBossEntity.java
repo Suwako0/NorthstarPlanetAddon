@@ -517,6 +517,11 @@ public abstract class AbstractBossEntity extends Monster {
         return this.entityData.get(DATA_EXPOSED) > 0;
     }
 
+    /** 客户端可读的硬直状态（走同步位）。 */
+    public boolean isStunnedSynced() {
+        return this.entityData.get(DATA_STUN) > 0;
+    }
+
     /** 进入硬直：期间不移动、不出招。与破防是两个独立状态，可同时存在。 */
     public void stun(int ticks) {
         if (ticks <= 0) {

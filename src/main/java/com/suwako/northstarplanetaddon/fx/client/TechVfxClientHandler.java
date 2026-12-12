@@ -20,6 +20,23 @@ public final class TechVfxClientHandler {
             case TechVfxPayload.KIND_LUNAR_SIGIL -> TechVfxManager.Kind.LUNAR_SIGIL;
             case TechVfxPayload.KIND_CELESTIAL_BURST -> TechVfxManager.Kind.CELESTIAL_BURST;
             case TechVfxPayload.KIND_MOONBEAM_RAY -> TechVfxManager.Kind.MOONBEAM_RAY;
+            case TechVfxPayload.KIND_CLOCKWORK_SIGIL -> TechVfxManager.Kind.CLOCKWORK_SIGIL;
+            case TechVfxPayload.KIND_CLOCKWORK_BURST -> TechVfxManager.Kind.CLOCKWORK_BURST;
+            case TechVfxPayload.KIND_DASH_TRAIL -> TechVfxManager.Kind.DASH_TRAIL;
+            case TechVfxPayload.KIND_FROST_SIGIL -> TechVfxManager.Kind.FROST_SIGIL;
+            case TechVfxPayload.KIND_SOLAR_SIGIL -> TechVfxManager.Kind.SOLAR_SIGIL;
+            case TechVfxPayload.KIND_ICE_SPIKE -> TechVfxManager.Kind.ICE_SPIKE;
+            case TechVfxPayload.KIND_DUAL_CONVERGENCE -> TechVfxManager.Kind.DUAL_CONVERGENCE;
+            case TechVfxPayload.KIND_STEAM_GEYSER -> TechVfxManager.Kind.STEAM_GEYSER;
+            case TechVfxPayload.KIND_FORGE_CRATER -> TechVfxManager.Kind.FORGE_CRATER;
+            case TechVfxPayload.KIND_CLOUD_SIGIL -> TechVfxManager.Kind.CLOUD_SIGIL;
+            case TechVfxPayload.KIND_CLOUD_BURST -> TechVfxManager.Kind.CLOUD_BURST;
+            case TechVfxPayload.KIND_CLOUD_WAKE -> TechVfxManager.Kind.CLOUD_WAKE;
+            case TechVfxPayload.KIND_CLOUD_GALE_ARC -> TechVfxManager.Kind.CLOUD_GALE_ARC;
+            case TechVfxPayload.KIND_ACID_SIGIL -> TechVfxManager.Kind.ACID_SIGIL;
+            case TechVfxPayload.KIND_ACID_WAVE_ARC -> TechVfxManager.Kind.ACID_WAVE_ARC;
+            case TechVfxPayload.KIND_ACID_NEEDLE_RAY -> TechVfxManager.Kind.ACID_NEEDLE_RAY;
+            case TechVfxPayload.KIND_ACID_BURST -> TechVfxManager.Kind.ACID_BURST;
             default -> null;
         };
         if (kind != null) {

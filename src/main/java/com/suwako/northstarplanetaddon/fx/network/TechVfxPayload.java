@@ -35,6 +35,23 @@ public record TechVfxPayload(
     public static final byte KIND_LUNAR_SIGIL = 8;
     public static final byte KIND_CELESTIAL_BURST = 9;
     public static final byte KIND_MOONBEAM_RAY = 10;
+    public static final byte KIND_CLOCKWORK_SIGIL = 11;
+    public static final byte KIND_CLOCKWORK_BURST = 12;
+    public static final byte KIND_DASH_TRAIL = 13;
+    public static final byte KIND_FROST_SIGIL = 14;
+    public static final byte KIND_SOLAR_SIGIL = 15;
+    public static final byte KIND_ICE_SPIKE = 16;
+    public static final byte KIND_DUAL_CONVERGENCE = 17;
+    public static final byte KIND_STEAM_GEYSER = 18;
+    public static final byte KIND_FORGE_CRATER = 19;
+    public static final byte KIND_CLOUD_SIGIL = 20;
+    public static final byte KIND_CLOUD_BURST = 21;
+    public static final byte KIND_CLOUD_WAKE = 22;
+    public static final byte KIND_CLOUD_GALE_ARC = 23;
+    public static final byte KIND_ACID_SIGIL = 24;
+    public static final byte KIND_ACID_WAVE_ARC = 25;
+    public static final byte KIND_ACID_NEEDLE_RAY = 26;
+    public static final byte KIND_ACID_BURST = 27;
 
     public static final CustomPacketPayload.Type<TechVfxPayload> TYPE =
             new CustomPacketPayload.Type<>(

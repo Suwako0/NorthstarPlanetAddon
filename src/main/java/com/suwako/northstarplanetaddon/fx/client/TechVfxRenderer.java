@@ -76,6 +76,23 @@ public final class TechVfxRenderer {
                 case LUNAR_SIGIL -> renderLunarSigil(poseStack, vc, inst, progress);
                 case CELESTIAL_BURST -> renderCelestialBurst(poseStack, vc, inst, progress);
                 case MOONBEAM_RAY -> renderMoonbeamRay(poseStack, vc, inst, progress);
+                case CLOCKWORK_SIGIL -> renderClockworkSigil(poseStack, vc, inst, progress);
+                case CLOCKWORK_BURST -> renderClockworkBurst(poseStack, vc, inst, progress);
+                case DASH_TRAIL -> renderDashTrail(poseStack, vc, inst, progress);
+                case FROST_SIGIL -> renderFrostSigil(poseStack, vc, inst, progress);
+                case SOLAR_SIGIL -> renderSolarSigil(poseStack, vc, inst, progress);
+                case ICE_SPIKE -> renderIceSpike(poseStack, vc, inst, progress);
+                case DUAL_CONVERGENCE -> renderDualConvergence(poseStack, vc, inst, progress);
+                case STEAM_GEYSER -> renderSteamGeyser(poseStack, vc, inst, progress);
+                case FORGE_CRATER -> renderForgeCrater(poseStack, vc, inst, progress);
+                case CLOUD_SIGIL -> renderCloudSigil(poseStack, vc, inst, progress);
+                case CLOUD_BURST -> renderCloudBurst(poseStack, vc, inst, progress);
+                case CLOUD_WAKE -> renderCloudWake(poseStack, vc, inst, progress);
+                case CLOUD_GALE_ARC -> renderCloudGaleArc(poseStack, vc, inst, progress);
+                case ACID_SIGIL -> renderAcidSigil(poseStack, vc, inst, progress);
+                case ACID_WAVE_ARC -> renderAcidWaveArc(poseStack, vc, inst, progress);
+                case ACID_NEEDLE_RAY -> renderAcidNeedleRay(poseStack, vc, inst, progress);
+                case ACID_BURST -> renderAcidBurst(poseStack, vc, inst, progress);
             }
             poseStack.popPose();
         }
@@ -531,7 +548,2068 @@ public final class TechVfxRenderer {
         ps.popPose();
     }
 
-    // ------------------------------------------------------------------ 公共星月几何绘制原语（可供实体渲染层复用）
+    // ------------------------------------------------------------------ 11. 机械齿轮奇幻法阵
+
+    /**
+     * paramA = 法阵半径, paramB = 升腾齿轮光柱高度（<= 0.15 则只画地面齿轮钟盘）
+     */
+    private static void renderClockworkSigil(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float radius = Math.max(0.75F, inst.paramA);
+        float columnHeight = inst.paramB;
+        float fadeIn = Mth.clamp(t * 5.0F, 0.0F, 1.0F);
+        float fadeOut = t > 0.80F ? Mth.clamp((1.0F - t) / 0.20F, 0.0F, 1.0F) : 1.0F;
+        float pulse = 0.80F + 0.20F * Mth.sin(t * Mth.TWO_PI * 3.0F);
+        float alpha = fadeIn * fadeOut;
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f m = ps.last().pose();
+
+        // 1. 地面温润鎏金底盘 + 外圈钟盘刻度环
+        float dialW = Mth.clamp(radius * 0.045F, 0.05F, 0.14F);
+        drawRing(m, vc, 0.03F, 0.0F, radius * 0.96F, 36, primary, alpha * (0.08F + 0.12F * t));
+        drawRing(m, vc, 0.06F, Math.max(0.05F, radius - dialW), radius, 40, primary, alpha * 0.88F * pulse);
+        drawRing(m, vc, 0.07F, Math.max(0.04F, radius * 0.88F - dialW * 0.65F), radius * 0.88F, 36,
+                accent, alpha * 0.68F);
+
+        // 12 方向钟表刻度线（3/6/9/12 点位加长高亮）
+        for (int i = 0; i < 12; i++) {
+            float ang = i * (Mth.TWO_PI / 12.0F);
+            boolean major = (i % 3 == 0);
+            float r0 = major ? radius * 0.78F : radius * 0.84F;
+            float r1 = radius * 1.04F;
+            drawRadialBar(m, vc, 0.08F, r0, r1, major ? 0.045F : 0.024F, ang,
+                    major ? accent : primary, alpha * (major ? 0.92F : 0.68F));
+        }
+
+        // 2. 主大齿轮（顺时针加速旋转，模拟发条蓄能）
+        float spin = (t + 0.55F * t * t) * Mth.TWO_PI * 0.65F;
+        drawGearXZ(m, vc, 0.09F, radius * 0.56F, radius * 0.72F, radius * 0.12F,
+                12, 6, spin, primary, alpha * 0.90F * pulse);
+
+        // 3. 中心逆向啮合奥术齿轮
+        drawGearXZ(m, vc, 0.11F, radius * 0.22F, radius * 0.36F, radius * 0.085F,
+                8, 4, -spin * 1.5F, accent, alpha * 0.92F);
+
+        // 4. 三枚外沿卫星小齿轮（围绕外圈啮合共转）
+        float satOrbitR = radius * 0.62F;
+        float satOuterR = radius * 0.18F;
+        float satInnerR = radius * 0.10F;
+        float satTooth = radius * 0.055F;
+        for (int i = 0; i < 3; i++) {
+            float orbitAng = spin * 0.45F + i * (Mth.TWO_PI / 3.0F);
+            ps.pushPose();
+            ps.translate(Mth.cos(orbitAng) * satOrbitR, 0.12F, Mth.sin(orbitAng) * satOrbitR);
+            drawGearXZ(ps.last().pose(), vc, 0.0F, satInnerR, satOuterR, satTooth,
+                    6, 3, -spin * 2.2F + i, (i == 0 ? accent : primary), alpha * 0.80F);
+            ps.popPose();
+        }
+
+        // 5. 阵心白金光核
+        drawStar3D(m, vc, 0.0F, 0.18F, 0.0F, radius * 0.18F * pulse, radius * 0.045F,
+                0xFFF7D6, alpha * 0.88F);
+
+        // 6. 可选：升腾的机械齿轮能量柱与扫描齿轮环
+        if (columnHeight > 0.15F) {
+            drawCylinder(m, vc, 0.04F, columnHeight, radius * 0.36F, 12, primary,
+                    alpha * (0.20F + 0.25F * t), 0.0F);
+            drawCylinder(m, vc, 0.04F, columnHeight * 1.05F, radius * 0.14F, 8, accent,
+                    alpha * (0.30F + 0.35F * t), 0.0F);
+            for (int k = 0; k < 2; k++) {
+                float liftT = (t * 2.0F + k * 0.5F) % 1.0F;
+                float ly = 0.25F + liftT * columnHeight * 0.82F;
+                float lr = radius * (0.68F - liftT * 0.26F);
+                drawGearXZ(m, vc, ly, lr * 0.78F, lr, lr * 0.15F, 10, 0,
+                        (k == 0 ? 1.0F : -1.0F) * spin * 1.8F,
+                        k == 0 ? primary : accent, alpha * (1.0F - liftT) * 0.72F);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 12. 机械齿轮爆发（冲刺起跳 / 崩齿撞墙 / 转阶段）
+
+    /**
+     * paramA = 爆发半径, paramB = 垂直释放光柱高度（<= 0.15 则无光柱）
+     */
+    private static void renderClockworkBurst(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float maxR = Math.max(0.9F, inst.paramA);
+        float pillarH = inst.paramB;
+        float ease = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+        float r = maxR * (0.18F + 0.86F * ease);
+        float alpha = (1.0F - t) * (1.0F - t * 0.30F);
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f baseM = ps.last().pose();
+
+        // 1. 贴地高速扩散的齿轮冲击环
+        drawGearXZ(baseM, vc, 0.12F, r * 0.74F, r * 0.90F, r * 0.14F,
+                12, 0, t * Mth.TWO_PI * 1.1F, primary, alpha * 0.88F);
+        drawRing(baseM, vc, 0.15F, Math.max(0.05F, r * 0.92F - 0.16F), r * 0.98F, 36,
+                accent, alpha * 0.92F);
+
+        // 2. 双倾斜立体交叉齿轮（向四周炸开的钟表核心感）
+        for (int i = 0; i < 2; i++) {
+            ps.pushPose();
+            ps.translate(0.0F, Math.min(1.4F, maxR * 0.28F), 0.0F);
+            ps.mulPose(Axis.YP.rotationDegrees(i * 90.0F + t * 110.0F));
+            ps.mulPose(Axis.XP.rotationDegrees(i == 0 ? 34.0F : -34.0F));
+            float gr = r * (0.66F - i * 0.10F);
+            drawGearXY(ps.last().pose(), vc, 0.0F, 0.0F, 0.0F,
+                    gr * 0.64F, gr * 0.84F, gr * 0.16F, 10, 5,
+                    (i == 0 ? 1.0F : -1.0F) * t * Mth.TWO_PI * 1.4F,
+                    i == 0 ? primary : accent, alpha * 0.82F);
+            ps.popPose();
+        }
+
+        // 3. 6 道放射状钟针锐利光束
+        float rayInner = r * 0.25F;
+        float rayOuter = r * 1.18F;
+        for (int i = 0; i < 6; i++) {
+            float ang = i * (Mth.TWO_PI / 6.0F) + t * 0.55F;
+            drawRadialBar(baseM, vc, 0.18F, rayInner, rayOuter, 0.06F * (1.0F - t * 0.5F),
+                    ang, (i % 2 == 0) ? 0xFFF7D6 : accent, alpha * 0.85F);
+        }
+
+        // 4. 可选：过载垂直光柱
+        if (pillarH > 0.15F) {
+            float env = t < 0.18F ? (t / 0.18F) : (1.0F - (t - 0.18F) / 0.82F);
+            float easeEnv = env * env;
+            float beamR = Mth.clamp(maxR * 0.18F, 0.24F, 1.5F) * (1.0F - 0.5F * t);
+            drawCylinder(baseM, vc, 0.0F, pillarH, beamR * 1.45F, 10, primary, 0.58F * easeEnv, 0.04F * easeEnv);
+            drawCylinder(baseM, vc, 0.0F, pillarH * 1.06F, beamR * 0.62F, 8, accent, 0.90F * easeEnv, 0.14F * easeEnv);
+        }
+    }
+
+    // ------------------------------------------------------------------ 13. 3D 机械奇幻冲刺拖尾段
+
+    /**
+     * paramA/B/C = (endX - startX, endY - startY, endZ - startZ)
+     *
+     * <p>沿冲刺位移向量生成三层复合拖尾：白金流光十字核心带、双螺旋奥术飘带（呼应双蛇杖）
+     * 与垂直于冲刺方向的自旋 3D 齿轮光环。</p>
+     */
+    private static void renderDashTrail(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float dx = inst.paramA;
+        float dy = inst.paramB;
+        float dz = inst.paramC;
+        float len = Mth.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 0.05F) {
+            return;
+        }
+        float alpha = (1.0F - t) * (1.0F - t * 0.35F);
+        if (alpha <= 0.015F) {
+            return;
+        }
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+
+        float nx = dx / len;
+        float ny = dy / len;
+        float nz = dz / len;
+        ps.pushPose();
+        Quaternionf rot;
+        if (ny < -0.9995F) {
+            rot = new Quaternionf().rotationX(Mth.PI);
+        } else {
+            rot = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), new Vector3f(nx, ny, nz));
+        }
+        ps.mulPose(rot);
+        Matrix4f m = ps.last().pose();
+
+        // 1. 十字交叉流光核心带（任意视角下均有饱满体积感，尾部渐窄）
+        float outerW = (0.58F + 0.18F * t) * (1.0F - t * 0.55F);
+        float coreW = outerW * 0.36F;
+        float tailScale = 0.68F;
+        // XY 平面
+        putQuad(m, vc,
+                -outerW * tailScale, 0.0F, 0.0F,
+                outerW * tailScale, 0.0F, 0.0F,
+                outerW, len, 0.0F,
+                -outerW, len, 0.0F,
+                primary, alpha * 0.44F);
+        putQuad(m, vc,
+                -coreW * tailScale, 0.0F, 0.0F,
+                coreW * tailScale, 0.0F, 0.0F,
+                coreW, len, 0.0F,
+                -coreW, len, 0.0F,
+                0xFFF7D6, alpha * 0.82F);
+        // ZY 平面
+        putQuad(m, vc,
+                0.0F, 0.0F, -outerW * tailScale,
+                0.0F, 0.0F, outerW * tailScale,
+                0.0F, len, outerW,
+                0.0F, len, -outerW,
+                accent, alpha * 0.38F);
+        putQuad(m, vc,
+                0.0F, 0.0F, -coreW * tailScale,
+                0.0F, 0.0F, coreW * tailScale,
+                0.0F, len, coreW,
+                0.0F, len, -coreW,
+                0xFFF7D6, alpha * 0.78F);
+
+        // 2. 双螺旋奥术拖尾飘带（鎏金 + 水银青双链缠绕冲刺轴）
+        int helixSegs = 8;
+        float helixR = (0.48F + 0.24F * t) * (1.0F - t * 0.32F);
+        float ribbonHalfW = 0.13F * (1.0F - t * 0.45F);
+        for (int strand = 0; strand < 2; strand++) {
+            int col = (strand == 0) ? primary : accent;
+            float basePhase = strand * Mth.PI + t * 5.2F;
+            for (int i = 0; i < helixSegs; i++) {
+                float u0 = i / (float) helixSegs;
+                float u1 = (i + 1) / (float) helixSegs;
+                float y0 = u0 * len;
+                float y1 = u1 * len;
+                float a0 = basePhase + u0 * Mth.PI * 1.45F;
+                float a1 = basePhase + u1 * Mth.PI * 1.45F;
+                float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+                float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+                float rIn = Math.max(0.05F, helixR - ribbonHalfW);
+                float rOut = helixR + ribbonHalfW;
+                putQuad(m, vc,
+                        c0 * rIn, y0, s0 * rIn,
+                        c0 * rOut, y0, s0 * rOut,
+                        c1 * rOut, y1, s1 * rOut,
+                        c1 * rIn, y1, s1 * rIn,
+                        col, alpha * 0.72F);
+            }
+        }
+
+        // 3. 沿冲刺路径绽放并旋转的垂直 3D 齿轮光环（XZ 平面即垂直于冲刺方向 +Y）
+        int gearCount = len >= 1.1F ? 2 : 1;
+        for (int g = 0; g < gearCount; g++) {
+            float gy = (gearCount == 1) ? len * 0.5F : len * (0.28F + g * 0.48F);
+            float expand = 0.62F + 0.72F * (1.0F - (1.0F - t) * (1.0F - t));
+            float outerR = (g == 0 ? 0.82F : 0.64F) * expand;
+            float innerR = outerR * 0.74F;
+            float tooth = outerR * 0.19F;
+            float spin = (g == 0 ? 1.0F : -1.0F) * (t * Mth.TWO_PI * 1.25F + g * 0.8F);
+            int col = (g == 0) ? primary : accent;
+            drawGearXZ(m, vc, gy, innerR, outerR, tooth, 8, 0, spin, col, alpha * 0.78F);
+        }
+
+        ps.popPose();
+    }
+
+    // ------------------------------------------------------------------ 14. 六角雪花冰阵（夜形态冻结领域 / 预警）
+
+    /**
+     * paramA = 冰阵半径, paramB = 寒雾冰幕高度（<= 0.15 则仅画地面雪花阵）
+     */
+    private static void renderFrostSigil(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float radius = Math.max(0.75F, inst.paramA);
+        float veilHeight = inst.paramB;
+        float fadeIn = Mth.clamp(t * 5.0F, 0.0F, 1.0F);
+        float fadeOut = t > 0.80F ? Mth.clamp((1.0F - t) / 0.20F, 0.0F, 1.0F) : 1.0F;
+        float pulse = 0.80F + 0.20F * Mth.sin(t * Mth.TWO_PI * 2.5F);
+        float alpha = fadeIn * fadeOut;
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f m = ps.last().pose();
+
+        // 1. 地面霜寒底盘 + 双层冰晶外环
+        float ringW = Mth.clamp(radius * 0.042F, 0.05F, 0.16F);
+        drawRing(m, vc, 0.03F, 0.0F, radius * 0.96F, 36, primary, alpha * (0.07F + 0.10F * t));
+        drawRing(m, vc, 0.06F, Math.max(0.05F, radius - ringW), radius, 42, primary, alpha * 0.86F * pulse);
+        drawRing(m, vc, 0.07F, Math.max(0.04F, radius * 0.91F - ringW * 0.65F), radius * 0.91F, 36,
+                accent, alpha * 0.72F);
+
+        // 2. 外圈旋转六边形冰晶结界框
+        float rotOuter = t * Mth.TWO_PI * 0.22F;
+        float hexW = Mth.clamp(radius * 0.035F, 0.04F, 0.13F);
+        drawPolygonFrame(m, vc, 0.08F, radius * 0.89F, hexW, 6, rotOuter, primary, alpha * 0.76F);
+
+        // 3. 主六角树枝状晶雪（缓旋）+ 阵心反向精巧雪花核
+        drawSnowflakeXZ(m, vc, 0.095F, radius * 0.86F, rotOuter, primary, alpha * 0.88F * pulse);
+        drawSnowflakeXZ(m, vc, 0.115F, radius * 0.44F, -rotOuter * 1.65F + Mth.PI / 6.0F,
+                accent, alpha * 0.92F);
+
+        // 4. 六枚雪花尖端漂浮的冰晶四芒星
+        float starSize = Mth.clamp(radius * 0.095F, 0.14F, 0.58F);
+        for (int i = 0; i < 6; i++) {
+            float ang = rotOuter + i * (Mth.TWO_PI / 6.0F);
+            float sx = Mth.cos(ang) * radius * 0.87F;
+            float sz = Mth.sin(ang) * radius * 0.87F;
+            float sy = 0.24F + 0.22F * (0.5F + 0.5F * Mth.sin(t * Mth.TWO_PI * 2.0F + i * 1.05F));
+            float twinkle = 0.65F + 0.35F * Mth.sin(t * Mth.TWO_PI * 4.0F + i * 1.6F);
+            drawStar3D(m, vc, sx, sy, sz, starSize * twinkle, starSize * 0.24F * twinkle,
+                    (i % 2 == 0) ? accent : primary, alpha * 0.88F * twinkle);
+        }
+
+        // 5. 可选：寒雾冰幕与升腾雪环
+        if (veilHeight > 0.15F) {
+            float curtainR = Mth.lerp(t, radius * 0.96F, radius * 0.86F);
+            drawCylinder(m, vc, 0.04F, veilHeight, curtainR, 24, primary,
+                    alpha * (0.14F + 0.12F * t), 0.0F);
+            for (int k = 0; k < 2; k++) {
+                float liftT = (t * 1.8F + k * 0.5F) % 1.0F;
+                float ly = 0.25F + liftT * veilHeight * 0.78F;
+                float lr = radius * (0.72F - liftT * 0.24F);
+                drawPolygonFrame(m, vc, ly, lr, hexW * 0.85F, 6,
+                        (k == 0 ? 1.0F : -1.0F) * rotOuter * 2.2F,
+                        k == 0 ? accent : primary, alpha * (1.0F - liftT) * 0.68F);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 15. 烈焰日冕法阵（昼形态日冕光环 / 陨石预警 / 太阳风暴）
+
+    /**
+     * paramA = 日冕半径, paramB = 烈焰光柱高度（<= 0.15 则仅画地面日冕火阵）
+     */
+    private static void renderSolarSigil(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float radius = Math.max(0.75F, inst.paramA);
+        float flameHeight = inst.paramB;
+        float fadeIn = Mth.clamp(t * 5.5F, 0.0F, 1.0F);
+        float fadeOut = t > 0.82F ? Mth.clamp((1.0F - t) / 0.18F, 0.0F, 1.0F) : 1.0F;
+        float flicker = 0.82F + 0.18F * Mth.sin(t * Mth.TWO_PI * 5.0F);
+        float alpha = fadeIn * fadeOut;
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f m = ps.last().pose();
+
+        // 1. 地面炽热熔金底盘 + 烈焰双外环
+        float ringW = Mth.clamp(radius * 0.048F, 0.06F, 0.18F);
+        drawRing(m, vc, 0.03F, 0.0F, radius * 0.94F, 36, primary, alpha * (0.10F + 0.16F * t * t));
+        drawRing(m, vc, 0.06F, Math.max(0.05F, radius - ringW), radius, 40, primary, alpha * 0.90F * flicker);
+        drawRing(m, vc, 0.075F, Math.max(0.04F, radius * 0.86F - ringW * 0.65F), radius * 0.86F, 36,
+                accent, alpha * 0.82F);
+
+        // 2. 旋转十二芒日冕火焰轮（外延日珥火舌）
+        float spin = t * Mth.TWO_PI * 0.36F;
+        drawSolarCoronaXZ(m, vc, 0.095F, radius * 0.78F, radius * 1.12F, 12, spin,
+                primary, accent, alpha * 0.90F * flicker);
+
+        // 3. 阵心逆向旋转八芒日轮印（双交错正方形）
+        float innerW = Mth.clamp(radius * 0.038F, 0.045F, 0.14F);
+        drawPolygonFrame(m, vc, 0.11F, radius * 0.56F, innerW, 4, -spin * 1.4F, accent, alpha * 0.85F);
+        drawPolygonFrame(m, vc, 0.11F, radius * 0.56F, innerW, 4, -spin * 1.4F + Mth.PI * 0.25F,
+                primary, alpha * 0.82F);
+
+        // 4. 沿日冕外环跃动的 6 簇立体 3D 烈焰火舌
+        float tongueH = Mth.clamp(radius * 0.38F, 0.55F, 2.2F);
+        float tongueW = Mth.clamp(radius * 0.11F, 0.16F, 0.62F);
+        for (int i = 0; i < 6; i++) {
+            float ang = spin * 0.85F + i * (Mth.TWO_PI / 6.0F);
+            float fx = Mth.cos(ang) * radius * 0.88F;
+            float fz = Mth.sin(ang) * radius * 0.88F;
+            float wave = 0.72F + 0.34F * Mth.sin(t * Mth.TWO_PI * 4.0F + i * 1.25F);
+            drawVerticalFlameTongue(m, vc, fx, 0.06F, fz, tongueW, tongueH * wave,
+                    primary, accent, alpha * 0.78F);
+        }
+
+        // 5. 可选：冲天日冕烈焰柱与升腾火环
+        if (flameHeight > 0.15F) {
+            float beamR = Mth.lerp(t, radius * 0.26F, radius * 0.12F);
+            drawCylinder(m, vc, 0.05F, flameHeight, beamR * 1.35F, 12, primary,
+                    alpha * (0.28F + 0.44F * t), alpha * 0.04F);
+            drawCylinder(m, vc, 0.05F, flameHeight * 0.92F, beamR * 0.58F, 8, accent,
+                    alpha * (0.42F + 0.48F * t), 0.0F);
+            for (int k = 0; k < 2; k++) {
+                float liftT = (t * 2.2F + k * 0.5F) % 1.0F;
+                float ly = 0.20F + liftT * Math.min(flameHeight * 0.65F, 7.5F);
+                float lr = radius * (0.85F - liftT * 0.42F);
+                drawSegmentedRing(m, vc, ly, Math.max(0.05F, lr - 0.12F), lr, 10, 0.68F,
+                        spin * 2.0F + k * 1.4F, k == 0 ? accent : primary, alpha * (1.0F - liftT) * 0.75F);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 16. 3D 冰晶尖刺破土（夜形态冰刺突袭）
+
+    /**
+     * paramA = 底座半径（如 0.78）, paramB = 冰刺高度（如 2.4）
+     */
+    private static void renderIceSpike(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float baseR = Math.max(0.32F, inst.paramA);
+        float maxH = inst.paramB > 0.2F ? inst.paramB : 2.4F;
+        // 前 18% 急速破土刺出，随后晶莹定格并碎裂消散
+        float thrust = Mth.clamp(t / 0.18F, 0.0F, 1.0F);
+        float easeThrust = 1.0F - (1.0F - thrust) * (1.0F - thrust) * (1.0F - thrust);
+        float fadeOut = t > 0.58F ? Mth.clamp((1.0F - t) / 0.42F, 0.0F, 1.0F) : 1.0F;
+        float alpha = (0.35F + 0.65F * thrust) * fadeOut;
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f m = ps.last().pose();
+
+        float curH = maxH * easeThrust;
+        float curR = baseR * (0.65F + 0.35F * easeThrust) * (1.0F - 0.22F * Math.max(0.0F, t - 0.5F));
+
+        // 1. 地面爆发雪花裂环
+        float snowR = baseR * (1.15F + 0.95F * easeThrust);
+        drawSnowflakeXZ(m, vc, 0.06F, snowR, t * 0.9F, primary, alpha * 0.82F);
+        drawRing(m, vc, 0.09F, Math.max(0.04F, snowR * 0.85F - 0.12F), snowR * 0.95F, 24,
+                accent, alpha * 0.72F);
+
+        // 2. 主体六棱冰晶尖刺（外层冰青晶壳 + 内层霜白晶核）
+        drawCrystalSpire(m, vc, 0.0F, curH, curR * 0.56F, 6, 0.25F, primary, alpha * 0.84F, alpha * 0.95F);
+        drawCrystalSpire(m, vc, 0.0F, curH * 1.04F, curR * 0.28F, 6, 0.25F + Mth.PI / 6.0F,
+                accent, alpha * 0.95F, alpha);
+
+        // 3. 三根斜向破土的侧翼碎冰晶簇
+        for (int i = 0; i < 3; i++) {
+            ps.pushPose();
+            float yaw = i * 120.0F + 22.0F;
+            ps.mulPose(Axis.YP.rotationDegrees(yaw));
+            ps.translate(baseR * 0.32F, 0.0F, 0.0F);
+            ps.mulPose(Axis.ZP.rotationDegrees(-26.0F));
+            Matrix4f sm = ps.last().pose();
+            float sideH = curH * (0.48F + 0.08F * (i % 2));
+            float sideR = curR * 0.28F;
+            drawCrystalSpire(sm, vc, 0.0F, sideH, sideR, 5, i * 0.6F, primary, alpha * 0.76F, alpha * 0.90F);
+            drawCrystalSpire(sm, vc, 0.0F, sideH * 0.96F, sideR * 0.45F, 5, i * 0.6F, accent, alpha * 0.88F, alpha * 0.95F);
+            ps.popPose();
+        }
+
+        // 4. 冰刺尖端寒芒星闪
+        drawStar3D(m, vc, 0.0F, curH, 0.0F, baseR * 0.55F * easeThrust, baseR * 0.14F,
+                accent, alpha * 0.95F);
+    }
+
+    // ------------------------------------------------------------------ 17. 冰火交织双面共鸣爆发（形态切换 / 破防 / 闪现 / 死亡）
+
+    /**
+     * paramA = 爆发半径, paramB = 垂直双螺旋光柱高度（<= 0.15 则不画光柱）
+     * primaryColor = 烈焰色（昼）, secondaryColor = 霜雪色（夜）
+     */
+    private static void renderDualConvergence(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float maxR = Math.max(1.2F, inst.paramA);
+        float pillarH = inst.paramB;
+        float ease = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+        float r = maxR * (0.16F + 0.88F * ease);
+        float alpha = (1.0F - t) * (1.0F - t * 0.28F);
+
+        int fireCol = inst.primaryColor;
+        int frostCol = inst.secondaryColor;
+        Matrix4f baseM = ps.last().pose();
+
+        // 1. 地面双向交织阵：顺时针烈焰日冕 × 逆时针六角雪花
+        float rot = t * Mth.TWO_PI * 0.72F;
+        drawSolarCoronaXZ(baseM, vc, 0.10F, r * 0.72F, r * 1.06F, 12, rot,
+                fireCol, 0xFFF3C4, alpha * 0.86F);
+        drawSnowflakeXZ(baseM, vc, 0.13F, r * 0.92F, -rot * 1.15F, frostCol, alpha * 0.90F);
+
+        // 2. 双倾斜交叉立体环（火之日冕环 × 冰之晶雪环，如浑天仪般冰火缠绕）
+        ps.pushPose();
+        ps.translate(0.0F, Math.min(2.2F, maxR * 0.32F), 0.0F);
+        ps.mulPose(Axis.YP.rotationDegrees(t * 135.0F));
+        ps.mulPose(Axis.XP.rotationDegrees(42.0F));
+        drawSolarCoronaXY(ps.last().pose(), vc, 0.0F, 0.0F, 0.0F,
+                r * 0.56F, r * 0.76F, 12, t * 2.4F, fireCol, 0xFFF3C4, alpha * 0.84F);
+        ps.popPose();
+
+        ps.pushPose();
+        ps.translate(0.0F, Math.min(2.2F, maxR * 0.32F), 0.0F);
+        ps.mulPose(Axis.YP.rotationDegrees(-t * 135.0F + 90.0F));
+        ps.mulPose(Axis.XP.rotationDegrees(-42.0F));
+        drawSnowflakeXY(ps.last().pose(), vc, 0.0F, 0.0F, 0.0F,
+                r * 0.72F, -t * 2.2F, frostCol, alpha * 0.86F);
+        ps.popPose();
+
+        // 3. 冰火双螺旋升腾光带（火链与冰链交缠直冲天际）
+        float helixH = pillarH > 0.15F ? Math.min(pillarH * 0.85F, 12.0F) : Math.max(3.2F, maxR * 0.85F);
+        float helixR = Mth.clamp(maxR * 0.24F, 0.55F, 2.2F) * (1.0F - 0.35F * t);
+        float ribbonW = Mth.clamp(maxR * 0.055F, 0.10F, 0.32F) * (1.0F - 0.40F * t);
+        int segs = 14;
+        for (int strand = 0; strand < 2; strand++) {
+            int col = (strand == 0) ? fireCol : frostCol;
+            float basePhase = strand * Mth.PI + t * Mth.TWO_PI * 1.4F;
+            for (int i = 0; i < segs; i++) {
+                float u0 = i / (float) segs;
+                float u1 = (i + 1) / (float) segs;
+                float y0 = 0.15F + u0 * helixH * ease;
+                float y1 = 0.15F + u1 * helixH * ease;
+                float a0 = basePhase + u0 * Mth.TWO_PI * 1.6F;
+                float a1 = basePhase + u1 * Mth.TWO_PI * 1.6F;
+                float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+                float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+                float rIn = Math.max(0.08F, helixR - ribbonW);
+                float rOut = helixR + ribbonW;
+                putQuad(baseM, vc,
+                        c0 * rIn, y0, s0 * rIn,
+                        c0 * rOut, y0, s0 * rOut,
+                        c1 * rOut, y1, s1 * rOut,
+                        c1 * rIn, y1, s1 * rIn,
+                        col, alpha * (1.0F - u0 * 0.55F) * 0.82F);
+            }
+        }
+
+        // 4. 可选：中央冰火共鸣能量柱
+        if (pillarH > 0.15F) {
+            float env = t < 0.16F ? (t / 0.16F) : (1.0F - (t - 0.16F) / 0.84F);
+            float easeEnv = env * env;
+            float beamR = Mth.clamp(maxR * 0.16F, 0.24F, 1.4F) * (1.0F - 0.48F * t);
+            drawCylinder(baseM, vc, 0.0F, pillarH, beamR * 1.48F, 12, fireCol, 0.52F * easeEnv, 0.04F * easeEnv);
+            drawCylinder(baseM, vc, 0.0F, pillarH * 1.05F, beamR * 0.86F, 10, frostCol, 0.72F * easeEnv, 0.10F * easeEnv);
+            drawCylinder(baseM, vc, 0.0F, pillarH * 1.08F, beamR * 0.36F, 8, 0xFFFFFF, 0.92F * easeEnv, 0.16F * easeEnv);
+        }
+    }
+
+    // ------------------------------------------------------------------ 18. 3D 高压蒸汽喷柱（蒸汽喷发 / 锅炉泄压）
+
+    /**
+     * paramA = 喷口半径（如 1.35）, paramB = 蒸汽柱高度（如 9.5）
+     * primaryColor = 蒸汽主色, secondaryColor = 机械阀口/压力环辅助色
+     */
+    private static void renderSteamGeyser(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float baseR = Math.max(0.45F, inst.paramA);
+        float maxH = inst.paramB > 0.5F ? inst.paramB : 8.5F;
+        // 前 15% 高压急喷冲顶，中段稳态狂喷，末段 32% 平滑泄压消散
+        float thrust = Mth.clamp(t / 0.15F, 0.0F, 1.0F);
+        float easeThrust = 1.0F - (1.0F - thrust) * (1.0F - thrust) * (1.0F - thrust);
+        float fadeOut = t > 0.68F ? Mth.clamp((1.0F - t) / 0.32F, 0.0F, 1.0F) : 1.0F;
+        float alpha = (0.35F + 0.65F * thrust) * fadeOut;
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int steamCol = inst.primaryColor;
+        int valveCol = inst.secondaryColor;
+        Matrix4f m = ps.last().pose();
+        float curH = maxH * easeThrust;
+
+        // 1. 地面高压机械喷口齿轮阀环（高速旋转 + 喷口底晕）
+        float valveSpin = t * Mth.TWO_PI * 1.6F;
+        drawGearXZ(m, vc, 0.08F, baseR * 0.64F, baseR * 0.88F, baseR * 0.18F,
+                8, 0, valveSpin, valveCol, alpha * 0.85F);
+        drawRing(m, vc, 0.05F, 0.0F, baseR * 0.84F, 24, steamCol, alpha * 0.32F);
+
+        // 2. 双层垂直高压蒸汽柱（外层翻涌雾罩 + 内层白热核心射流）
+        float flutter = 1.0F + 0.08F * Mth.sin(t * Mth.TWO_PI * 7.0F);
+        float outerR = baseR * (0.58F + 0.24F * t) * flutter;
+        float coreR = baseR * (0.28F - 0.08F * t) * flutter;
+        drawCylinder(m, vc, 0.05F, curH, outerR, 14, steamCol, alpha * 0.42F, alpha * 0.06F);
+        drawCylinder(m, vc, 0.05F, curH * 1.04F, Math.max(0.12F, coreR), 10, 0xFFFFFF, alpha * 0.72F, alpha * 0.12F);
+
+        // 3. 双螺旋上升紊流蒸汽带（视觉上强化向上猛冲的高压流体感）
+        int segs = 12;
+        float helixR = baseR * (0.48F + 0.28F * t);
+        float ribbonW = Math.max(0.10F, baseR * 0.16F) * (1.0F - t * 0.35F);
+        for (int strand = 0; strand < 2; strand++) {
+            int col = (strand == 0) ? steamCol : valveCol;
+            float phase = strand * Mth.PI - t * Mth.TWO_PI * 2.4F;
+            for (int i = 0; i < segs; i++) {
+                float u0 = i / (float) segs;
+                float u1 = (i + 1) / (float) segs;
+                float y0 = 0.12F + u0 * curH;
+                float y1 = 0.12F + u1 * curH;
+                float r0 = helixR * (0.72F + 0.55F * u0);
+                float r1 = helixR * (0.72F + 0.55F * u1);
+                float a0 = phase + u0 * Mth.TWO_PI * 1.5F;
+                float a1 = phase + u1 * Mth.TWO_PI * 1.5F;
+                float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+                float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+                putQuad(m, vc,
+                        c0 * Math.max(0.05F, r0 - ribbonW), y0, s0 * Math.max(0.05F, r0 - ribbonW),
+                        c0 * (r0 + ribbonW), y0, s0 * (r0 + ribbonW),
+                        c1 * (r1 + ribbonW), y1, s1 * (r1 + ribbonW),
+                        c1 * Math.max(0.05F, r1 - ribbonW), y1, s1 * Math.max(0.05F, r1 - ribbonW),
+                        col, alpha * (1.0F - u0 * 0.65F) * 0.55F);
+            }
+        }
+
+        // 4. 三道沿气柱疾升的高压马赫冲击环
+        for (int k = 0; k < 3; k++) {
+            float ringT = (t * 2.6F + k / 3.0F) % 1.0F;
+            float ry = 0.25F + ringT * curH * 0.92F;
+            float rr = baseR * (0.62F + 0.72F * ringT);
+            float rw = Math.max(0.08F, baseR * 0.16F * (1.0F - ringT * 0.45F));
+            drawRing(m, vc, ry, Math.max(0.05F, rr - rw), rr, 24,
+                    k == 0 ? 0xFFFFFF : steamCol, alpha * (1.0F - ringT) * 0.80F);
+        }
+
+        // 5. 顶冠翻卷扩张蒸汽云环
+        if (curH > 1.0F) {
+            float capR = baseR * (0.85F + 1.05F * easeThrust * (0.55F + 0.45F * t));
+            drawSegmentedRing(m, vc, curH * 0.94F, Math.max(0.10F, capR - baseR * 0.34F), capR,
+                    10, 0.72F, -valveSpin * 0.6F, steamCol, alpha * 0.58F);
+        }
+    }
+
+    // ------------------------------------------------------------------ 19. 3D 熔炉锻锤裂地火环（熔岩拳 / 熔渣 / 地震踏 / 过载）
+
+    /**
+     * paramA = 冲击裂地半径, paramB = 烈焰火舌高度
+     * primaryColor = 熔岩烈焰色, secondaryColor = 锻造黄铜/机械齿环色
+     */
+    private static void renderForgeCrater(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float maxR = Math.max(1.2F, inst.paramA);
+        float flameH = inst.paramB > 0.2F ? inst.paramB : 2.6F;
+        float ease = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+        float curR = maxR * (0.22F + 0.80F * ease);
+        float alpha = (1.0F - t) * (1.0F - t * 0.28F);
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int magmaCol = inst.primaryColor;
+        int brassCol = inst.secondaryColor;
+        Matrix4f m = ps.last().pose();
+
+        // 1. 地面炽热熔岩核心池 + 外缘熔渣热环
+        drawRing(m, vc, 0.04F, 0.0F, curR * 0.72F, 28, magmaCol, alpha * 0.28F);
+        drawRing(m, vc, 0.07F, Math.max(0.06F, curR - Math.max(0.20F, maxR * 0.08F)), curR, 36,
+                magmaCol, alpha * 0.86F);
+
+        // 2. 重型锻造黄铜机械齿环贴地扩散（体现工业巨像重击质感）
+        drawGearXZ(m, vc, 0.11F, curR * 0.76F, curR * 0.90F, curR * 0.11F,
+                12, 0, t * Mth.TWO_PI * 0.45F, brassCol, alpha * 0.88F);
+
+        // 3. 8 道放射状锯齿熔岩地裂纹（由中心急速撕裂至边缘，带白热芯线）
+        float crackW = Mth.clamp(maxR * 0.032F, 0.05F, 0.16F) * (1.0F - t * 0.35F);
+        for (int i = 0; i < 8; i++) {
+            float baseAng = i * (Mth.TWO_PI / 8.0F) + 0.18F;
+            float bendAng = baseAng + ((i % 2 == 0) ? 0.14F : -0.14F);
+            float midR = curR * 0.52F;
+            float tipR = curR * (i % 2 == 0 ? 1.06F : 0.88F);
+            float mx = Mth.cos(bendAng) * midR;
+            float mz = Mth.sin(bendAng) * midR;
+            float tx = Mth.cos(baseAng) * tipR;
+            float tz = Mth.sin(baseAng) * tipR;
+            drawLineBarXZ(m, vc, 0.09F, 0.0F, 0.0F, mx, mz, crackW * 1.25F, magmaCol, alpha * 0.92F);
+            drawLineBarXZ(m, vc, 0.09F, mx, mz, tx, tz, crackW * 0.85F, magmaCol, alpha * 0.85F);
+            drawLineBarXZ(m, vc, 0.12F, 0.0F, 0.0F, mx, mz, crackW * 0.48F, 0xFFF4D2, alpha * 0.95F);
+        }
+
+        // 4. 沿裂地外缘冲起的 8 簇立体 3D 熔火火舌（先冲高后回落）
+        float flameEnv = t < 0.25F ? (t / 0.25F) : (1.0F - (t - 0.25F) / 0.75F);
+        float tongueH = flameH * (0.35F + 0.65F * flameEnv);
+        float tongueW = Mth.clamp(maxR * 0.085F, 0.18F, 0.68F) * (1.0F - t * 0.30F);
+        if (tongueH > 0.12F) {
+            for (int i = 0; i < 8; i++) {
+                float ang = i * (Mth.TWO_PI / 8.0F) + t * 0.35F;
+                float fr = curR * ((i % 2 == 0) ? 0.86F : 0.62F);
+                float wave = 0.75F + 0.25F * Mth.sin(t * Mth.TWO_PI * 3.5F + i * 1.1F);
+                drawVerticalFlameTongue(m, vc, Mth.cos(ang) * fr, 0.06F, Mth.sin(ang) * fr,
+                        tongueW, tongueH * wave, magmaCol, 0xFFF4D2, alpha * 0.85F);
+            }
+        }
+
+        // 5. 升腾的高压热浪蒸汽分段环
+        float steamY = 0.18F + ease * Math.min(2.6F, flameH * 0.78F);
+        float steamR = curR * 0.94F;
+        drawSegmentedRing(m, vc, steamY, Math.max(0.08F, steamR - Math.max(0.16F, maxR * 0.06F)), steamR,
+                12, 0.66F, -t * Mth.TWO_PI * 0.65F, 0xEEF6FA, alpha * 0.56F);
+    }
+
+    // ------------------------------------------------------------------ 20. 3D 奇幻云环法阵（云爆弹预警 / 唤鳐云门 / 俯冲信标）
+
+    /**
+     * paramA = 云阵半径, paramB = 天幕云帘高度（<= 0.15 则仅画水平云瓣花环与漂浮云朵）
+     */
+    private static void renderCloudSigil(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float radius = Math.max(0.75F, inst.paramA);
+        float veilHeight = inst.paramB;
+        float fadeIn = Mth.clamp(t * 5.0F, 0.0F, 1.0F);
+        float fadeOut = t > 0.84F ? Mth.clamp((1.0F - t) / 0.16F, 0.0F, 1.0F) : 1.0F;
+        float pulse = 0.82F + 0.18F * Mth.sin(t * Mth.TWO_PI * 2.5F);
+        float alpha = fadeIn * fadeOut;
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f m = ps.last().pose();
+
+        // 1. 柔和云雾底盘（临近引爆微微亮起）
+        drawRing(m, vc, 0.04F, 0.0F, radius * 0.94F, 36, primary, alpha * (0.09F + 0.14F * t * t));
+
+        // 2. 外层蓬松云瓣花环（10 瓣柔滑积云轮廓缓慢旋转）
+        float outerRot = t * Mth.TWO_PI * 0.28F;
+        float lobeAmp = Mth.clamp(radius * 0.14F, 0.16F, 0.72F);
+        float bandW = Mth.clamp(radius * 0.11F, 0.12F, 0.48F);
+        drawCloudWreathXZ(m, vc, 0.08F, radius * 0.90F, lobeAmp, 10, bandW, outerRot, primary, alpha * 0.78F * pulse);
+        drawCloudWreathXZ(m, vc, 0.10F, radius * 0.86F, lobeAmp * 0.65F, 10, bandW * 0.45F,
+                outerRot + 0.12F, 0xFFFFFF, alpha * 0.62F);
+
+        // 3. 倒计时向内收缩的虹彩云丝环
+        float innerR = Mth.lerp(t, radius * 0.88F, Math.max(0.22F, radius * 0.14F));
+        drawCloudWreathXZ(m, vc, 0.12F, innerR, lobeAmp * 0.45F, 8, Math.max(0.08F, bandW * 0.42F),
+                -t * Mth.TWO_PI * 0.55F, accent, alpha * 0.86F);
+
+        // 4. 环绕外缘轻盈起伏的 6 朵立体奇幻小云团 + 闪烁四芒星
+        float puffR = Mth.clamp(radius * 0.16F, 0.22F, 0.76F) * (0.78F + 0.22F * pulse);
+        float starR = Mth.clamp(radius * 0.09F, 0.14F, 0.42F);
+        for (int i = 0; i < 6; i++) {
+            float ang = outerRot * 0.85F + i * (Mth.TWO_PI / 6.0F);
+            float dist = radius * 0.92F;
+            float cx = Mth.cos(ang) * dist;
+            float cz = Mth.sin(ang) * dist;
+            float bobY = 0.28F + 0.26F * (0.5F + 0.5F * Mth.sin(t * Mth.TWO_PI * 2.0F + i * 1.05F));
+            drawCloudPuff3D(m, vc, cx, bobY, cz, puffR, (i % 2 == 0) ? primary : accent, 0xFFFFFF, alpha * 0.66F);
+
+            float starAng = ang + (Mth.PI / 6.0F);
+            float starY = 0.36F + 0.30F * (0.5F + 0.5F * Mth.cos(t * Mth.TWO_PI * 2.5F + i * 1.4F));
+            float twinkle = 0.65F + 0.35F * Mth.sin(t * Mth.TWO_PI * 4.0F + i * 1.7F);
+            drawStar3D(m, vc, Mth.cos(starAng) * radius * 0.72F, starY, Mth.sin(starAng) * radius * 0.72F,
+                    starR * twinkle, starR * 0.24F * twinkle, (i % 2 == 0) ? 0xFFF7D6 : accent, alpha * 0.88F * twinkle);
+        }
+
+        // 5. 可选：柔光天幕云柱与双股螺旋上升风带
+        if (veilHeight > 0.15F) {
+            float curtainR = Mth.lerp(t, radius * 0.86F, radius * 0.52F);
+            drawCylinder(m, vc, 0.05F, veilHeight, curtainR, 20, primary,
+                    alpha * (0.14F + 0.14F * t), 0.0F);
+            drawCylinder(m, vc, 0.05F, veilHeight * 1.08F, Math.max(0.18F, curtainR * 0.32F), 10, accent,
+                    alpha * (0.18F + 0.22F * t), 0.0F);
+
+            int helixSegs = 12;
+            float ribbonHalfW = Mth.clamp(radius * 0.06F, 0.08F, 0.24F);
+            for (int strand = 0; strand < 2; strand++) {
+                int col = (strand == 0) ? 0xFFFFFF : accent;
+                float phase = strand * Mth.PI + t * Mth.TWO_PI * 1.2F;
+                for (int i = 0; i < helixSegs; i++) {
+                    float u0 = i / (float) helixSegs;
+                    float u1 = (i + 1) / (float) helixSegs;
+                    float y0 = 0.12F + u0 * veilHeight;
+                    float y1 = 0.12F + u1 * veilHeight;
+                    float r0 = curtainR * (0.95F - 0.38F * u0);
+                    float r1 = curtainR * (0.95F - 0.38F * u1);
+                    float a0 = phase + u0 * Mth.TWO_PI * 1.15F;
+                    float a1 = phase + u1 * Mth.TWO_PI * 1.15F;
+                    float segAlpha = alpha * (1.0F - u0 * 0.82F) * 0.52F;
+                    putQuad(m, vc,
+                            Mth.cos(a0) * r0, y0 - ribbonHalfW, Mth.sin(a0) * r0,
+                            Mth.cos(a0) * r0, y0 + ribbonHalfW, Mth.sin(a0) * r0,
+                            Mth.cos(a1) * r1, y1 + ribbonHalfW, Mth.sin(a1) * r1,
+                            Mth.cos(a1) * r1, y1 - ribbonHalfW, Mth.sin(a1) * r1,
+                            col, segAlpha);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 21. 3D 奇幻云瀑绽放（云爆弹 / 转阶段 / 俯冲落地 / 碎甲）
+
+    /**
+     * paramA = 爆发半径, paramB = 升腾云冠高度（<= 0.15 则不绘制中央云柱）
+     */
+    private static void renderCloudBurst(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float maxR = Math.max(1.0F, inst.paramA);
+        float plumeH = inst.paramB;
+        float ease = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+        float r = maxR * (0.16F + 0.88F * ease);
+        float alpha = (1.0F - t) * (1.0F - t * 0.26F);
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f baseM = ps.last().pose();
+
+        // 1. 双层蓬松扩散云浪花环（主云白 + 虹彩内环）
+        float lobeAmp = Math.max(0.24F, maxR * 0.13F * (1.0F - t * 0.30F));
+        float bandW = Math.max(0.22F, maxR * 0.12F * (1.0F - t * 0.42F));
+        drawCloudWreathXZ(baseM, vc, 0.10F, r * 0.90F, lobeAmp, 12, bandW,
+                t * 1.15F, primary, alpha * 0.78F);
+        drawCloudWreathXZ(baseM, vc, 0.15F, r * 0.74F, lobeAmp * 0.75F, 10, bandW * 0.65F,
+                -t * 1.55F, accent, alpha * 0.82F);
+
+        // 2. 双倾斜柔光虹彩云轨光环（天空鲸梦幻光晕）
+        for (int i = 0; i < 2; i++) {
+            ps.pushPose();
+            ps.translate(0.0F, Math.min(1.6F, maxR * 0.24F) * ease, 0.0F);
+            ps.mulPose(Axis.YP.rotationDegrees((i == 0 ? 1.0F : -1.0F) * t * 90.0F + i * 65.0F));
+            ps.mulPose(Axis.XP.rotationDegrees(i == 0 ? 24.0F : -24.0F));
+            float orbR = r * (0.82F - i * 0.14F);
+            drawCloudWreathXZ(ps.last().pose(), vc, 0.0F, orbR, lobeAmp * 0.45F, 8, bandW * 0.40F,
+                    t * 0.8F, (i == 0) ? 0xFFFFFF : accent, alpha * 0.56F);
+            ps.popPose();
+        }
+
+        // 3. 双层立体翻涌积云朵（底层向外翻滚 + 顶层轻盈升腾成云冠）
+        float puffScale = Mth.clamp(maxR * 0.22F, 0.32F, 1.35F) * (0.55F + 0.65F * ease) * (1.0F - t * 0.22F);
+        for (int i = 0; i < 8; i++) {
+            float ang = i * (Mth.TWO_PI / 8.0F) + t * 0.45F;
+            float dist = r * (0.56F + 0.26F * (i % 2));
+            float cy = 0.35F + (0.55F + (i % 2) * 0.48F) * ease * Math.min(2.8F, maxR * 0.42F);
+            int col = (i % 2 == 0) ? primary : accent;
+            drawCloudPuff3D(baseM, vc, Mth.cos(ang) * dist, cy, Mth.sin(ang) * dist,
+                    puffScale * (i % 2 == 0 ? 1.0F : 0.82F), col, 0xFFFFFF, alpha * 0.70F);
+        }
+        // 中央升腾的主云团花冠
+        float crownY = 0.55F + ease * Math.min(3.8F, Math.max(1.5F, plumeH * 0.55F));
+        drawCloudPuff3D(baseM, vc, 0.0F, crownY, 0.0F, puffScale * 1.25F, primary, 0xFFFFFF, alpha * 0.76F);
+
+        // 4. 8 颗向外轻盈绽放的四芒星辉
+        float starScale = Mth.clamp(maxR * 0.10F, 0.18F, 0.68F) * (1.0F - t * 0.32F);
+        for (int i = 0; i < 8; i++) {
+            float ang = i * (Mth.TWO_PI / 8.0F) + 0.39F + t * 1.1F;
+            float dist = r * (0.68F + 0.32F * (i % 2));
+            float sy = 0.60F + (1.0F + (i % 3) * 0.55F) * ease * Math.min(3.0F, maxR * 0.40F);
+            drawStar3D(baseM, vc, Mth.cos(ang) * dist, sy, Mth.sin(ang) * dist,
+                    starScale, starScale * 0.25F, (i % 2 == 0) ? 0xFFF7D6 : accent, alpha * 0.90F);
+        }
+
+        // 5. 可选：柔光上升积云柱（用于云爆弹/转阶段升天云柱）
+        if (plumeH > 0.15F) {
+            float env = t < 0.20F ? (t / 0.20F) : (1.0F - (t - 0.20F) / 0.80F);
+            float easeEnv = env * env;
+            float colR = Mth.clamp(maxR * 0.28F, 0.45F, 2.4F) * (0.75F + 0.45F * ease) * (1.0F - 0.35F * t);
+            drawCylinder(baseM, vc, 0.0F, plumeH * (0.45F + 0.55F * ease), colR * 1.25F, 16, primary,
+                    0.34F * easeEnv, 0.04F * easeEnv);
+            drawCylinder(baseM, vc, 0.0F, plumeH * (0.50F + 0.55F * ease), colR * 0.55F, 12, accent,
+                    0.62F * easeEnv, 0.10F * easeEnv);
+        }
+    }
+
+    // ------------------------------------------------------------------ 22. 3D 穿云流光云轨（云鲸俯冲滑翔尾流）
+
+    /**
+     * paramA/B/C = (endX - startX, endY - startY, endZ - startZ)
+     */
+    private static void renderCloudWake(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float dx = inst.paramA;
+        float dy = inst.paramB;
+        float dz = inst.paramC;
+        float len = Mth.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 0.08F) {
+            return;
+        }
+        float alpha = (1.0F - t) * (1.0F - t * 0.30F);
+        if (alpha <= 0.015F) {
+            return;
+        }
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+
+        float nx = dx / len;
+        float ny = dy / len;
+        float nz = dz / len;
+        ps.pushPose();
+        Quaternionf rot;
+        if (ny < -0.9995F) {
+            rot = new Quaternionf().rotationX(Mth.PI);
+        } else {
+            rot = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), new Vector3f(nx, ny, nz));
+        }
+        ps.mulPose(rot);
+        Matrix4f m = ps.last().pose();
+
+        // 1. 十字交叉柔光穿云风带（宽阔优雅的鲸影流光）
+        float outerW = (1.15F + 0.45F * t) * (1.0F - t * 0.45F);
+        float coreW = outerW * 0.38F;
+        putQuad(m, vc,
+                -outerW * 0.72F, 0.0F, 0.0F, outerW * 0.72F, 0.0F, 0.0F,
+                outerW, len, 0.0F, -outerW, len, 0.0F, primary, alpha * 0.30F);
+        putQuad(m, vc,
+                -coreW * 0.72F, 0.0F, 0.0F, coreW * 0.72F, 0.0F, 0.0F,
+                coreW, len, 0.0F, -coreW, len, 0.0F, 0xFFFFFF, alpha * 0.66F);
+        putQuad(m, vc,
+                0.0F, 0.0F, -outerW * 0.72F, 0.0F, 0.0F, outerW * 0.72F,
+                0.0F, len, outerW, 0.0F, len, -outerW, accent, alpha * 0.28F);
+        putQuad(m, vc,
+                0.0F, 0.0F, -coreW * 0.72F, 0.0F, 0.0F, coreW * 0.72F,
+                0.0F, len, coreW, 0.0F, len, -coreW, 0xFFFFFF, alpha * 0.62F);
+
+        // 2. 双螺旋虹彩云丝（沿滑翔方向盘旋绽放）
+        int helixSegs = 8;
+        float helixR = (1.15F + 0.85F * t) * (1.0F - t * 0.15F);
+        float ribbonHalfW = 0.22F * (1.0F - t * 0.40F);
+        for (int strand = 0; strand < 2; strand++) {
+            int col = (strand == 0) ? primary : accent;
+            float basePhase = strand * Mth.PI + t * 3.8F;
+            for (int i = 0; i < helixSegs; i++) {
+                float u0 = i / (float) helixSegs;
+                float u1 = (i + 1) / (float) helixSegs;
+                float y0 = u0 * len;
+                float y1 = u1 * len;
+                float a0 = basePhase + u0 * Mth.PI * 1.25F;
+                float a1 = basePhase + u1 * Mth.PI * 1.25F;
+                float rIn = Math.max(0.10F, helixR - ribbonHalfW);
+                float rOut = helixR + ribbonHalfW;
+                putQuad(m, vc,
+                        Mth.cos(a0) * rIn, y0, Mth.sin(a0) * rIn,
+                        Mth.cos(a0) * rOut, y0, Mth.sin(a0) * rOut,
+                        Mth.cos(a1) * rOut, y1, Mth.sin(a1) * rOut,
+                        Mth.cos(a1) * rIn, y1, Mth.sin(a1) * rIn,
+                        col, alpha * 0.58F);
+            }
+        }
+
+        // 3. 垂直于飞行方向的蓬松穿云音爆云环（XZ 平面即垂直于 +Y 滑翔轴）
+        float ease = 1.0F - (1.0F - t) * (1.0F - t);
+        int ringCount = len >= 2.2F ? 2 : 1;
+        for (int k = 0; k < ringCount; k++) {
+            float ry = (ringCount == 1) ? len * 0.5F : len * (0.28F + k * 0.46F);
+            float baseR = (1.35F + 1.55F * ease) * (k == 0 ? 1.0F : 0.82F);
+            float spin = (k == 0 ? 1.0F : -1.0F) * (t * Mth.TWO_PI * 0.55F + k * 0.9F);
+            drawCloudWreathXZ(m, vc, ry, baseR, 0.34F * (1.0F - t * 0.3F), 9, 0.30F * (1.0F - t * 0.4F),
+                    spin, (k == 0) ? primary : accent, alpha * 0.72F);
+        }
+
+        ps.popPose();
+    }
+
+    // ------------------------------------------------------------------ 23. 3D 奇幻云浪尾扫弧光
+
+    /**
+     * paramA = 扫击朝向 Yaw（度，MC 体系 0 朝 +Z）, paramB = 弧光半径, paramC = 张角（度）
+     */
+    private static void renderCloudGaleArc(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float yawDeg = inst.paramA;
+        float radius = Math.max(1.8F, inst.paramB);
+        float arcDeg = inst.paramC > 15.0F ? inst.paramC : 165.0F;
+        float alpha = (1.0F - t) * (1.0F - t * 0.28F);
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        ps.mulPose(Axis.YP.rotationDegrees(-yawDeg));
+        ps.mulPose(Axis.ZP.rotationDegrees(9.0F)); // 优雅微倾的鲸尾甩动平面
+
+        Matrix4f m = ps.last().pose();
+        int segs = 28;
+        float halfSpan = (float) Math.toRadians(arcDeg * 0.5F);
+        float sweepHead = Mth.lerp(Mth.clamp(t * 2.1F, 0.0F, 1.0F), -halfSpan, halfSpan);
+        float sweepTail = Mth.lerp(Mth.clamp((t - 0.14F) / 0.86F, 0.0F, 1.0F), -halfSpan, halfSpan * 0.65F);
+        float curR = radius * (0.86F + 0.36F * (1.0F - (1.0F - t) * (1.0F - t)));
+
+        if (sweepHead <= sweepTail + 0.02F) {
+            return;
+        }
+
+        for (int i = 0; i < segs; i++) {
+            float f0 = i / (float) segs;
+            float f1 = (i + 1) / (float) segs;
+            float a0 = Mth.lerp(f0, sweepTail, sweepHead);
+            float a1 = Mth.lerp(f1, sweepTail, sweepHead);
+            // 云瓣波浪外缘：用 abs(sin) 在新月主弧外雕出蓬松云浪起伏
+            float env0 = Mth.sin(f0 * Mth.PI);
+            float env1 = Mth.sin(f1 * Mth.PI);
+            float scall0 = 0.28F * Math.abs(Mth.sin(f0 * Mth.PI * 7.0F)) * env0;
+            float scall1 = 0.28F * Math.abs(Mth.sin(f1 * Mth.PI * 7.0F)) * env1;
+            float w0 = env0 * (1.35F + 0.45F * t) * (1.0F - t * 0.30F);
+            float w1 = env1 * (1.35F + 0.45F * t) * (1.0F - t * 0.30F);
+            float rOut0 = curR + scall0;
+            float rOut1 = curR + scall1;
+            float rIn0 = Math.max(0.25F, curR - w0);
+            float rIn1 = Math.max(0.25F, curR - w1);
+
+            float s0 = Mth.sin(a0), c0 = Mth.cos(a0);
+            float s1 = Mth.sin(a1), c1 = Mth.cos(a1);
+            float midEnv = Mth.sin(((f0 + f1) * 0.5F) * Mth.PI);
+
+            // 主体蓬松云浪带
+            putQuad(m, vc,
+                    s0 * rIn0, 0.0F, c0 * rIn0,
+                    s0 * rOut0, 0.0F, c0 * rOut0,
+                    s1 * rOut1, 0.0F, c1 * rOut1,
+                    s1 * rIn1, 0.0F, c1 * rIn1,
+                    inst.primaryColor, alpha * 0.72F * midEnv);
+
+            // 前缘虹彩风刃高亮线
+            float cw0 = w0 * 0.34F;
+            float cw1 = w1 * 0.34F;
+            putQuad(m, vc,
+                    s0 * (rOut0 - cw0), 0.06F, c0 * (rOut0 - cw0),
+                    s0 * (rOut0 + 0.08F), 0.06F, c0 * (rOut0 + 0.08F),
+                    s1 * (rOut1 + 0.08F), 0.06F, c1 * (rOut1 + 0.08F),
+                    s1 * (rOut1 - cw1), 0.06F, c1 * (rOut1 - cw1),
+                    inst.secondaryColor, alpha * 0.90F * midEnv);
+        }
+
+        // 沿弧线尾流翻涌的 5 朵立体奇幻云团 + 闪烁星芒
+        float puffR = Mth.clamp(radius * 0.14F, 0.34F, 0.85F) * (1.0F - t * 0.25F);
+        for (int k = 0; k < 5; k++) {
+            float u = (k + 0.5F) / 5.0F;
+            float ang = Mth.lerp(u, sweepTail, sweepHead);
+            float pr = curR * (0.86F + 0.10F * (k % 2));
+            float px = Mth.sin(ang) * pr;
+            float pz = Mth.cos(ang) * pr;
+            float py = 0.18F * Mth.sin(u * Mth.PI) + t * 0.45F;
+            drawCloudPuff3D(m, vc, px, py, pz, puffR * (0.75F + 0.35F * Mth.sin(u * Mth.PI)),
+                    (k % 2 == 0) ? inst.primaryColor : inst.secondaryColor, 0xFFFFFF, alpha * 0.68F);
+            drawStar3D(m, vc, Mth.sin(ang) * (curR + 0.28F), py + 0.22F, Mth.cos(ang) * (curR + 0.28F),
+                    0.34F * (1.0F - t * 0.4F), 0.09F, 0xFFF7D6, alpha * 0.88F);
+        }
+    }
+
+    // ------------------------------------------------------------------ 24. 3D 毒酸蚀阵（预警 / 结茧 / 酸位 / 召唤）
+
+    /**
+     * paramA = 蚀阵半径, paramB = 毒雾垂幕高度（<= 0.15 则仅画地面酸液蚀阵）
+     */
+    private static void renderAcidSigil(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float radius = Math.max(0.75F, inst.paramA);
+        float veilHeight = inst.paramB;
+        float fadeIn = Mth.clamp(t * 5.0F, 0.0F, 1.0F);
+        float fadeOut = t > 0.82F ? Mth.clamp((1.0F - t) / 0.18F, 0.0F, 1.0F) : 1.0F;
+        float pulse = 0.78F + 0.22F * Mth.sin(t * Mth.TWO_PI * 3.0F);
+        float alpha = fadeIn * fadeOut;
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f m = ps.last().pose();
+
+        // 1. 地面半透明腐蚀液底盘（随前摇蓄能逐渐明亮）
+        drawRing(m, vc, 0.03F, 0.0F, radius * 0.96F, 36, primary, alpha * (0.08F + 0.15F * t));
+
+        // 2. 外圈波浪液态酸蚀环（双层紫绿交错流动）
+        float waveAmp = Mth.clamp(radius * 0.055F, 0.06F, 0.38F);
+        float bandW = Mth.clamp(radius * 0.055F, 0.06F, 0.30F);
+        float flow = t * Mth.TWO_PI * 1.1F;
+        drawAcidCausticRingXZ(m, vc, 0.06F, radius * 0.94F, waveAmp, 8, bandW, flow, primary, alpha * 0.88F * pulse);
+        drawAcidCausticRingXZ(m, vc, 0.08F, radius * 0.85F, waveAmp * 0.75F, 6, bandW * 0.72F, -flow * 1.35F,
+                accent, alpha * 0.78F);
+
+        // 3. 随前摇向阵心收紧的倒计时蚀环（清晰提示触发时机）
+        float innerR = Mth.lerp(t, radius * 0.82F, Math.max(0.20F, radius * 0.16F));
+        drawAcidCausticRingXZ(m, vc, 0.10F, innerR, waveAmp * 0.50F, 6, bandW * 0.58F, flow * 1.7F,
+                accent, alpha * 0.90F);
+
+        // 4. 六瓣毒莲几何印记（反向双六边形 + 6 片锐利毒莲瓣尖）
+        float lotusRot = t * Mth.TWO_PI * 0.38F;
+        float frameW = Mth.clamp(radius * 0.036F, 0.04F, 0.16F);
+        drawPolygonFrame(m, vc, 0.09F, radius * 0.74F, frameW, 6, lotusRot, primary, alpha * 0.76F);
+        drawPolygonFrame(m, vc, 0.09F, radius * 0.54F, frameW * 0.85F, 6, -lotusRot * 1.4F + Mth.PI / 6.0F,
+                accent, alpha * 0.74F);
+
+        for (int i = 0; i < 6; i++) {
+            float ang = lotusRot + i * (Mth.TWO_PI / 6.0F);
+            float baseR = radius * 0.52F;
+            float tipR = radius * 0.96F;
+            float midR = radius * 0.76F;
+            float halfW = Mth.PI / 16.0F;
+            int col = (i % 2 == 0) ? primary : accent;
+            putQuad(m, vc,
+                    Mth.cos(ang) * baseR, 0.095F, Mth.sin(ang) * baseR,
+                    Mth.cos(ang - halfW) * midR, 0.095F, Mth.sin(ang - halfW) * midR,
+                    Mth.cos(ang) * tipR, 0.095F, Mth.sin(ang) * tipR,
+                    Mth.cos(ang + halfW) * midR, 0.095F, Mth.sin(ang + halfW) * midR,
+                    col, alpha * 0.72F * pulse);
+        }
+
+        // 5. 沿外圈持续咕嘟升腾的 6 枚 3D 沸腾酸泡
+        float bubbleBaseR = Mth.clamp(radius * 0.065F, 0.12F, 0.42F);
+        for (int i = 0; i < 6; i++) {
+            float cycle = (t * 2.1F + i / 6.0F) % 1.0F;
+            float ang = -lotusRot * 0.65F + i * (Mth.TWO_PI / 6.0F);
+            float dist = radius * (0.48F + 0.38F * (i % 2 == 0 ? 1.0F : 0.65F));
+            float by = 0.18F + cycle * Math.max(1.4F, veilHeight > 0.15F ? veilHeight * 0.62F : radius * 0.45F);
+            float br = bubbleBaseR * (0.55F + 0.65F * Mth.sin(cycle * Mth.PI));
+            float ba = alpha * Mth.sin(cycle * Mth.PI) * 0.90F;
+            int bCol = (i % 2 == 0) ? primary : accent;
+            drawAcidBubble3D(m, vc, Mth.cos(ang) * dist, by, Mth.sin(ang) * dist,
+                    br, bCol, 0xF4FFD6, ba);
+        }
+
+        // 6. 可选：毒酸蒸腾光幕 + 双螺旋上升酸液丝带
+        if (veilHeight > 0.15F) {
+            float curtainR = Mth.lerp(t, radius * 0.88F, radius * 0.62F);
+            drawCylinder(m, vc, 0.05F, veilHeight, curtainR, 20, accent,
+                    alpha * (0.14F + 0.16F * t), 0.0F);
+            drawCylinder(m, vc, 0.05F, veilHeight * 1.05F, Math.max(0.22F, curtainR * 0.34F), 12, primary,
+                    alpha * (0.20F + 0.24F * t), 0.0F);
+
+            int helixSegs = 12;
+            float ribbonHalfW = Mth.clamp(radius * 0.055F, 0.08F, 0.26F);
+            for (int strand = 0; strand < 2; strand++) {
+                int col = (strand == 0) ? primary : accent;
+                float phase = strand * Mth.PI + t * Mth.TWO_PI * 1.35F;
+                for (int i = 0; i < helixSegs; i++) {
+                    float u0 = i / (float) helixSegs;
+                    float u1 = (i + 1) / (float) helixSegs;
+                    float y0 = 0.14F + u0 * veilHeight;
+                    float y1 = 0.14F + u1 * veilHeight;
+                    float r0 = curtainR * (0.94F - 0.34F * u0);
+                    float r1 = curtainR * (0.94F - 0.34F * u1);
+                    float a0 = phase + u0 * Mth.TWO_PI * 1.25F;
+                    float a1 = phase + u1 * Mth.TWO_PI * 1.25F;
+                    float segAlpha = alpha * (1.0F - u0 * 0.80F) * 0.60F;
+                    putQuad(m, vc,
+                            Mth.cos(a0) * r0, y0 - ribbonHalfW, Mth.sin(a0) * r0,
+                            Mth.cos(a0) * r0, y0 + ribbonHalfW, Mth.sin(a0) * r0,
+                            Mth.cos(a1) * r1, y1 + ribbonHalfW, Mth.sin(a1) * r1,
+                            Mth.cos(a1) * r1, y1 - ribbonHalfW, Mth.sin(a1) * r1,
+                            col, segAlpha);
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 25. 3D 剧毒酸潮浪弧（前方推进波浪酸墙）
+
+    /**
+     * paramA = 朝向 Yaw（度，MC 体系 0 朝 +Z）, paramB = 酸浪推进半径, paramC = 张角（度）
+     */
+    private static void renderAcidWaveArc(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float yawDeg = inst.paramA;
+        float maxR = Math.max(2.0F, inst.paramB);
+        float arcDeg = inst.paramC > 15.0F ? inst.paramC : 110.0F;
+        float ease = 1.0F - (1.0F - t) * (1.0F - t);
+        float alpha = (1.0F - t) * (1.0F - t * 0.22F);
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+
+        ps.mulPose(Axis.YP.rotationDegrees(-yawDeg));
+        Matrix4f m = ps.last().pose();
+
+        float curR = Mth.lerp(ease, maxR * 0.16F, maxR * 1.06F);
+        float bandDepth = Mth.clamp(maxR * 0.28F, 0.9F, 2.6F) * (1.0F - t * 0.25F);
+        float waveHeight = Mth.clamp(maxR * 0.26F, 1.0F, 2.4F) * Mth.sin(Mth.clamp(t * 1.15F, 0.0F, 1.0F) * Mth.PI * 0.85F + 0.25F);
+        float halfSpan = (float) Math.toRadians(arcDeg * 0.5F);
+        int segs = 24;
+
+        for (int i = 0; i < segs; i++) {
+            float f0 = i / (float) segs;
+            float f1 = (i + 1) / (float) segs;
+            float a0 = Mth.lerp(f0, -halfSpan, halfSpan);
+            float a1 = Mth.lerp(f1, -halfSpan, halfSpan);
+
+            float env0 = Mth.sin(f0 * Mth.PI);
+            float env1 = Mth.sin(f1 * Mth.PI);
+            float midEnv = Mth.sin(((f0 + f1) * 0.5F) * Mth.PI);
+
+            // 有机波浪起伏（液态酸潮前缘参差翻涌）
+            float surge0 = 0.36F * Mth.sin(f0 * Mth.TWO_PI * 3.5F + t * 9.0F) * env0;
+            float surge1 = 0.36F * Mth.sin(f1 * Mth.TWO_PI * 3.5F + t * 9.0F) * env1;
+
+            float rOut0 = curR + surge0;
+            float rOut1 = curR + surge1;
+            float rIn0 = Math.max(0.25F, rOut0 - bandDepth * (0.45F + 0.55F * env0));
+            float rIn1 = Math.max(0.25F, rOut1 - bandDepth * (0.45F + 0.55F * env1));
+
+            float s0 = Mth.sin(a0), c0 = Mth.cos(a0);
+            float s1 = Mth.sin(a1), c1 = Mth.cos(a1);
+
+            // 1. 贴地推进的紫绿腐蚀酸液滩带
+            putQuad(m, vc,
+                    s0 * rIn0, 0.08F, c0 * rIn0,
+                    s0 * rOut0, 0.08F, c0 * rOut0,
+                    s1 * rOut1, 0.08F, c1 * rOut1,
+                    s1 * rIn1, 0.08F, c1 * rIn1,
+                    accent, alpha * 0.72F * midEnv);
+
+            // 2. 卷曲抬升的 3D 液态酸墙（底部紫韵、浪尖卷向前的荧光酸绿）
+            float h0 = waveHeight * (0.35F + 0.65F * env0) + 0.22F * Math.abs(Mth.sin(f0 * Mth.PI * 5.0F - t * 8.0F));
+            float h1 = waveHeight * (0.35F + 0.65F * env1) + 0.22F * Math.abs(Mth.sin(f1 * Mth.PI * 5.0F - t * 8.0F));
+            float rCrest0 = rOut0 + 0.38F * env0;
+            float rCrest1 = rOut1 + 0.38F * env1;
+
+            // 下半段：紫罗兰液态浪身
+            putQuad(m, vc,
+                    s0 * rOut0, 0.06F, c0 * rOut0,
+                    s1 * rOut1, 0.06F, c1 * rOut1,
+                    s1 * Mth.lerp(0.55F, rOut1, rCrest1), h1 * 0.58F, c1 * Mth.lerp(0.55F, rOut1, rCrest1),
+                    s0 * Mth.lerp(0.55F, rOut0, rCrest0), h0 * 0.58F, c0 * Mth.lerp(0.55F, rOut0, rCrest0),
+                    accent, alpha * 0.78F * midEnv);
+
+            // 上半段：荧光酸绿翻涌浪冠
+            putQuad(m, vc,
+                    s0 * Mth.lerp(0.55F, rOut0, rCrest0), h0 * 0.58F, c0 * Mth.lerp(0.55F, rOut0, rCrest0),
+                    s1 * Mth.lerp(0.55F, rOut1, rCrest1), h1 * 0.58F, c1 * Mth.lerp(0.55F, rOut1, rCrest1),
+                    s1 * rCrest1, h1, c1 * rCrest1,
+                    s0 * rCrest0, h0, c0 * rCrest0,
+                    primary, alpha * 0.90F * midEnv);
+
+            // 浪尖白绿亮沫高光线
+            putQuad(m, vc,
+                    s0 * (rCrest0 - 0.14F), h0 - 0.10F, c0 * (rCrest0 - 0.14F),
+                    s0 * (rCrest0 + 0.12F), h0 + 0.06F, c0 * (rCrest0 + 0.12F),
+                    s1 * (rCrest1 + 0.12F), h1 + 0.06F, c1 * (rCrest1 + 0.12F),
+                    s1 * (rCrest1 - 0.14F), h1 - 0.10F, c1 * (rCrest1 - 0.14F),
+                    0xF4FFD6, alpha * 0.88F * midEnv);
+        }
+
+        // 3. 沿酸浪前缘飞溅跃起的 7 枚立体酸滴与沸腾毒泡
+        for (int k = 0; k < 7; k++) {
+            float u = (k + 0.5F) / 7.0F;
+            float ang = Mth.lerp(u, -halfSpan * 0.86F, halfSpan * 0.86F);
+            float env = Mth.sin(u * Mth.PI);
+            float dist = curR + 0.35F + 0.30F * (k % 2);
+            float px = Mth.sin(ang) * dist;
+            float pz = Mth.cos(ang) * dist;
+            float py = waveHeight * (0.55F + 0.45F * env) + 0.65F * Mth.sin(t * Mth.PI);
+            if (k % 2 == 0) {
+                drawAcidDroplet3D(m, vc, px, py, pz, 0.24F * (1.0F - t * 0.25F), 0.58F * (1.0F - t * 0.25F),
+                        primary, 0xF4FFD6, alpha * 0.90F);
+            } else {
+                drawAcidBubble3D(m, vc, px, py + 0.22F, pz, 0.28F * (0.75F + 0.40F * t),
+                        accent, primary, alpha * 0.84F);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 26. 3D 剧毒酸针穿刺射线
+
+    /**
+     * paramA/B/C = (endX - startX, endY - startY, endZ - startZ)
+     */
+    private static void renderAcidNeedleRay(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float dx = inst.paramA;
+        float dy = inst.paramB;
+        float dz = inst.paramC;
+        float len = Mth.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 0.08F) {
+            return;
+        }
+        float alpha = (1.0F - t) * (1.0F - t * 0.25F);
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int coreCol = inst.primaryColor;
+        int outerCol = inst.secondaryColor;
+
+        float nx = dx / len;
+        float ny = dy / len;
+        float nz = dz / len;
+        ps.pushPose();
+        Quaternionf rot;
+        if (ny < -0.9995F) {
+            rot = new Quaternionf().rotationX(Mth.PI);
+        } else {
+            rot = new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), new Vector3f(nx, ny, nz));
+        }
+        ps.mulPose(rot);
+        Matrix4f m = ps.last().pose();
+
+        // 1. 锐利酸晶针束（细亮硫白内核 + 荧光酸绿中层 + 剧毒紫光外鞘）
+        float outerR = 0.26F * (1.0F - 0.35F * t);
+        float midR = 0.14F * (1.0F - 0.30F * t);
+        float coreR = 0.065F * (1.0F - 0.25F * t);
+        drawCylinder(m, vc, 0.0F, len, outerR, 8, outerCol, alpha * 0.38F, alpha * 0.52F);
+        drawCylinder(m, vc, 0.0F, len, midR, 8, coreCol, alpha * 0.84F, alpha * 0.92F);
+        drawCylinder(m, vc, 0.0F, len, coreR, 6, 0xF4FFD6, alpha * 0.96F, alpha * 0.96F);
+
+        // 2. 紫绿双螺旋毒液丝带缠绕穿刺路径
+        int helixSegs = Mth.clamp((int) (len * 1.4F), 8, 20);
+        float helixR = (0.28F + 0.18F * t) * (1.0F - t * 0.25F);
+        float ribbonW = 0.075F * (1.0F - t * 0.35F);
+        for (int strand = 0; strand < 2; strand++) {
+            int col = (strand == 0) ? coreCol : outerCol;
+            float basePhase = strand * Mth.PI + t * 8.0F;
+            for (int i = 0; i < helixSegs; i++) {
+                float u0 = i / (float) helixSegs;
+                float u1 = (i + 1) / (float) helixSegs;
+                float y0 = u0 * len;
+                float y1 = u1 * len;
+                float a0 = basePhase + u0 * Mth.TWO_PI * 2.2F;
+                float a1 = basePhase + u1 * Mth.TWO_PI * 2.2F;
+                float rIn = Math.max(0.03F, helixR - ribbonW);
+                float rOut = helixR + ribbonW;
+                putQuad(m, vc,
+                        Mth.cos(a0) * rIn, y0, Mth.sin(a0) * rIn,
+                        Mth.cos(a0) * rOut, y0, Mth.sin(a0) * rOut,
+                        Mth.cos(a1) * rOut, y1, Mth.sin(a1) * rOut,
+                        Mth.cos(a1) * rIn, y1, Mth.sin(a1) * rIn,
+                        col, alpha * 0.78F);
+            }
+        }
+
+        // 3. 沿针迹扩张的 3 道腐蚀环纹
+        int ringCount = Mth.clamp((int) (len / 4.0F), 2, 4);
+        for (int i = 0; i < ringCount; i++) {
+            float frac = (i + 0.5F) / ringCount;
+            float ry = frac * len;
+            float rr = (0.32F + 0.45F * t) * (1.0F - 0.15F * i);
+            drawAcidCausticRingXZ(m, vc, ry, rr, 0.08F, 6, 0.09F, t * 5.0F + i,
+                    (i % 2 == 0) ? coreCol : outerCol, alpha * 0.74F);
+        }
+
+        // 4. 命中终点的酸液溅爆星芒与飞溅环
+        float impactR = 0.55F + 1.15F * (1.0F - (1.0F - t) * (1.0F - t));
+        drawAcidCausticRingXZ(m, vc, len, impactR, 0.16F, 7, 0.16F * (1.0F - t * 0.4F), -t * 4.0F,
+                outerCol, alpha * 0.85F);
+        drawStar3D(m, vc, 0.0F, len, 0.0F, 0.85F * (1.0F - 0.25F * t), 0.20F, coreCol, alpha * 0.94F);
+        drawStar3D(m, vc, 0.0F, 0.12F, 0.0F, 0.55F * (1.0F - 0.30F * t), 0.14F, outerCol, alpha * 0.86F);
+
+        ps.popPose();
+    }
+
+    // ------------------------------------------------------------------ 27. 3D 剧毒酸爆绽放（破茧 / 冲击波 / 硫火环 / 转阶段）
+
+    /**
+     * paramA = 爆发半径, paramB = 升腾酸柱高度（<= 0.15 则不画中央酸柱）
+     */
+    private static void renderAcidBurst(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float maxR = Math.max(1.0F, inst.paramA);
+        float pillarH = inst.paramB;
+        float ease = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+        float r = maxR * (0.14F + 0.90F * ease);
+        float alpha = (1.0F - t) * (1.0F - t * 0.24F);
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f baseM = ps.last().pose();
+
+        // 1. 双层高速扩张的波浪液态酸蚀冲击环
+        float waveAmp = Math.max(0.18F, maxR * 0.095F * (1.0F - t * 0.35F));
+        float bandW = Math.max(0.20F, maxR * 0.11F * (1.0F - t * 0.45F));
+        drawAcidCausticRingXZ(baseM, vc, 0.10F, r * 0.94F, waveAmp, 10, bandW, t * 2.2F,
+                primary, alpha * 0.88F);
+        drawAcidCausticRingXZ(baseM, vc, 0.15F, r * 0.76F, waveAmp * 0.8F, 8, bandW * 0.72F, -t * 2.8F,
+                accent, alpha * 0.84F);
+
+        // 2. 飞溅酸液王冠（10 片向外上方弧形爆溅的液态酸瓣，宛如沸腾酸海皇冠）
+        int petals = 10;
+        float crownInnerR = r * 0.36F;
+        float crownOuterR = r * 0.78F;
+        float crownH = Mth.clamp(maxR * 0.42F, 1.4F, 6.2F) * Mth.sin(Mth.clamp(t * 1.12F, 0.0F, 1.0F) * Mth.PI * 0.82F + 0.22F);
+        float petalStep = Mth.TWO_PI / petals;
+        for (int i = 0; i < petals; i++) {
+            float ang = i * petalStep + t * 0.45F;
+            float aL = ang - petalStep * 0.30F;
+            float aR = ang + petalStep * 0.30F;
+            float tipH = crownH * (i % 2 == 0 ? 1.0F : 0.76F);
+            float midH = tipH * 0.52F;
+            float midR = Mth.lerp(0.55F, crownInnerR, crownOuterR);
+            int pCol = (i % 2 == 0) ? primary : accent;
+            // 下段冠身
+            putQuad(baseM, vc,
+                    Mth.cos(aL) * crownInnerR, 0.08F, Mth.sin(aL) * crownInnerR,
+                    Mth.cos(aR) * crownInnerR, 0.08F, Mth.sin(aR) * crownInnerR,
+                    Mth.cos(ang + petalStep * 0.18F) * midR, midH, Mth.sin(ang + petalStep * 0.18F) * midR,
+                    Mth.cos(ang - petalStep * 0.18F) * midR, midH, Mth.sin(ang - petalStep * 0.18F) * midR,
+                    accent, alpha * 0.74F);
+            // 上段飞溅尖峰
+            putQuad(baseM, vc,
+                    Mth.cos(ang - petalStep * 0.18F) * midR, midH, Mth.sin(ang - petalStep * 0.18F) * midR,
+                    Mth.cos(ang + petalStep * 0.18F) * midR, midH, Mth.sin(ang + petalStep * 0.18F) * midR,
+                    Mth.cos(ang) * crownOuterR, tipH, Mth.sin(ang) * crownOuterR,
+                    Mth.cos(ang) * crownOuterR, tipH, Mth.sin(ang) * crownOuterR,
+                    pCol, alpha * 0.86F);
+        }
+
+        // 3. 双倾斜紫绿旋转酸蚀光轨
+        for (int i = 0; i < 2; i++) {
+            ps.pushPose();
+            ps.translate(0.0F, Math.min(2.2F, maxR * 0.25F) * ease, 0.0F);
+            ps.mulPose(Axis.YP.rotationDegrees((i == 0 ? 1.0F : -1.0F) * t * 120.0F + i * 70.0F));
+            ps.mulPose(Axis.XP.rotationDegrees(i == 0 ? 28.0F : -28.0F));
+            float orbR = r * (0.78F - i * 0.14F);
+            drawAcidCausticRingXZ(ps.last().pose(), vc, 0.0F, orbR, waveAmp * 0.55F, 8, bandW * 0.45F,
+                    t * 1.6F, (i == 0) ? primary : accent, alpha * 0.66F);
+            ps.popPose();
+        }
+
+        // 4. 8 枚向外上方弹射的 3D 沸腾酸泡与立体酸液滴
+        float dropScale = Mth.clamp(maxR * 0.085F, 0.16F, 0.65F) * (1.0F - t * 0.25F);
+        for (int i = 0; i < 8; i++) {
+            float ang = i * (Mth.TWO_PI / 8.0F) + 0.35F + t * 0.85F;
+            float dist = r * (0.58F + 0.34F * (i % 2));
+            float py = 0.45F + (0.95F + (i % 3) * 0.65F) * ease * Math.min(4.2F, maxR * 0.45F);
+            if (i % 2 == 0) {
+                drawAcidBubble3D(baseM, vc, Mth.cos(ang) * dist, py, Mth.sin(ang) * dist,
+                        dropScale * 1.15F, primary, 0xF4FFD6, alpha * 0.86F);
+            } else {
+                drawAcidDroplet3D(baseM, vc, Mth.cos(ang) * dist, py, Mth.sin(ang) * dist,
+                        dropScale * 0.75F, dropScale * 1.85F, accent, primary, alpha * 0.88F);
+            }
+        }
+
+        // 5. 可选：剧毒紫绿升腾酸柱 + 双螺旋上升毒丝
+        if (pillarH > 0.15F) {
+            float env = t < 0.18F ? (t / 0.18F) : (1.0F - (t - 0.18F) / 0.82F);
+            float easeEnv = env * env;
+            float colR = Mth.clamp(maxR * 0.22F, 0.38F, 2.5F) * (0.72F + 0.48F * ease) * (1.0F - 0.40F * t);
+            float curH = pillarH * (0.35F + 0.65F * ease);
+            drawCylinder(baseM, vc, 0.0F, curH, colR * 1.35F, 14, accent, 0.46F * easeEnv, 0.04F * easeEnv);
+            drawCylinder(baseM, vc, 0.0F, curH * 1.06F, colR * 0.72F, 12, primary, 0.78F * easeEnv, 0.12F * easeEnv);
+            drawCylinder(baseM, vc, 0.0F, curH * 1.08F, colR * 0.30F, 8, 0xF4FFD6, 0.88F * easeEnv, 0.08F * easeEnv);
+
+            int helixSegs = 12;
+            float ribbonHalfW = Math.max(0.10F, colR * 0.22F);
+            for (int strand = 0; strand < 2; strand++) {
+                int col = (strand == 0) ? primary : accent;
+                float phase = strand * Mth.PI + t * Mth.TWO_PI * 1.8F;
+                for (int i = 0; i < helixSegs; i++) {
+                    float u0 = i / (float) helixSegs;
+                    float u1 = (i + 1) / (float) helixSegs;
+                    float y0 = u0 * curH;
+                    float y1 = u1 * curH;
+                    float hr0 = colR * (1.45F - 0.45F * u0);
+                    float hr1 = colR * (1.45F - 0.45F * u1);
+                    float a0 = phase + u0 * Mth.TWO_PI * 1.6F;
+                    float a1 = phase + u1 * Mth.TWO_PI * 1.6F;
+                    putQuad(baseM, vc,
+                            Mth.cos(a0) * hr0, y0 - ribbonHalfW, Mth.sin(a0) * hr0,
+                            Mth.cos(a0) * hr0, y0 + ribbonHalfW, Mth.sin(a0) * hr0,
+                            Mth.cos(a1) * hr1, y1 + ribbonHalfW, Mth.sin(a1) * hr1,
+                            Mth.cos(a1) * hr1, y1 - ribbonHalfW, Mth.sin(a1) * hr1,
+                            col, 0.68F * easeEnv * (1.0F - u0 * 0.75F));
+                }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 公共紫绿酸液几何绘制原语（可供阿佛洛狄忒渲染层复用）
+
+    /**
+     * 在水平 XZ 平面绘制一圈流动的波浪酸蚀环（双谐波合成有机液态边缘起伏）。
+     */
+    public static void drawAcidCausticRingXZ(Matrix4f m, VertexConsumer vc, float y,
+                                             float baseR, float waveAmp, int lobes, float bandWidth,
+                                             float phase, int rgb, float alpha) {
+        if (alpha <= 0.01F || baseR <= 0.04F || lobes < 3) {
+            return;
+        }
+        int segs = Math.max(32, lobes * 5);
+        for (int i = 0; i < segs; i++) {
+            float f0 = i / (float) segs;
+            float f1 = (i + 1) / (float) segs;
+            float a0 = f0 * Mth.TWO_PI;
+            float a1 = f1 * Mth.TWO_PI;
+            float w0 = 0.65F * Mth.sin(a0 * lobes + phase) + 0.35F * Mth.sin(a0 * (lobes + 3) - phase * 1.4F);
+            float w1 = 0.65F * Mth.sin(a1 * lobes + phase) + 0.35F * Mth.sin(a1 * (lobes + 3) - phase * 1.4F);
+            float rOut0 = baseR + waveAmp * w0;
+            float rOut1 = baseR + waveAmp * w1;
+            float rIn0 = Math.max(0.02F, rOut0 - bandWidth * (0.72F + 0.28F * Mth.cos(a0 * lobes - phase)));
+            float rIn1 = Math.max(0.02F, rOut1 - bandWidth * (0.72F + 0.28F * Mth.cos(a1 * lobes - phase)));
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            putQuad(m, vc,
+                    c0 * rIn0, y, s0 * rIn0,
+                    c0 * rOut0, y, s0 * rOut0,
+                    c1 * rOut1, y, s1 * rOut1,
+                    c1 * rIn1, y, s1 * rIn1,
+                    rgb, alpha);
+        }
+    }
+
+    /**
+     * 在垂直 XY 平面绘制一圈流动的波浪酸蚀环（适用于胸口硫晶核、掌心聚能与法阵竖环）。
+     */
+    public static void drawAcidCausticRingXY(Matrix4f m, VertexConsumer vc,
+                                             float cx, float cy, float cz,
+                                             float baseR, float waveAmp, int lobes, float bandWidth,
+                                             float phase, int rgb, float alpha) {
+        if (alpha <= 0.01F || baseR <= 0.04F || lobes < 3) {
+            return;
+        }
+        int segs = Math.max(28, lobes * 5);
+        for (int i = 0; i < segs; i++) {
+            float f0 = i / (float) segs;
+            float f1 = (i + 1) / (float) segs;
+            float a0 = f0 * Mth.TWO_PI;
+            float a1 = f1 * Mth.TWO_PI;
+            float w0 = 0.65F * Mth.sin(a0 * lobes + phase) + 0.35F * Mth.sin(a0 * (lobes + 2) - phase * 1.3F);
+            float w1 = 0.65F * Mth.sin(a1 * lobes + phase) + 0.35F * Mth.sin(a1 * (lobes + 2) - phase * 1.3F);
+            float rOut0 = baseR + waveAmp * w0;
+            float rOut1 = baseR + waveAmp * w1;
+            float rIn0 = Math.max(0.02F, rOut0 - bandWidth * (0.72F + 0.28F * Mth.cos(a0 * lobes - phase)));
+            float rIn1 = Math.max(0.02F, rOut1 - bandWidth * (0.72F + 0.28F * Mth.cos(a1 * lobes - phase)));
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            putQuad(m, vc,
+                    cx + c0 * rIn0, cy + s0 * rIn0, cz,
+                    cx + c0 * rOut0, cy + s0 * rOut0, cz,
+                    cx + c1 * rOut1, cy + s1 * rOut1, cz,
+                    cx + c1 * rIn1, cy + s1 * rIn1, cz,
+                    rgb, alpha);
+        }
+    }
+
+    /**
+     * 在局部空间绘制一枚立体 3D 发光沸腾酸泡（三轴正交中空发光泡环 + 顶光高光星点）。
+     */
+    public static void drawAcidBubble3D(Matrix4f m, VertexConsumer vc,
+                                        float cx, float cy, float cz,
+                                        float radius, int rimRgb, int highlightRgb, float alpha) {
+        if (alpha <= 0.01F || radius <= 0.025F) {
+            return;
+        }
+        float innerR = radius * 0.68F;
+        int segs = 12;
+        // XY 环
+        drawRingXY(m, vc, cx, cy, cz, innerR, radius, segs, rimRgb, alpha * 0.82F);
+        // ZY 环 + XZ 环
+        for (int i = 0; i < segs; i++) {
+            float a0 = i * Mth.TWO_PI / segs;
+            float a1 = (i + 1) * Mth.TWO_PI / segs;
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            putQuad(m, vc,
+                    cx, cy + s0 * innerR, cz + c0 * innerR,
+                    cx, cy + s0 * radius, cz + c0 * radius,
+                    cx, cy + s1 * radius, cz + c1 * radius,
+                    cx, cy + s1 * innerR, cz + c1 * innerR,
+                    rimRgb, alpha * 0.78F);
+            putQuad(m, vc,
+                    cx + c0 * innerR, cy, cz + s0 * innerR,
+                    cx + c0 * radius, cy, cz + s0 * radius,
+                    cx + c1 * radius, cy, cz + s1 * radius,
+                    cx + c1 * innerR, cy, cz + s1 * innerR,
+                    rimRgb, alpha * 0.64F);
+        }
+        // 左上角液体高光反光点
+        float glintR = radius * 0.28F;
+        drawStar3D(m, vc, cx - radius * 0.30F, cy + radius * 0.32F, cz,
+                glintR, glintR * 0.38F, highlightRgb, alpha * 0.92F);
+    }
+
+    /**
+     * 在局部空间绘制一滴立体 3D 酸液液滴（双正交水滴轮廓 + 液芯高光）。
+     */
+    public static void drawAcidDroplet3D(Matrix4f m, VertexConsumer vc,
+                                         float cx, float cy, float cz,
+                                         float halfW, float height,
+                                         int bodyRgb, int coreRgb, float alpha) {
+        if (alpha <= 0.01F || halfW <= 0.01F || height <= 0.02F) {
+            return;
+        }
+        float yBot = cy - height * 0.35F;
+        float yMid = cy + height * 0.05F;
+        float yTop = cy + height * 0.65F;
+        float midW = halfW * 0.86F;
+        // XY 平面水滴
+        putQuad(m, vc,
+                cx, yBot, cz,
+                cx + midW, yMid, cz,
+                cx, yTop, cz,
+                cx - midW, yMid, cz,
+                bodyRgb, alpha * 0.88F);
+        // ZY 平面水滴
+        putQuad(m, vc,
+                cx, yBot, cz,
+                cx, yMid, cz + midW,
+                cx, yTop, cz,
+                cx, yMid, cz - midW,
+                bodyRgb, alpha * 0.88F);
+        // 内核亮芯
+        float cw = midW * 0.45F;
+        putQuad(m, vc,
+                cx, yBot + height * 0.14F, cz,
+                cx + cw, yMid, cz,
+                cx, yTop - height * 0.20F, cz,
+                cx - cw, yMid, cz,
+                coreRgb, alpha * 0.92F);
+        putQuad(m, vc,
+                cx, yBot + height * 0.14F, cz,
+                cx, yMid, cz + cw,
+                cx, yTop - height * 0.20F, cz,
+                cx, yMid, cz - cw,
+                coreRgb, alpha * 0.92F);
+    }
+
+    // ------------------------------------------------------------------ 公共奇幻云朵几何绘制原语（可供云鲸渲染层复用）
+
+    /**
+     * 在水平 XZ 平面绘制一圈蓬松的云瓣花环（使用 {@code |sin|} 雕刻圆润云朵弧凸与柔凹）。
+     */
+    public static void drawCloudWreathXZ(Matrix4f m, VertexConsumer vc, float y,
+                                         float baseR, float lobeAmp, int lobes, float bandWidth,
+                                         float rotOffset, int rgb, float alpha) {
+        if (alpha <= 0.01F || baseR <= 0.05F || lobes < 3) {
+            return;
+        }
+        int segs = Math.max(36, lobes * 6);
+        for (int i = 0; i < segs; i++) {
+            float f0 = i / (float) segs;
+            float f1 = (i + 1) / (float) segs;
+            float a0 = rotOffset + f0 * Mth.TWO_PI;
+            float a1 = rotOffset + f1 * Mth.TWO_PI;
+            float bump0 = Math.abs(Mth.sin(f0 * Mth.PI * lobes));
+            float bump1 = Math.abs(Mth.sin(f1 * Mth.PI * lobes));
+            float rOut0 = baseR + lobeAmp * (0.25F + 0.75F * bump0);
+            float rOut1 = baseR + lobeAmp * (0.25F + 0.75F * bump1);
+            float rIn0 = Math.max(0.03F, baseR - bandWidth * (0.65F + 0.35F * bump0));
+            float rIn1 = Math.max(0.03F, baseR - bandWidth * (0.65F + 0.35F * bump1));
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            putQuad(m, vc,
+                    c0 * rIn0, y, s0 * rIn0,
+                    c0 * rOut0, y, s0 * rOut0,
+                    c1 * rOut1, y, s1 * rOut1,
+                    c1 * rIn1, y, s1 * rIn1,
+                    rgb, alpha);
+        }
+    }
+
+    /**
+     * 在垂直 XY 平面绘制一圈蓬松的奇幻云瓣光环（适用于云鲸冠冕光环、尾部散热口与背气囊光晕）。
+     */
+    public static void drawCloudWreathXY(Matrix4f m, VertexConsumer vc,
+                                         float cx, float cy, float cz,
+                                         float baseR, float lobeAmp, int lobes, float bandWidth,
+                                         float rotZ, int rgb, float alpha) {
+        if (alpha <= 0.01F || baseR <= 0.04F || lobes < 3) {
+            return;
+        }
+        int segs = Math.max(32, lobes * 6);
+        for (int i = 0; i < segs; i++) {
+            float f0 = i / (float) segs;
+            float f1 = (i + 1) / (float) segs;
+            float a0 = rotZ + f0 * Mth.TWO_PI;
+            float a1 = rotZ + f1 * Mth.TWO_PI;
+            float bump0 = Math.abs(Mth.sin(f0 * Mth.PI * lobes));
+            float bump1 = Math.abs(Mth.sin(f1 * Mth.PI * lobes));
+            float rOut0 = baseR + lobeAmp * (0.25F + 0.75F * bump0);
+            float rOut1 = baseR + lobeAmp * (0.25F + 0.75F * bump1);
+            float rIn0 = Math.max(0.02F, baseR - bandWidth * (0.65F + 0.35F * bump0));
+            float rIn1 = Math.max(0.02F, baseR - bandWidth * (0.65F + 0.35F * bump1));
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            putQuad(m, vc,
+                    cx + c0 * rIn0, cy + s0 * rIn0, cz,
+                    cx + c0 * rOut0, cy + s0 * rOut0, cz,
+                    cx + c1 * rOut1, cy + s1 * rOut1, cz,
+                    cx + c1 * rIn1, cy + s1 * rIn1, cz,
+                    rgb, alpha);
+        }
+    }
+
+    /**
+     * 在局部空间绘制一朵轻盈蓬松的 3D 立体奇幻积云团（三轴正交多瓣云朵 + 顶光白芯，任意视角均立体饱满）。
+     */
+    public static void drawCloudPuff3D(Matrix4f m, VertexConsumer vc,
+                                       float cx, float cy, float cz,
+                                       float radius, int primaryRgb, int highlightRgb, float alpha) {
+        if (alpha <= 0.01F || radius <= 0.03F) {
+            return;
+        }
+        // 用柔和的八边形多瓣轮廓在 XY / ZY / XZ 三个平面叠出立体云团体积感
+        drawCloudLobePlane(m, vc, cx, cy, cz, radius, 0, primaryRgb, alpha * 0.72F);
+        drawCloudLobePlane(m, vc, cx, cy, cz, radius, 1, primaryRgb, alpha * 0.72F);
+        drawCloudLobePlane(m, vc, cx, cy - radius * 0.08F, cz, radius * 0.88F, 2, primaryRgb, alpha * 0.56F);
+        // 顶部柔和向阳白芯
+        drawCloudLobePlane(m, vc, cx, cy + radius * 0.14F, cz, radius * 0.56F, 0, highlightRgb, alpha * 0.82F);
+        drawCloudLobePlane(m, vc, cx, cy + radius * 0.14F, cz, radius * 0.56F, 1, highlightRgb, alpha * 0.82F);
+    }
+
+    /** planeAxis: 0 = XY 竖直云朵, 1 = ZY 竖直云朵, 2 = XZ 水平云底 */
+    private static void drawCloudLobePlane(Matrix4f m, VertexConsumer vc,
+                                           float cx, float cy, float cz,
+                                           float radius, int planeAxis, int rgb, float alpha) {
+        int segs = 12;
+        for (int i = 0; i < segs; i += 2) {
+            float a0 = i * Mth.TWO_PI / segs;
+            float a1 = (i + 1) * Mth.TWO_PI / segs;
+            float a2 = (i + 2) * Mth.TWO_PI / segs;
+            // 顶部圆润隆起、底部微微托平的积云轮廓系数
+            float r0 = cloudSilhouetteRadius(a0, radius, planeAxis == 2);
+            float r1 = cloudSilhouetteRadius(a1, radius, planeAxis == 2);
+            float r2 = cloudSilhouetteRadius(a2, radius, planeAxis == 2);
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            float c2 = Mth.cos(a2), s2 = Mth.sin(a2);
+            if (planeAxis == 0) {
+                putQuad(m, vc,
+                        cx, cy, cz,
+                        cx + c0 * r0 * 1.18F, cy + s0 * r0 * 0.86F, cz,
+                        cx + c1 * r1 * 1.18F, cy + s1 * r1 * 0.86F, cz,
+                        cx + c2 * r2 * 1.18F, cy + s2 * r2 * 0.86F, cz,
+                        rgb, alpha);
+            } else if (planeAxis == 1) {
+                putQuad(m, vc,
+                        cx, cy, cz,
+                        cx, cy + s0 * r0 * 0.86F, cz + c0 * r0 * 1.18F,
+                        cx, cy + s1 * r1 * 0.86F, cz + c1 * r1 * 1.18F,
+                        cx, cy + s2 * r2 * 0.86F, cz + c2 * r2 * 1.18F,
+                        rgb, alpha);
+            } else {
+                putQuad(m, vc,
+                        cx, cy, cz,
+                        cx + c0 * r0, cy, cz + s0 * r0,
+                        cx + c1 * r1, cy, cz + s1 * r1,
+                        cx + c2 * r2, cy, cz + s2 * r2,
+                        rgb, alpha);
+            }
+        }
+    }
+
+    private static float cloudSilhouetteRadius(float angle, float baseR, boolean horizontal) {
+        float lobes = 0.82F + 0.24F * Math.abs(Mth.sin(angle * 2.5F));
+        if (!horizontal && Mth.sin(angle) < -0.15F) {
+            // 竖直视角云朵底部更平展，像软绵绵的积云
+            lobes *= 0.78F;
+        }
+        return baseR * lobes;
+    }
+
+    // ------------------------------------------------------------------ 公共冰火（雪花与日冕）几何绘制原语（可供实体渲染层复用）
+
+    /**
+     * 在水平 XZ 平面绘制一枚六角树枝状雪花（6 主枝 + 2 层对称 V 形分枝 + 六角晶核）。
+     */
+    public static void drawSnowflakeXZ(Matrix4f m, VertexConsumer vc, float y,
+                                       float radius, float rotOffset,
+                                       int rgb, float alpha) {
+        if (alpha <= 0.01F || radius <= 0.04F) {
+            return;
+        }
+        float armHalfW = Mth.clamp(radius * 0.036F, 0.014F, 0.14F);
+        float branchHalfW = armHalfW * 0.72F;
+        // 中心六角晶核框
+        drawPolygonFrame(m, vc, y, radius * 0.28F, armHalfW * 1.4F, 6, rotOffset, rgb, alpha * 0.92F);
+
+        for (int i = 0; i < 6; i++) {
+            float ang = rotOffset + i * (Mth.TWO_PI / 6.0F);
+            float dx = Mth.cos(ang);
+            float dz = Mth.sin(ang);
+            // 主晶枝
+            drawLineBarXZ(m, vc, y, 0.0F, 0.0F, dx * radius, dz * radius, armHalfW, rgb, alpha);
+
+            // 两层对称 V 形分枝（0.42R 与 0.70R 处，各向两侧 60° 伸展）
+            for (int tier = 0; tier < 2; tier++) {
+                float startFrac = tier == 0 ? 0.42F : 0.70F;
+                float branchLen = radius * (tier == 0 ? 0.32F : 0.22F);
+                float bx0 = dx * (radius * startFrac);
+                float bz0 = dz * (radius * startFrac);
+                for (int side = -1; side <= 1; side += 2) {
+                    float bang = ang + side * (Mth.PI / 3.0F);
+                    float bx1 = bx0 + Mth.cos(bang) * branchLen;
+                    float bz1 = bz0 + Mth.sin(bang) * branchLen;
+                    drawLineBarXZ(m, vc, y, bx0, bz0, bx1, bz1, branchHalfW, rgb, alpha * 0.88F);
+                }
+            }
+        }
+    }
+
+    /**
+     * 在垂直 XY 平面绘制一枚六角树枝状雪花（适合背部悬空霜雪光轮、法杖端饰与立体爆发）。
+     */
+    public static void drawSnowflakeXY(Matrix4f m, VertexConsumer vc,
+                                       float cx, float cy, float cz,
+                                       float radius, float rotZ,
+                                       int rgb, float alpha) {
+        if (alpha <= 0.01F || radius <= 0.04F) {
+            return;
+        }
+        float armHalfW = Mth.clamp(radius * 0.038F, 0.012F, 0.12F);
+        float branchHalfW = armHalfW * 0.72F;
+
+        // 中心六角晶核框
+        float coreOut = radius * 0.28F;
+        float coreIn = Math.max(0.01F, coreOut - armHalfW * 1.5F);
+        for (int i = 0; i < 6; i++) {
+            float a0 = rotZ + i * (Mth.TWO_PI / 6.0F);
+            float a1 = rotZ + (i + 1) * (Mth.TWO_PI / 6.0F);
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            putQuad(m, vc,
+                    cx + c0 * coreIn, cy + s0 * coreIn, cz,
+                    cx + c0 * coreOut, cy + s0 * coreOut, cz,
+                    cx + c1 * coreOut, cy + s1 * coreOut, cz,
+                    cx + c1 * coreIn, cy + s1 * coreIn, cz,
+                    rgb, alpha * 0.92F);
+        }
+
+        for (int i = 0; i < 6; i++) {
+            float ang = rotZ + i * (Mth.TWO_PI / 6.0F);
+            float dx = Mth.cos(ang);
+            float dy = Mth.sin(ang);
+            drawLineBarXY(m, vc, cz, cx, cy, cx + dx * radius, cy + dy * radius, armHalfW, rgb, alpha);
+
+            for (int tier = 0; tier < 2; tier++) {
+                float startFrac = tier == 0 ? 0.42F : 0.70F;
+                float branchLen = radius * (tier == 0 ? 0.32F : 0.22F);
+                float bx0 = cx + dx * (radius * startFrac);
+                float by0 = cy + dy * (radius * startFrac);
+                for (int side = -1; side <= 1; side += 2) {
+                    float bang = ang + side * (Mth.PI / 3.0F);
+                    float bx1 = bx0 + Mth.cos(bang) * branchLen;
+                    float by1 = by0 + Mth.sin(bang) * branchLen;
+                    drawLineBarXY(m, vc, cz, bx0, by0, bx1, by1, branchHalfW, rgb, alpha * 0.88F);
+                }
+            }
+        }
+    }
+
+    /**
+     * 在水平 XZ 平面绘制一轮烈焰日冕（内光环 + 长短交替的尖锐日珥火芒）。
+     */
+    public static void drawSolarCoronaXZ(Matrix4f m, VertexConsumer vc, float y,
+                                         float innerR, float outerR, int rays, float rotOffset,
+                                         int primaryRgb, int coreRgb, float alpha) {
+        if (alpha <= 0.01F || outerR <= innerR || rays < 4) {
+            return;
+        }
+        float rimW = Math.max(0.03F, (outerR - innerR) * 0.24F);
+        drawRing(m, vc, y, Math.max(0.02F, innerR - rimW), innerR, Math.max(24, rays * 2), primaryRgb, alpha * 0.88F);
+
+        float step = Mth.TWO_PI / rays;
+        for (int i = 0; i < rays; i++) {
+            boolean major = (i % 2 == 0);
+            float ang = rotOffset + i * step;
+            float tipR = major ? outerR : Mth.lerp(0.62F, innerR, outerR);
+            float halfSpan = step * (major ? 0.34F : 0.24F);
+            float aL = ang - halfSpan;
+            float aR = ang + halfSpan;
+            float tipX = Mth.cos(ang) * tipR;
+            float tipZ = Mth.sin(ang) * tipR;
+            float midR = Mth.lerp(0.45F, innerR, tipR);
+            // 外层烈焰日珥尖瓣（菱形火舌）
+            putQuad(m, vc,
+                    Mth.cos(aL) * innerR, y, Mth.sin(aL) * innerR,
+                    Mth.cos(ang - halfSpan * 0.35F) * midR, y, Mth.sin(ang - halfSpan * 0.35F) * midR,
+                    tipX, y, tipZ,
+                    Mth.cos(aR) * innerR, y, Mth.sin(aR) * innerR,
+                    primaryRgb, alpha * (major ? 0.90F : 0.72F));
+            // 内核白金亮焰
+            if (major) {
+                float coreTipR = Mth.lerp(0.74F, innerR, tipR);
+                putQuad(m, vc,
+                        Mth.cos(ang - halfSpan * 0.48F) * innerR, y + 0.015F, Mth.sin(ang - halfSpan * 0.48F) * innerR,
+                        Mth.cos(ang) * coreTipR, y + 0.015F, Mth.sin(ang) * coreTipR,
+                        Mth.cos(ang + halfSpan * 0.48F) * innerR, y + 0.015F, Mth.sin(ang + halfSpan * 0.48F) * innerR,
+                        Mth.cos(ang) * (innerR * 0.92F), y + 0.015F, Mth.sin(ang) * (innerR * 0.92F),
+                        coreRgb, alpha * 0.94F);
+            }
+        }
+    }
+
+    /**
+     * 在垂直 XY 平面绘制一轮烈焰日冕（适合背部悬空日轮、长枪枪尖火环与立体爆发）。
+     */
+    public static void drawSolarCoronaXY(Matrix4f m, VertexConsumer vc,
+                                         float cx, float cy, float cz,
+                                         float innerR, float outerR, int rays, float rotZ,
+                                         int primaryRgb, int coreRgb, float alpha) {
+        if (alpha <= 0.01F || outerR <= innerR || rays < 4) {
+            return;
+        }
+        float rimW = Math.max(0.025F, (outerR - innerR) * 0.24F);
+        drawRingXY(m, vc, cx, cy, cz, Math.max(0.02F, innerR - rimW), innerR, Math.max(24, rays * 2),
+                primaryRgb, alpha * 0.90F);
+
+        float step = Mth.TWO_PI / rays;
+        for (int i = 0; i < rays; i++) {
+            boolean major = (i % 2 == 0);
+            float ang = rotZ + i * step;
+            float tipR = major ? outerR : Mth.lerp(0.60F, innerR, outerR);
+            float halfSpan = step * (major ? 0.34F : 0.24F);
+            float aL = ang - halfSpan;
+            float aR = ang + halfSpan;
+            float tipX = cx + Mth.cos(ang) * tipR;
+            float tipY = cy + Mth.sin(ang) * tipR;
+            float midR = Mth.lerp(0.45F, innerR, tipR);
+            putQuad(m, vc,
+                    cx + Mth.cos(aL) * innerR, cy + Mth.sin(aL) * innerR, cz,
+                    cx + Mth.cos(ang - halfSpan * 0.35F) * midR, cy + Mth.sin(ang - halfSpan * 0.35F) * midR, cz,
+                    tipX, tipY, cz,
+                    cx + Mth.cos(aR) * innerR, cy + Mth.sin(aR) * innerR, cz,
+                    primaryRgb, alpha * (major ? 0.92F : 0.74F));
+            if (major) {
+                float coreTipR = Mth.lerp(0.74F, innerR, tipR);
+                putQuad(m, vc,
+                        cx + Mth.cos(ang - halfSpan * 0.45F) * innerR, cy + Mth.sin(ang - halfSpan * 0.45F) * innerR, cz + 0.01F,
+                        cx + Mth.cos(ang) * coreTipR, cy + Mth.sin(ang) * coreTipR, cz + 0.01F,
+                        cx + Mth.cos(ang + halfSpan * 0.45F) * innerR, cy + Mth.sin(ang + halfSpan * 0.45F) * innerR, cz + 0.01F,
+                        cx + Mth.cos(ang) * (innerR * 0.92F), cy + Mth.sin(ang) * (innerR * 0.92F), cz + 0.01F,
+                        coreRgb, alpha * 0.95F);
+            }
+        }
+    }
+
+    /** 绘制一根多面锥形 3D 冰晶尖刺（由底部多边形收拢至顶部锐尖）。 */
+    private static void drawCrystalSpire(Matrix4f m, VertexConsumer vc, float yBottom, float height,
+                                         float baseRadius, int sides, float rotOffset,
+                                         int rgb, float alphaBottom, float alphaTip) {
+        if ((alphaBottom <= 0.01F && alphaTip <= 0.01F) || baseRadius <= 0.01F || height <= 0.02F) {
+            return;
+        }
+        float yMid = yBottom + height * 0.28F;
+        float yTop = yBottom + height;
+        float midR = baseRadius * 0.82F;
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
+        int aBot = Mth.clamp(Math.round(alphaBottom * 255.0F), 0, 255);
+        int aMid = Mth.clamp(Math.round(Mth.lerp(0.35F, alphaBottom, alphaTip) * 255.0F), 0, 255);
+        int aTop = Mth.clamp(Math.round(alphaTip * 255.0F), 0, 255);
+
+        for (int i = 0; i < sides; i++) {
+            float a0 = rotOffset + i * Mth.TWO_PI / sides;
+            float a1 = rotOffset + (i + 1) * Mth.TWO_PI / sides;
+            float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+            float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+            // 下段棱面
+            vc.addVertex(m, c0 * baseRadius, yBottom, s0 * baseRadius).setColor(r, g, b, aBot);
+            vc.addVertex(m, c1 * baseRadius, yBottom, s1 * baseRadius).setColor(r, g, b, aBot);
+            vc.addVertex(m, c1 * midR, yMid, s1 * midR).setColor(r, g, b, aMid);
+            vc.addVertex(m, c0 * midR, yMid, s0 * midR).setColor(r, g, b, aMid);
+            // 上段锐尖晶面（退化四边形模拟锐利三角面）
+            vc.addVertex(m, c0 * midR, yMid, s0 * midR).setColor(r, g, b, aMid);
+            vc.addVertex(m, c1 * midR, yMid, s1 * midR).setColor(r, g, b, aMid);
+            vc.addVertex(m, 0.0F, yTop, 0.0F).setColor(r, g, b, aTop);
+            vc.addVertex(m, 0.0F, yTop, 0.0F).setColor(r, g, b, aTop);
+        }
+    }
+
+    /** 在世界位置绘制一簇十字交叉的 3D 竖直烈焰火舌（任意视角皆饱满）。 */
+    private static void drawVerticalFlameTongue(Matrix4f m, VertexConsumer vc,
+                                                float cx, float yBase, float cz,
+                                                float halfW, float height,
+                                                int outerRgb, int coreRgb, float alpha) {
+        if (alpha <= 0.01F || height <= 0.04F) {
+            return;
+        }
+        float yMid = yBase + height * 0.36F;
+        float yTop = yBase + height;
+        float wMid = halfW * 0.72F;
+        // 平面 1 (X)
+        putQuad(m, vc, cx - halfW, yBase, cz, cx + halfW, yBase, cz,
+                cx + wMid, yMid, cz, cx - wMid, yMid, cz, outerRgb, alpha * 0.85F);
+        putQuad(m, vc, cx - wMid, yMid, cz, cx + wMid, yMid, cz,
+                cx, yTop, cz, cx, yTop, cz, outerRgb, alpha * 0.72F);
+        // 平面 2 (Z)
+        putQuad(m, vc, cx, yBase, cz - halfW, cx, yBase, cz + halfW,
+                cx, yMid, cz + wMid, cx, yMid, cz - wMid, outerRgb, alpha * 0.85F);
+        putQuad(m, vc, cx, yMid, cz - wMid, cx, yMid, cz + wMid,
+                cx, yTop, cz, cx, yTop, cz, outerRgb, alpha * 0.72F);
+        // 炽亮核心火芯
+        float cw = halfW * 0.42F;
+        float ch = yBase + height * 0.62F;
+        putQuad(m, vc, cx - cw, yBase, cz, cx + cw, yBase, cz, cx, ch, cz, cx, ch, cz, coreRgb, alpha * 0.95F);
+        putQuad(m, vc, cx, yBase, cz - cw, cx, yBase, cz + cw, cx, ch, cz, cx, ch, cz, coreRgb, alpha * 0.95F);
+    }
+
+    private static void drawLineBarXZ(Matrix4f m, VertexConsumer vc, float y,
+                                      float x0, float z0, float x1, float z1,
+                                      float halfWidth, int rgb, float alpha) {
+        float dx = x1 - x0;
+        float dz = z1 - z0;
+        float len = Mth.sqrt(dx * dx + dz * dz);
+        if (len < 1.0E-4F) {
+            return;
+        }
+        float px = (-dz / len) * halfWidth;
+        float pz = (dx / len) * halfWidth;
+        putQuad(m, vc,
+                x0 - px, y, z0 - pz,
+                x1 - px, y, z1 - pz,
+                x1 + px, y, z1 + pz,
+                x0 + px, y, z0 + pz,
+                rgb, alpha);
+    }
+
+    private static void drawLineBarXY(Matrix4f m, VertexConsumer vc, float z,
+                                      float x0, float y0, float x1, float y1,
+                                      float halfWidth, int rgb, float alpha) {
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        float len = Mth.sqrt(dx * dx + dy * dy);
+        if (len < 1.0E-4F) {
+            return;
+        }
+        float px = (-dy / len) * halfWidth;
+        float py = (dx / len) * halfWidth;
+        putQuad(m, vc,
+                x0 - px, y0 - py, z,
+                x1 - px, y1 - py, z,
+                x1 + px, y1 + py, z,
+                x0 + px, y0 + py, z,
+                rgb, alpha);
+    }
+
+    // ------------------------------------------------------------------ 公共星月与机械齿轮几何绘制原语（可供实体渲染层复用）
+
+    /**
+     * 在水平 XZ 平面绘制一枚镂空机械齿轮（外齿圈 + 梯形齿牙 + 可选轮辐与轴环）。
+     *
+     * @param spokes 轮辐数量（<= 0 时只绘制齿圈，适合轻量化光环与冲刺穿环）
+     */
+    public static void drawGearXZ(Matrix4f m, VertexConsumer vc, float y,
+                                  float innerR, float outerR, float toothLen,
+                                  int teeth, int spokes, float rotOffset,
+                                  int rgb, float alpha) {
+        if (alpha <= 0.01F || outerR <= innerR || teeth < 3) {
+            return;
+        }
+        int rimSegs = Math.max(16, teeth * 2);
+        drawRing(m, vc, y, innerR, outerR, rimSegs, rgb, alpha);
+
+        float step = Mth.TWO_PI / teeth;
+        float baseHalf = step * 0.26F;
+        float tipHalf = step * 0.17F;
+        float tipR = outerR + Math.max(0.01F, toothLen);
+        for (int i = 0; i < teeth; i++) {
+            float center = rotOffset + i * step;
+            float a0 = center - baseHalf;
+            float a1 = center - tipHalf;
+            float a2 = center + tipHalf;
+            float a3 = center + baseHalf;
+            putQuad(m, vc,
+                    Mth.cos(a0) * outerR, y, Mth.sin(a0) * outerR,
+                    Mth.cos(a1) * tipR, y, Mth.sin(a1) * tipR,
+                    Mth.cos(a2) * tipR, y, Mth.sin(a2) * tipR,
+                    Mth.cos(a3) * outerR, y, Mth.sin(a3) * outerR,
+                    rgb, alpha);
+        }
+
+        if (spokes > 0 && innerR > 0.08F) {
+            float hubOuter = innerR * 0.42F;
+            float hubInner = innerR * 0.22F;
+            drawRing(m, vc, y, hubInner, hubOuter, 14, rgb, alpha * 0.92F);
+            float spokeW = Math.max(0.018F, (outerR - innerR) * 0.36F);
+            for (int i = 0; i < spokes; i++) {
+                float ang = rotOffset + i * (Mth.TWO_PI / spokes);
+                drawRadialBar(m, vc, y, hubOuter * 0.92F, innerR * 1.04F, spokeW, ang, rgb, alpha * 0.85F);
+            }
+        }
+    }
+
+    /**
+     * 在垂直 XY 平面绘制一枚镂空机械齿轮（适合背部悬空齿轮光环、法杖端饰与立体爆发）。
+     */
+    public static void drawGearXY(Matrix4f m, VertexConsumer vc,
+                                  float cx, float cy, float cz,
+                                  float innerR, float outerR, float toothLen,
+                                  int teeth, int spokes, float rotZ,
+                                  int rgb, float alpha) {
+        if (alpha <= 0.01F || outerR <= innerR || teeth < 3) {
+            return;
+        }
+        int rimSegs = Math.max(16, teeth * 2);
+        drawRingXY(m, vc, cx, cy, cz, innerR, outerR, rimSegs, rgb, alpha);
+
+        float step = Mth.TWO_PI / teeth;
+        float baseHalf = step * 0.26F;
+        float tipHalf = step * 0.17F;
+        float tipR = outerR + Math.max(0.01F, toothLen);
+        for (int i = 0; i < teeth; i++) {
+            float center = rotZ + i * step;
+            float a0 = center - baseHalf;
+            float a1 = center - tipHalf;
+            float a2 = center + tipHalf;
+            float a3 = center + baseHalf;
+            putQuad(m, vc,
+                    cx + Mth.cos(a0) * outerR, cy + Mth.sin(a0) * outerR, cz,
+                    cx + Mth.cos(a1) * tipR, cy + Mth.sin(a1) * tipR, cz,
+                    cx + Mth.cos(a2) * tipR, cy + Mth.sin(a2) * tipR, cz,
+                    cx + Mth.cos(a3) * outerR, cy + Mth.sin(a3) * outerR, cz,
+                    rgb, alpha);
+        }
+
+        if (spokes > 0 && innerR > 0.06F) {
+            float hubOuter = innerR * 0.42F;
+            float hubInner = innerR * 0.22F;
+            drawRingXY(m, vc, cx, cy, cz, hubInner, hubOuter, 14, rgb, alpha * 0.92F);
+            float spokeW = Math.max(0.014F, (outerR - innerR) * 0.36F);
+            for (int i = 0; i < spokes; i++) {
+                float ang = rotZ + i * (Mth.TWO_PI / spokes);
+                float dx = Mth.cos(ang);
+                float dy = Mth.sin(ang);
+                float px = -dy * spokeW;
+                float py = dx * spokeW;
+                float r0 = hubOuter * 0.92F;
+                float r1 = innerR * 1.04F;
+                putQuad(m, vc,
+                        cx + dx * r0 - px, cy + dy * r0 - py, cz,
+                        cx + dx * r1 - px, cy + dy * r1 - py, cz,
+                        cx + dx * r1 + px, cy + dy * r1 + py, cz,
+                        cx + dx * r0 + px, cy + dy * r0 + py, cz,
+                        rgb, alpha * 0.85F);
+            }
+        }
+    }
 
     /** 在局部空间绘制一颗立体三轴四芒星（任意视角均呈锐利星芒）。 */
     public static void drawStar3D(Matrix4f m, VertexConsumer vc,

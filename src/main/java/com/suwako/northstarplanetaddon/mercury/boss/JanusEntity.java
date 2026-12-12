@@ -1,11 +1,11 @@
 package com.suwako.northstarplanetaddon.mercury.boss;
 
+import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
+import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
 import com.suwako.northstarplanetaddon.mercury.registry.MNASounds;
 import com.suwako.northstarplanetaddon.mercury.world.SolarStormManager;
 import com.suwako.northstarplanetaddon.mercury.world.SunbathManager;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -15,6 +15,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
@@ -27,7 +28,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -78,13 +78,23 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
     private static final RawAnimation ANIM_DEATH =
             RawAnimation.begin().then("death", Animation.LoopType.HOLD_ON_LAST_FRAME);
 
-    private static final int ACTION_NONE = 0;
-    static final int ACTION_FORM_SWITCH = 1;
-    static final int ACTION_CORONA = 2;
-    static final int ACTION_METEOR = 3;
-    static final int ACTION_FREEZE = 4;
-    static final int ACTION_ICE_SPIKE = 5;
-    static final int ACTION_BLINK = 6;
+    /** 雅努斯冰火双面配色：昼形态烈焰熔金 / 夜形态极寒霜雪。 */
+    public static final int COLOR_SOLAR_CORE = 0xFFF3C4;
+    public static final int COLOR_SOLAR_GOLD = 0xFFB830;
+    public static final int COLOR_SOLAR_FLAME = 0xFF5A18;
+    public static final int COLOR_SOLAR_CRIMSON = 0xD92814;
+    public static final int COLOR_FROST_WHITE = 0xEFFBFF;
+    public static final int COLOR_FROST_CYAN = 0x7CE6FF;
+    public static final int COLOR_FROST_BLUE = 0x3D9DFF;
+    public static final int COLOR_FROST_INDIGO = 0x2648B8;
+
+    public static final int ACTION_NONE = 0;
+    public static final int ACTION_FORM_SWITCH = 1;
+    public static final int ACTION_CORONA = 2;
+    public static final int ACTION_METEOR = 3;
+    public static final int ACTION_FREEZE = 4;
+    public static final int ACTION_ICE_SPIKE = 5;
+    public static final int ACTION_BLINK = 6;
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(JanusEntity.class, EntityDataSerializers.INT);
@@ -198,7 +208,12 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
         }
     }
 
-    /** 客户端可读的形态（渲染器用它决定是否把 180° 翻过来，露出夜面）。 */
+    /** 客户端可读的当前同步动作 ID（供渲染层与骨骼特效读取）。 */
+    public int getAction() {
+        return this.entityData.get(DATA_ACTION);
+    }
+
+    /** 客户端可读的形态（渲染器用它决定昼/夜贴图与冰火特效）。 */
     public boolean isDayFormSynced() {
         return this.entityData.get(DATA_DAY_FORM);
     }
@@ -240,9 +255,26 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             // 双层音效：昼面高音 + 夜面低音
             server.playSound(null, this.blockPosition(),
                     day ? SoundEvents.BEACON_ACTIVATE : SoundEvents.BEACON_DEACTIVATE, SoundSource.HOSTILE, 1.0F, 1.0F);
-            server.sendParticles(day ? ParticleTypes.FLAME : ParticleTypes.SNOWFLAKE,
-                    this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(),
-                    64, this.getBbWidth() * 0.6D, this.getBbHeight() * 0.4D, this.getBbWidth() * 0.6D, 0.12D);
+            // 冰火交织形态切换爆发 + 对应元素扩散冲击波 + 火焰与雪花双粒子交汇
+            VfxNetwork.dualConvergence(server, this.getX(), this.getY() + 0.15D, this.getZ(),
+                    7.5F, 14.0F, FORM_SWITCH_TICKS,
+                    COLOR_SOLAR_FLAME, COLOR_FROST_CYAN, 0.65F, 32.0F);
+            VfxNetwork.shockwave(server, this.getX(), this.getY() + 0.12D, this.getZ(),
+                    1.0F, 9.5F, 1.1F, 22,
+                    day ? COLOR_SOLAR_FLAME : COLOR_FROST_CYAN,
+                    day ? COLOR_SOLAR_CORE : COLOR_FROST_WHITE,
+                    0.40F, 28.0F);
+            double midY = this.getY() + this.getBbHeight() * 0.5D;
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.34F, 0.06F, 20, -0.015F),
+                    this.getX(), midY, this.getZ(),
+                    day ? 42 : 20, this.getBbWidth() * 0.65D, this.getBbHeight() * 0.45D, this.getBbWidth() * 0.65D,
+                    0.12D);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.snowflake(COLOR_FROST_WHITE, COLOR_FROST_CYAN, 0.32F, 0.06F, 24, 0.006F),
+                    this.getX(), midY, this.getZ(),
+                    day ? 20 : 42, this.getBbWidth() * 0.65D, this.getBbHeight() * 0.45D, this.getBbWidth() * 0.65D,
+                    0.10D);
         }
         // 每次昼夜交替都是一次自然破防窗口
         this.expose(EXPOSED_TICKS);
@@ -295,10 +327,13 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             }
         }
 
-        if (this.isExposed() && this.level() instanceof ServerLevel server && this.tickCount % 4 == 0) {
-            server.sendParticles(ParticleTypes.CRIT,
+        if (this.isExposed() && this.level() instanceof ServerLevel server && this.tickCount % 6 == 0) {
+            boolean flip = (this.tickCount / 6) % 2 == 0;
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.spark(0xFFFFFF, flip ? COLOR_FROST_CYAN : COLOR_SOLAR_GOLD,
+                            0.22F, 0.04F, 10, 0.01F),
                     this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(),
-                    6, this.getBbWidth() * 0.5D, this.getBbHeight() * 0.3D, this.getBbWidth() * 0.5D, 0.05D);
+                    5, this.getBbWidth() * 0.5D, this.getBbHeight() * 0.35D, this.getBbWidth() * 0.5D, 0.06D);
         }
     }
 
@@ -361,6 +396,40 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             server.playSound(null, this.blockPosition(), MNASounds.JANUS_CRACK.get(), SoundSource.HOSTILE, 1.2F,
                     this.dayForm ? 1.4F : 0.7F);
             server.playSound(null, this.blockPosition(), SoundEvents.GLASS_BREAK, SoundSource.HOSTILE, 0.8F, 0.6F);
+            // 温度错配热冲击：冰火对冲共鸣 + 护壳碎裂波纹 + 反向元素侵入粒子
+            double midY = this.getY() + this.getBbHeight() * 0.5D;
+            VfxNetwork.dualConvergence(server, this.getX(), this.getY() + 0.15D, this.getZ(),
+                    5.5F, 7.5F, 22, COLOR_SOLAR_FLAME, COLOR_FROST_CYAN, 0.50F, 26.0F);
+            VfxNetwork.shieldRipple(server, this.getX(), midY, this.getZ(),
+                    2.4F, 18, this.dayForm ? COLOR_FROST_CYAN : COLOR_SOLAR_FLAME, 0xFFFFFF);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.arc(0xFFFFFF, this.dayForm ? COLOR_FROST_CYAN : COLOR_SOLAR_GOLD, 0.72F, 8),
+                    this.getX(), midY, this.getZ(),
+                    14, 0.9D, 1.1D, 0.9D, 0.04D);
+            VfxNetwork.forceParticles(server,
+                    this.dayForm
+                            ? TechParticleOptions.snowflake(COLOR_FROST_WHITE, COLOR_FROST_CYAN, 0.30F, 0.05F, 20, 0.008F)
+                            : TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.30F, 0.05F, 16, -0.018F),
+                    this.getX(), midY, this.getZ(),
+                    24, 0.85D, 0.95D, 0.85D, 0.10D);
+        }
+    }
+
+    @Override
+    public void die(DamageSource cause) {
+        super.die(cause);
+        if (this.level() instanceof ServerLevel server) {
+            double midY = this.getY() + this.getBbHeight() * 0.5D;
+            VfxNetwork.dualConvergence(server, this.getX(), this.getY() + 0.15D, this.getZ(),
+                    9.5F, 18.0F, 42, COLOR_SOLAR_FLAME, COLOR_FROST_CYAN, 0.90F, 38.0F);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_CRIMSON, 0.40F, 0.06F, 28, -0.012F),
+                    this.getX(), midY, this.getZ(),
+                    36, 1.1D, 1.3D, 1.1D, 0.16D);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.snowflake(COLOR_FROST_WHITE, COLOR_FROST_CYAN, 0.36F, 0.06F, 32, 0.006F),
+                    this.getX(), midY, this.getZ(),
+                    36, 1.1D, 1.3D, 1.1D, 0.14D);
         }
     }
 
@@ -421,11 +490,6 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
      */
     private static final class FieldGoal extends SkillGoal {
 
-        private static final DustParticleOptions CORONA_DUST =
-                new DustParticleOptions(new Vector3f(1.0F, 0.66F, 0.18F), 1.2F);
-        private static final DustParticleOptions FROST_DUST =
-                new DustParticleOptions(new Vector3f(0.55F, 0.78F, 1.0F), 1.0F);
-
         private final JanusEntity janus;
 
         FieldGoal(JanusEntity boss) {
@@ -446,21 +510,50 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
         @Override
         protected void onWindup(LivingEntity target, int elapsed) {
-            // 前摇音效只在第一 tick 播一次：每个 tick 都播会让 20 tick 的前摇变成一串爆音。
-            if (elapsed != 1) {
+            if (!(this.janus.level() instanceof ServerLevel server)) {
                 return;
             }
-            if (this.janus.level() instanceof ServerLevel server) {
+            boolean day = this.janus.isDayForm();
+            // 前摇音效与 3D 领域预警法阵只在第一 tick 触发一次
+            if (elapsed == 1) {
                 server.playSound(null, this.janus.blockPosition(), MNASounds.JANUS_CAST.get(),
-                        SoundSource.HOSTILE, 1.0F, this.janus.isDayForm() ? 1.2F : 0.8F);
+                        SoundSource.HOSTILE, 1.0F, day ? 1.2F : 0.8F);
+                if (day) {
+                    VfxNetwork.solarSigil(server, this.janus.getX(), this.janus.getY() + 0.05D, this.janus.getZ(),
+                            6.0F, 5.5F, 24, COLOR_SOLAR_FLAME, COLOR_SOLAR_GOLD);
+                } else {
+                    VfxNetwork.frostSigil(server, this.janus.getX(), this.janus.getY() + 0.05D, this.janus.getZ(),
+                            8.0F, 5.5F, 24, COLOR_FROST_CYAN, COLOR_FROST_WHITE);
+                }
+            }
+            if (elapsed % 5 == 0) {
+                TechParticleOptions opt = day
+                        ? TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.28F, 0.05F, 14, -0.015F)
+                        : TechParticleOptions.snowflake(COLOR_FROST_WHITE, COLOR_FROST_CYAN, 0.28F, 0.05F, 18, 0.006F);
+                VfxNetwork.forceParticles(server, opt,
+                        this.janus.getX(), this.janus.getY() + 1.8D, this.janus.getZ(),
+                        10, 1.4D, 0.8D, 1.4D, 0.06D);
             }
         }
 
         @Override
         protected void cast(LivingEntity target) {
             // 场是持续型技能，真正的结算在 onCastTick 里
-            this.janus.playAction(this.janus.isDayForm() ? ACTION_CORONA : ACTION_FREEZE,
-                    this.janus.isDayForm() ? 24 : 28);
+            boolean day = this.janus.isDayForm();
+            this.janus.playAction(day ? ACTION_CORONA : ACTION_FREEZE, day ? 24 : 28);
+            if (this.janus.level() instanceof ServerLevel server) {
+                if (day) {
+                    VfxNetwork.shockwave(server, this.janus.getX(), this.janus.getY() + 0.10D, this.janus.getZ(),
+                            1.0F, 6.2F, 0.90F, 16, COLOR_SOLAR_FLAME, COLOR_SOLAR_CORE, 0.35F, 24.0F);
+                    VfxNetwork.solarSigil(server, this.janus.getX(), this.janus.getY() + 0.05D, this.janus.getZ(),
+                            6.0F, 0.0F, 46, COLOR_SOLAR_FLAME, COLOR_SOLAR_GOLD);
+                } else {
+                    VfxNetwork.shockwave(server, this.janus.getX(), this.janus.getY() + 0.10D, this.janus.getZ(),
+                            1.0F, 8.2F, 0.90F, 18, COLOR_FROST_CYAN, COLOR_FROST_WHITE, 0.35F, 24.0F);
+                    VfxNetwork.frostSigil(server, this.janus.getX(), this.janus.getY() + 0.05D, this.janus.getZ(),
+                            8.0F, 0.0F, 46, COLOR_FROST_CYAN, COLOR_FROST_WHITE);
+                }
+            }
         }
 
         @Override
@@ -470,24 +563,43 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             }
             boolean day = this.janus.isDayForm();
             double radius = day ? 6.0D : 8.0D;
-            if (elapsed % 4 == 0) {
-                for (int i = 0; i < 20; i++) {
-                    double angle = Math.PI * 2.0D * i / 20.0D + elapsed * 0.08D;
-                    server.sendParticles(day ? CORONA_DUST : FROST_DUST,
+            // 每 40 tick 续播 3D 地面日冕火阵 / 六角雪花冰阵，保持 8 秒领域全程清晰可读
+            if (elapsed % 40 == 0 && elapsed < 160) {
+                if (day) {
+                    VfxNetwork.solarSigil(server, this.janus.getX(), this.janus.getY() + 0.05D, this.janus.getZ(),
+                            6.0F, 0.0F, 46, COLOR_SOLAR_FLAME, COLOR_SOLAR_GOLD);
+                } else {
+                    VfxNetwork.frostSigil(server, this.janus.getX(), this.janus.getY() + 0.05D, this.janus.getZ(),
+                            8.0F, 0.0F, 46, COLOR_FROST_CYAN, COLOR_FROST_WHITE);
+                }
+            }
+            // 边缘环状火焰 / 雪花自定义粒子
+            if (elapsed % 6 == 0) {
+                TechParticleOptions rimOpt = day
+                        ? TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.28F, 0.05F, 15, -0.015F)
+                        : TechParticleOptions.snowflake(COLOR_FROST_WHITE, COLOR_FROST_CYAN, 0.28F, 0.05F, 20, 0.007F);
+                int pts = 10;
+                for (int i = 0; i < pts; i++) {
+                    double angle = Math.PI * 2.0D * i / pts + elapsed * 0.08D;
+                    VfxNetwork.forceParticles(server, rimOpt,
                             this.janus.getX() + Math.cos(angle) * radius,
-                            this.janus.getY() + 0.2D,
+                            this.janus.getY() + (day ? 0.25D : 0.55D),
                             this.janus.getZ() + Math.sin(angle) * radius,
-                            1, 0.0D, 0.0D, 0.0D, 0.0D);
+                            1, 0.18D, 0.18D, 0.18D, 0.02D);
                 }
             }
             if (day) {
                 if (elapsed % 40 == 0) {
+                    VfxNetwork.shockwave(server, this.janus.getX(), this.janus.getY() + 0.12D, this.janus.getZ(),
+                            1.2F, 6.2F, 0.75F, 14, COLOR_SOLAR_FLAME, COLOR_SOLAR_CORE, 0.22F, 18.0F);
                     for (Player player : this.janus.nearbyPlayers(radius)) {
                         this.janus.hurtWithSkill(player, 6.0F);
                     }
                 }
             } else {
                 if (elapsed % 40 == 0) {
+                    VfxNetwork.shockwave(server, this.janus.getX(), this.janus.getY() + 0.12D, this.janus.getZ(),
+                            1.2F, 8.2F, 0.70F, 16, COLOR_FROST_CYAN, COLOR_FROST_WHITE, 0.18F, 18.0F);
                     for (Player player : this.janus.nearbyPlayers(radius)) {
                         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 3, false, true));
                     }
@@ -510,8 +622,6 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
      */
     private static final class BurstGoal extends SkillGoal {
 
-        private static final DustParticleOptions WARNING_DUST =
-                new DustParticleOptions(new Vector3f(1.0F, 0.2F, 0.12F), 1.0F);
         /** 每根冰刺的判定半径（WP-4.2：从 1.5 格外扩收到 0.7 格，四根刺不再连成一片）。 */
         private static final double SPIKE_HIT_RADIUS = 0.7D;
         /** 冰刺判定高度：只算刺本身，不算头顶。 */
@@ -545,28 +655,55 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
         @Override
         protected void onWindup(LivingEntity target, int elapsed) {
+            if (!(this.janus.level() instanceof ServerLevel server)) {
+                return;
+            }
             if (!this.janus.isDayForm()) {
+                // 夜面冰刺前摇：地面亮起六角雪花凝霜预警印记
+                if (elapsed == 1) {
+                    VfxNetwork.frostSigil(server, this.janus.getX(), this.janus.getY() + 0.05D, this.janus.getZ(),
+                            3.0F, 2.8F, 18, COLOR_FROST_CYAN, COLOR_FROST_WHITE);
+                    Vec3 dir = new Vec3(target.getX() - this.janus.getX(), 0.0D, target.getZ() - this.janus.getZ());
+                    if (dir.lengthSqr() >= 1.0E-4D) {
+                        Vec3 unit = dir.normalize();
+                        for (int i = 1; i <= 4; i++) {
+                            Vec3 p = this.janus.position().add(unit.scale(i * 1.6D));
+                            VfxNetwork.frostSigil(server, p.x, p.y + 0.05D, p.z,
+                                    0.95F, 0.0F, 18, COLOR_FROST_BLUE, COLOR_FROST_WHITE);
+                        }
+                    }
+                }
+                if (elapsed % 4 == 0) {
+                    VfxNetwork.forceParticles(server,
+                            TechParticleOptions.snowflake(COLOR_FROST_WHITE, COLOR_FROST_CYAN, 0.26F, 0.04F, 14, 0.005F),
+                            this.janus.getX(), this.janus.getY() + 1.8D, this.janus.getZ(),
+                            8, 0.9D, 0.7D, 0.9D, 0.05D);
+                }
                 return;
             }
             if (elapsed == 1) {
-                // 选点一次，预警圈随之固定（玩家看到的圈就是落点）
+                // 选点一次，预警日冕法阵随之固定（玩家看到的法阵与光柱就是陨石落点）
                 this.meteorTargets.clear();
                 int count = Math.min(9, 5 + Math.max(0, this.janus.nearbyPlayers(48.0D).size() - 1));
                 for (int i = 0; i < count; i++) {
                     double angle = this.janus.getRandom().nextDouble() * Math.PI * 2.0D;
                     double radius = 2.0D + this.janus.getRandom().nextDouble() * 6.0D;
-                    this.meteorTargets.add(new Vec3(target.getX() + Math.cos(angle) * radius,
-                            target.getY(), target.getZ() + Math.sin(angle) * radius));
+                    Vec3 point = new Vec3(target.getX() + Math.cos(angle) * radius,
+                            target.getY(), target.getZ() + Math.sin(angle) * radius);
+                    this.meteorTargets.add(point);
+                    VfxNetwork.solarSigil(server, point.x, point.y + 0.05D, point.z,
+                            2.2F, 14.0F, 34, COLOR_SOLAR_FLAME, COLOR_SOLAR_GOLD);
                 }
+                VfxNetwork.solarSigil(server, this.janus.getX(), this.janus.getY() + 0.05D, this.janus.getZ(),
+                        4.2F, 9.0F, 32, COLOR_SOLAR_FLAME, COLOR_SOLAR_CORE);
             }
-            if (this.janus.level() instanceof ServerLevel server && elapsed % 3 == 0) {
+            if (elapsed % 5 == 0) {
+                TechParticleOptions flameOpt = TechParticleOptions.flame(
+                        COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.30F, 0.05F, 14, -0.018F);
                 for (Vec3 point : this.meteorTargets) {
-                    for (int i = 0; i < 12; i++) {
-                        double angle = Math.PI * 2.0D * i / 12.0D;
-                        server.sendParticles(WARNING_DUST,
-                                point.x + Math.cos(angle) * 1.6D, point.y + 0.1D, point.z + Math.sin(angle) * 1.6D,
-                                1, 0.0D, 0.0D, 0.0D, 0.0D);
-                    }
+                    VfxNetwork.forceParticles(server, flameOpt,
+                            point.x, point.y + 0.25D, point.z,
+                            4, 0.85D, 0.25D, 0.85D, 0.04D);
                 }
             }
         }
@@ -581,12 +718,22 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             if (this.janus.isDayForm()) {
                 for (Vec3 point : this.meteorTargets) {
                     SolarStormManager.dropMeteor(server, point.x, point.z);
+                    VfxNetwork.forceParticles(server,
+                            TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_CRIMSON, 0.36F, 0.06F, 16, -0.02F),
+                            point.x, point.y + 0.5D, point.z,
+                            10, 0.9D, 0.6D, 0.9D, 0.08D);
                 }
+                VfxNetwork.shockwave(server, this.janus.getX(), this.janus.getY() + 0.12D, this.janus.getZ(),
+                        1.0F, 6.5F, 1.0F, 18, COLOR_SOLAR_FLAME, COLOR_SOLAR_CORE, 0.40F, 26.0F);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.36F, 0.06F, 18, -0.025F),
+                        this.janus.getX(), this.janus.getY() + 3.2D, this.janus.getZ(),
+                        22, 0.85D, 0.55D, 0.85D, 0.14D);
                 server.playSound(null, this.janus.blockPosition(), MNASounds.JANUS_CAST.get(),
                         SoundSource.HOSTILE, 1.3F, 0.7F);
                 return;
             }
-            // 夜面：4 道冰刺沿着 Boss → 玩家方向依次升起
+            // 夜面：4 道 3D 冰晶尖刺沿着 Boss → 玩家方向依次破土升起
             Vec3 dir = new Vec3(target.getX() - this.janus.getX(), 0.0D, target.getZ() - this.janus.getZ());
             if (dir.lengthSqr() < 1.0E-4D) {
                 return;
@@ -595,8 +742,17 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             this.pushedThisRound.clear();
             for (int i = 1; i <= 4; i++) {
                 Vec3 point = this.janus.position().add(unit.scale(i * 1.6D));
-                server.sendParticles(ParticleTypes.SNOWFLAKE, point.x, point.y + 0.6D, point.z,
-                        18, 0.35D, 0.6D, 0.35D, 0.05D);
+                VfxNetwork.iceSpike(server, point.x, point.y, point.z,
+                        0.80F, 2.45F, 24 + i * 3,
+                        COLOR_FROST_CYAN, COLOR_FROST_WHITE, i == 1 ? 0.38F : 0.0F);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.snowflake(COLOR_FROST_WHITE, COLOR_FROST_CYAN, 0.32F, 0.05F, 20, 0.012F),
+                        point.x, point.y + 0.8D, point.z,
+                        14, 0.42D, 0.75D, 0.42D, 0.08D);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.spark(COLOR_FROST_WHITE, COLOR_FROST_BLUE, 0.22F, 0.03F, 12, 0.02F),
+                        point.x, point.y + 1.1D, point.z,
+                        8, 0.35D, 0.65D, 0.35D, 0.10D);
                 // 每根刺用自己的小判定箱：原来的 getBoundingBox().move(...).inflate(1.5) 会让
                 // 相邻两根刺的判定重叠，一名玩家在同一轮里被推 2～4 次（10 伤 ×4 + 4 次弱点）。
                 AABB spikeBox = AABB.ofSize(point.add(0.0D, SPIKE_HIT_HEIGHT * 0.5D, 0.0D),
@@ -657,12 +813,29 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
                 }
                 destination = destination.subtract(unit);
             }
+            Vec3 origin = this.janus.position();
             this.janus.level().playSound(null, this.janus.blockPosition(), SoundEvents.ENDERMAN_TELEPORT,
                     SoundSource.HOSTILE, 1.0F, 0.8F);
             this.janus.teleportTo(destination.x, destination.y, destination.z);
             if (this.janus.level() instanceof ServerLevel server) {
-                server.sendParticles(ParticleTypes.PORTAL, destination.x, destination.y + 1.5D, destination.z,
-                        40, 0.5D, 1.0D, 0.5D, 0.25D);
+                boolean day = this.janus.isDayForm();
+                // 门神双面跃迁：起点与落点同时绽放冰火交织门扉光环
+                VfxNetwork.dualConvergence(server, origin.x, origin.y + 0.10D, origin.z,
+                        2.6F, 5.0F, 16, COLOR_SOLAR_FLAME, COLOR_FROST_CYAN, 0.0F, 0.0F);
+                VfxNetwork.dualConvergence(server, destination.x, destination.y + 0.10D, destination.z,
+                        3.0F, 5.5F, 18, COLOR_SOLAR_FLAME, COLOR_FROST_CYAN, 0.28F, 20.0F);
+                VfxNetwork.shockwave(server, destination.x, destination.y + 0.12D, destination.z,
+                        0.6F, 4.2F, 0.65F, 14,
+                        day ? COLOR_SOLAR_FLAME : COLOR_FROST_CYAN,
+                        day ? COLOR_SOLAR_CORE : COLOR_FROST_WHITE, 0.0F, 0.0F);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.28F, 0.04F, 16, -0.012F),
+                        destination.x, destination.y + 1.8D, destination.z,
+                        day ? 22 : 10, 0.65D, 1.1D, 0.65D, 0.10D);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.snowflake(COLOR_FROST_WHITE, COLOR_FROST_CYAN, 0.28F, 0.04F, 20, 0.006F),
+                        destination.x, destination.y + 1.8D, destination.z,
+                        day ? 10 : 22, 0.65D, 1.1D, 0.65D, 0.08D);
             }
         }
     }
@@ -692,6 +865,16 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             this.janus.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 80, 0, false, false));
             this.janus.level().playSound(null, this.janus.blockPosition(), MNASounds.JANUS_SWITCH.get(),
                     SoundSource.HOSTILE, 0.9F, 0.6F);
+            if (this.janus.level() instanceof ServerLevel server) {
+                VfxNetwork.frostSigil(server, this.janus.getX(), this.janus.getY() + 0.08D, this.janus.getZ(),
+                        8.5F, 5.0F, 32, COLOR_FROST_INDIGO, COLOR_FROST_CYAN);
+                VfxNetwork.shockwave(server, this.janus.getX(), this.janus.getY() + 0.18D, this.janus.getZ(),
+                        1.0F, 14.0F, 1.5F, 22, COLOR_FROST_INDIGO, COLOR_FROST_CYAN, 0.35F, 26.0F);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.snowflake(COLOR_FROST_WHITE, COLOR_FROST_INDIGO, 0.34F, 0.06F, 26, 0.005F),
+                        this.janus.getX(), this.janus.getY() + 2.0D, this.janus.getZ(),
+                        32, 1.4D, 1.2D, 1.4D, 0.12D);
+            }
         }
     }
 
@@ -713,10 +896,22 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
         @Override
         protected void onWindup(LivingEntity target, int elapsed) {
-            if (this.janus.level() instanceof ServerLevel server && elapsed % 4 == 0) {
-                server.sendParticles(ParticleTypes.FLAME,
+            if (!(this.janus.level() instanceof ServerLevel server)) {
+                return;
+            }
+            if (elapsed == 1) {
+                VfxNetwork.solarSigil(server, this.janus.getX(), this.janus.getY() + 0.08D, this.janus.getZ(),
+                        7.5F, 22.0F, 44, COLOR_SOLAR_FLAME, COLOR_SOLAR_GOLD);
+            }
+            if (elapsed % 4 == 0) {
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.34F, 0.06F, 18, -0.022F),
                         this.janus.getX(), this.janus.getY() + 2.2D, this.janus.getZ(),
-                        20, 1.0D, 0.2D, 1.0D, 0.05D);
+                        16, 1.2D, 0.5D, 1.2D, 0.09D);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.spark(COLOR_SOLAR_CORE, COLOR_SOLAR_GOLD, 0.22F, 0.03F, 14, -0.015F),
+                        this.janus.getX(), this.janus.getY() + 2.6D, this.janus.getZ(),
+                        10, 1.0D, 0.6D, 1.0D, 0.12D);
             }
         }
 
@@ -725,6 +920,14 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             if (this.janus.level() instanceof ServerLevel server) {
                 this.janus.playAction(ACTION_CORONA, 24);
                 SolarStormManager.start(server.getServer(), 240);
+                VfxNetwork.plasmaPillar(server, this.janus.getX(), this.janus.getY() + 0.05D, this.janus.getZ(),
+                        2.5F, 32.0F, 36, COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.85F);
+                VfxNetwork.shockwave(server, this.janus.getX(), this.janus.getY() + 0.14D, this.janus.getZ(),
+                        1.4F, 18.0F, 1.6F, 28, COLOR_SOLAR_FLAME, COLOR_SOLAR_GOLD, 0.70F, 36.0F);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_CRIMSON, 0.42F, 0.07F, 24, -0.025F),
+                        this.janus.getX(), this.janus.getY() + 2.4D, this.janus.getZ(),
+                        40, 1.5D, 1.2D, 1.5D, 0.16D);
                 server.getServer().getPlayerList().broadcastSystemMessage(
                         Component.translatable("message.northstar_planet_addon.janus.storm")
                                 .withStyle(ChatFormatting.GOLD), false);

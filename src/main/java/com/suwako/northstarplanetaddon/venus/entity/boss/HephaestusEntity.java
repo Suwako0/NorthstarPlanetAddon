@@ -1,5 +1,7 @@
 package com.suwako.northstarplanetaddon.venus.entity.boss;
 
+import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
+import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
 import com.suwako.northstarplanetaddon.venus.fx.SkillFx;
 import com.suwako.northstarplanetaddon.venus.combat.WeakPoint;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
@@ -64,6 +66,16 @@ import software.bernie.geckolib.util.GeckoLibUtil;
  */
 public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
 
+    // ------------------------------------------------------------ 主题配色（火焰 · 机械黄铜 · 高压蒸汽）
+    public static final int COLOR_FURNACE_WHITE = 0xFFF4D2;
+    public static final int COLOR_MOLTEN_GOLD = 0xFFAE2B;
+    public static final int COLOR_MAGMA_ORANGE = 0xFF5614;
+    public static final int COLOR_FORGE_CRIMSON = 0xC8240E;
+    public static final int COLOR_BRASS_BRONZE = 0xD89844;
+    public static final int COLOR_STEAM_WHITE = 0xEEF6FA;
+    public static final int COLOR_STEAM_MIST = 0xB8CDD8;
+    public static final int COLOR_PRESSURE_CYAN = 0x7CE6FF;
+
     // ------------------------------------------------------------ 动画（GeckoLib）
     /** 无招式动画。 */
     public static final int ACTION_NONE = 0;
@@ -91,6 +103,10 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
 
     /** 过载状态（过载爆发之后为 true，炉盖常开）。 */
     private static final EntityDataAccessor<Boolean> DATA_OVERLOADED =
+            SynchedEntityData.defineId(HephaestusEntity.class, EntityDataSerializers.BOOLEAN);
+
+    /** 是否处于招式前摇蓄力中（同步给客户端用于拳/脚/炉心蓄能粒子与加速齿轮）。 */
+    private static final EntityDataAccessor<Boolean> DATA_WINDUP =
             SynchedEntityData.defineId(HephaestusEntity.class, EntityDataSerializers.BOOLEAN);
 
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
@@ -258,11 +274,22 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         builder.define(DATA_PLATE_MASK, 0);
         // 进入过载后炉盖常开，客户端切到 overload_idle
         builder.define(DATA_OVERLOADED, false);
+        builder.define(DATA_WINDUP, false);
     }
 
     /** 已打碎的护甲板掩码。 */
     public int getPlateMask() {
         return this.entityData.get(DATA_PLATE_MASK);
+    }
+
+    /** 客户端可读的行走同步状态（用于脚步液压蒸汽与火花特效）。 */
+    public boolean isMovingSynced() {
+        return this.entityData.get(DATA_MOVING);
+    }
+
+    /** 客户端可读的前摇蓄力状态。 */
+    public boolean isWindingUp() {
+        return this.entityData.get(DATA_WINDUP);
     }
 
     /**
@@ -399,10 +426,15 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             this.driveVector = Vec3.ZERO;
             this.zza = 0.0F;
             this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
+            this.tickWindupTelegraph();
             if (this.windupTicks == 0) {
+                this.entityData.set(DATA_WINDUP, false);
                 this.executeWindup(target);
             }
             return;
+        }
+        if (this.entityData.get(DATA_WINDUP)) {
+            this.entityData.set(DATA_WINDUP, false);
         }
 
         // -------------------------------------------------- 缓慢逼近
@@ -506,6 +538,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         this.windupTicks = ticks;
         this.windupMove = move;
         this.zza = 0.0F;
+        this.entityData.set(DATA_WINDUP, true);
         // 招式动画：前摇期间播到击打帧，命中后继续播收招
         int action = move == 0
                 ? (this.meleeLeft ? ACTION_BACKHAND : ACTION_PUNCH)
@@ -517,10 +550,135 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                     2.5F, this.windupMove == 3 ? 1.4F : 0.6F);
             SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, this.getX(), this.getY() + 3.0D, this.getZ(),
                     14, 1.2D, 1.0D, 1.2D, 0.0D);
+            this.emitWindupStartVfx(serverLevel, ticks, move, action == ACTION_BACKHAND);
         }
         // 蒸汽前摇：4 个喷口冒白烟（玩家必须在这 2s 内把喷口压住）
         if (this.windupMove == 3) {
             this.markVents(ParticleTypes.CLOUD, 8);
+        }
+    }
+
+    /** 招式前摇起手 3D 预警与蒸汽/火焰蓄能特效。 */
+    private void emitWindupStartVfx(ServerLevel serverLevel, int ticks, int move, boolean leftArm) {
+        int dur = Math.max(8, ticks);
+        switch (move) {
+            case 0 -> {
+                // 熔岩拳 / 横扫前摇：出拳侧熔火齿轮蓄能 + 液压蒸汽泄压
+                Vec3 fist = this.fistCenter(leftArm);
+                VfxNetwork.clockworkSigil(serverLevel, fist.x, this.getY() + 0.08D, fist.z,
+                        2.6F, 0.0F, dur, COLOR_BRASS_BRONZE, COLOR_MAGMA_ORANGE);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.36F, 0.08F, 14, -0.02F),
+                        fist.x, fist.y, fist.z, 18, 0.75D, 0.75D, 0.75D, 0.06D);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.45F, 1.05F, 18, -0.02F),
+                        this.getX(), this.getY() + 7.8D, this.getZ(), 14, 1.8D, 0.6D, 1.8D, 0.04D);
+            }
+            case 1 -> {
+                // 熔渣投掷前摇：在精确落点绘制烈焰日冕预警圈（半径匹配 SLAG_RADIUS）
+                Vec3 target = this.slagTarget;
+                VfxNetwork.solarSigil(serverLevel, target.x, target.y + 0.08D, target.z,
+                        (float) SLAG_RADIUS, 4.2F, dur, COLOR_MAGMA_ORANGE, COLOR_FURNACE_WHITE);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.flame(COLOR_MOLTEN_GOLD, COLOR_FORGE_CRIMSON, 0.30F, 0.06F, 16, -0.015F),
+                        target.x, target.y + 0.3D, target.z, 16, 1.4D, 0.25D, 1.4D, 0.04D);
+            }
+            case 2 -> {
+                // 地震踏前摇：在脚下铺开半径 8 格的黄铜机械齿轮预警钟盘，明确提示跳躲范围
+                VfxNetwork.clockworkSigil(serverLevel, this.getX(), this.getY() + 0.08D, this.getZ(),
+                        (float) STOMP_RADIUS, 0.0F, dur, COLOR_BRASS_BRONZE, COLOR_MAGMA_ORANGE);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.55F, 1.35F, 22, -0.015F),
+                        this.getX(), this.getY() + 1.2D, this.getZ(), 24, 2.6D, 0.5D, 2.6D, 0.06D);
+            }
+            case 3 -> {
+                // 蒸汽喷发前摇：4 个喷口全部点亮机械齿轮阀阵 + 升腾蒸汽预警柱，清晰标出封口位置
+                for (int[] vent : VENTS) {
+                    double vx = this.getX() + vent[0];
+                    double vy = this.getY();
+                    double vz = this.getZ() + vent[1];
+                    VfxNetwork.clockworkSigil(serverLevel, vx, vy + 0.06D, vz,
+                            1.35F, 2.4F, dur, COLOR_STEAM_WHITE, COLOR_MOLTEN_GOLD);
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.42F, 1.15F, 22, -0.025F),
+                            vx, vy + 0.6D, vz, 12, 0.35D, 0.8D, 0.35D, 0.04D);
+                }
+            }
+            case 4 -> {
+                // 过载爆发前摇：半径 12 格双重熔火日冕 + 黄铜机械齿轮阵，震撼全场的 P3 炉心蓄能预警
+                VfxNetwork.solarSigil(serverLevel, this.getX(), this.getY() + 0.08D, this.getZ(),
+                        (float) BURST_RADIUS, 11.0F, dur, COLOR_FORGE_CRIMSON, COLOR_FURNACE_WHITE);
+                VfxNetwork.clockworkSigil(serverLevel, this.getX(), this.getY() + 0.14D, this.getZ(),
+                        (float) BURST_RADIUS * 0.72F, 0.0F, dur, COLOR_MOLTEN_GOLD, COLOR_MAGMA_ORANGE);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_MOLTEN_GOLD, 0.65F, 1.55F, 26, -0.02F),
+                        this.getX(), this.getY() + 6.5D, this.getZ(), 32, 3.2D, 2.2D, 3.2D, 0.08D);
+            }
+            default -> {
+            }
+        }
+    }
+
+    /** 前摇期间的持续韵律预警特效（喷口蒸汽翻涌、封口即时反馈、过载脉冲震颤）。 */
+    private void tickWindupTelegraph() {
+        if (!(this.level() instanceof ServerLevel serverLevel) || this.windupTicks <= 0) {
+            return;
+        }
+        switch (this.windupMove) {
+            case 1 -> {
+                if (this.windupTicks % 6 == 0) {
+                    Vec3 t = this.slagTarget;
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.spark(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.24F, 0.04F, 12, 0.02F),
+                            t.x, t.y + 0.3D, t.z, 10, 1.2D, 0.4D, 1.2D, 0.08D);
+                }
+            }
+            case 2 -> {
+                if (this.windupTicks % 7 == 0) {
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.48F, 1.20F, 18, -0.015F),
+                            this.getX(), this.getY() + 0.8D, this.getZ(), 16, 2.4D, 0.35D, 2.4D, 0.05D);
+                }
+            }
+            case 3 -> {
+                if (this.windupTicks % 6 == 0) {
+                    for (int[] vent : VENTS) {
+                        BlockPos ventPos = BlockPos.containing(this.getX() + vent[0], this.getY(), this.getZ() + vent[1]);
+                        boolean blocked = !serverLevel.getBlockState(ventPos.above()).isAir()
+                                && !serverLevel.getBlockState(ventPos.above()).getFluidState().is(Fluids.FLOWING_WATER);
+                        double vx = ventPos.getX() + 0.5D;
+                        double vy = ventPos.getY() + 0.6D;
+                        double vz = ventPos.getZ() + 0.5D;
+                        if (blocked) {
+                            // 玩家已压住方块：回馈青白受压火星 + 侧溢细蒸汽
+                            VfxNetwork.forceParticles(serverLevel,
+                                    TechParticleOptions.spark(COLOR_PRESSURE_CYAN, COLOR_STEAM_WHITE, 0.22F, 0.04F, 10, 0.02F),
+                                    vx, vy + 0.6D, vz, 8, 0.45D, 0.25D, 0.45D, 0.07D);
+                        } else {
+                            VfxNetwork.forceParticles(serverLevel,
+                                    TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.40F, 1.05F, 18, -0.03F),
+                                    vx, vy, vz, 7, 0.25D, 0.9D, 0.25D, 0.04D);
+                        }
+                    }
+                }
+            }
+            case 4 -> {
+                if (this.windupTicks % 12 == 0) {
+                    float progress = 1.0F - (this.windupTicks / (float) BURST_WINDUP);
+                    float ringR = Mth.lerp(progress, 5.0F, (float) BURST_RADIUS);
+                    VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.14D, this.getZ(),
+                            1.5F, ringR, 0.85F, 14,
+                            COLOR_FORGE_CRIMSON, COLOR_FURNACE_WHITE, 0.22F + 0.25F * progress, 34.0F);
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_FORGE_CRIMSON, 0.42F, 0.08F, 18, -0.025F),
+                            this.getX(), this.getY() + 7.5D, this.getZ(), 24, 2.8D, 1.8D, 2.8D, 0.08D);
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.55F, 1.35F, 20, -0.02F),
+                            this.getX(), this.getY() + 7.8D, this.getZ(), 18, 2.6D, 1.2D, 2.6D, 0.06D);
+                }
+            }
+            default -> {
+            }
         }
     }
 
@@ -598,6 +756,33 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         this.damageVictims(area, FIST_DAMAGE, 0.7D);
         SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION, fist.x, fist.y, fist.z, 3, 0.8D, 0.6D, 0.8D, 0.0D);
         SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, fist.x, fist.y, fist.z, 12, 0.7D, 0.5D, 0.7D, 0.0D);
+        if (leftArm) {
+            // 左手横扫：炽烈熔火机械弧光 + 飞溅齿轮火花 + 液压侧喷蒸汽
+            VfxNetwork.slashArc(serverLevel, this.getX(), this.getY() + 2.8D, this.getZ(),
+                    this.yBodyRot, 6.2F, 155.0F, 12, COLOR_MAGMA_ORANGE, COLOR_FURNACE_WHITE);
+            VfxNetwork.forgeCrater(serverLevel, fist.x, this.getY() + 0.08D, fist.z,
+                    3.2F, 2.4F, 20, COLOR_MAGMA_ORANGE, COLOR_BRASS_BRONZE, 0.48F);
+        } else {
+            // 右手熔岩重拳：裂地熔岩火环 + 地面冲击波 + 短弧热浪
+            VfxNetwork.forgeCrater(serverLevel, fist.x, this.getY() + 0.08D, fist.z,
+                    4.2F, 3.2F, 24, COLOR_MAGMA_ORANGE, COLOR_BRASS_BRONZE, 0.62F);
+            VfxNetwork.shockwave(serverLevel, fist.x, this.getY() + 0.12D, fist.z,
+                    0.6F, 4.8F, 0.85F, 14, COLOR_MOLTEN_GOLD, COLOR_FURNACE_WHITE, 0.45F, 24.0F);
+            VfxNetwork.slashArc(serverLevel, this.getX(), this.getY() + 2.4D, this.getZ(),
+                    this.yBodyRot, 5.2F, 95.0F, 10, COLOR_MOLTEN_GOLD, COLOR_FURNACE_WHITE);
+        }
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.42F, 0.08F, 18, -0.02F),
+                fist.x, fist.y, fist.z, 26, 1.2D, 0.8D, 1.2D, 0.10D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.spark(COLOR_FURNACE_WHITE, COLOR_MOLTEN_GOLD, 0.28F, 0.04F, 18, 0.04F),
+                fist.x, fist.y, fist.z, 30, 1.3D, 0.9D, 1.3D, 0.22D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.gear(COLOR_BRASS_BRONZE, COLOR_MAGMA_ORANGE, 0.28F, 0.05F, 18, 0.02F),
+                fist.x, fist.y + 0.4D, fist.z, 10, 1.1D, 0.7D, 1.1D, 0.14D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.55F, 1.35F, 22, -0.02F),
+                fist.x, fist.y + 0.5D, fist.z, 16, 1.2D, 0.7D, 1.2D, 0.08D);
         serverLevel.playSound(null, BlockPos.containing(fist), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 2.0F, 0.7F);
         // WP-6.3：左右手交替。原来 meleeLeft 永远停在 false，招式表里的「横扫（backhand）」
@@ -619,6 +804,20 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         }
         SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, center.x, center.y + 0.4D, center.z,
                 25, 1.5D, 0.4D, 1.5D, 0.0D);
+        VfxNetwork.forgeCrater(serverLevel, center.x, center.y + 0.08D, center.z,
+                (float) SLAG_RADIUS * 1.15F, 3.4F, 26, COLOR_MAGMA_ORANGE, COLOR_MOLTEN_GOLD, 0.48F);
+        VfxNetwork.shockwave(serverLevel, center.x, center.y + 0.12D, center.z,
+                0.4F, (float) SLAG_RADIUS * 1.2F, 0.75F, 14,
+                COLOR_MAGMA_ORANGE, COLOR_FURNACE_WHITE, 0.35F, 22.0F);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_FORGE_CRIMSON, 0.40F, 0.08F, 20, -0.02F),
+                center.x, center.y + 0.4D, center.z, 26, 1.5D, 0.6D, 1.5D, 0.09D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.spark(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.24F, 0.04F, 18, 0.045F),
+                center.x, center.y + 0.5D, center.z, 28, 1.4D, 0.7D, 1.4D, 0.20D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.50F, 1.25F, 22, -0.025F),
+                center.x, center.y + 0.6D, center.z, 16, 1.4D, 0.5D, 1.4D, 0.06D);
         serverLevel.playSound(null, BlockPos.containing(center), SoundEvents.LAVA_POP, SoundSource.HOSTILE,
                 1.6F, 0.8F);
     }
@@ -647,6 +846,26 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         SkillFx.burst(serverLevel, ParticleTypes.CLOUD, stompX, stompY, stompZ, STOMP_RADIUS, 0.35D, 180, 12);
         SkillFx.burst(serverLevel, ParticleTypes.LAVA, stompX, stompY, stompZ, STOMP_RADIUS * 0.55D, 0.25D, 36, 12);
         SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION, stompX, stompY, stompZ, 3, 1.2D, 0.3D, 1.2D, 0.0D);
+        VfxNetwork.forgeCrater(serverLevel, stompX, stompY, stompZ,
+                (float) STOMP_RADIUS, 3.4F, 28, COLOR_MAGMA_ORANGE, COLOR_BRASS_BRONZE, 0.85F);
+        VfxNetwork.shockwave(serverLevel, stompX, stompY + 0.02D, stompZ,
+                1.2F, (float) STOMP_RADIUS + 0.6F, 1.15F, 18,
+                COLOR_MAGMA_ORANGE, COLOR_FURNACE_WHITE, 0.75F, 34.0F);
+        VfxNetwork.shockwave(serverLevel, stompX, stompY + 0.16D, stompZ,
+                0.8F, (float) STOMP_RADIUS * 0.78F, 0.85F, 14,
+                COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.0F, 0.0F);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.65F, 1.65F, 24, -0.015F),
+                stompX, stompY + 0.4D, stompZ, 34, 3.8D, 0.5D, 3.8D, 0.10D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.flame(COLOR_MOLTEN_GOLD, COLOR_MAGMA_ORANGE, 0.36F, 0.07F, 18, -0.02F),
+                stompX, stompY + 0.3D, stompZ, 28, 3.6D, 0.4D, 3.6D, 0.08D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.gear(COLOR_BRASS_BRONZE, COLOR_MOLTEN_GOLD, 0.30F, 0.05F, 20, 0.025F),
+                stompX, stompY + 0.6D, stompZ, 14, 3.2D, 0.5D, 3.2D, 0.16D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.spark(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.26F, 0.04F, 20, 0.04F),
+                stompX, stompY + 0.4D, stompZ, 32, 3.5D, 0.6D, 3.5D, 0.22D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 3.0F, 0.4F);
     }
@@ -669,6 +888,16 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             if (!serverLevel.getBlockState(above).isAir()
                     && !serverLevel.getBlockState(above).getFluidState().is(Fluids.FLOWING_WATER)) {
                 sealed++;
+                double sx = ventPos.getX() + 0.5D;
+                double sy = ventPos.getY() + 1.1D;
+                double sz = ventPos.getZ() + 0.5D;
+                VfxNetwork.shieldRipple(serverLevel, sx, sy, sz, 1.65F, 14, COLOR_PRESSURE_CYAN, COLOR_STEAM_WHITE);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_PRESSURE_CYAN, 0.45F, 1.15F, 18, -0.015F),
+                        sx, sy, sz, 12, 0.65D, 0.35D, 0.65D, 0.08D);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.gear(COLOR_MOLTEN_GOLD, COLOR_PRESSURE_CYAN, 0.26F, 0.05F, 16, 0.03F),
+                        sx, sy, sz, 8, 0.55D, 0.45D, 0.55D, 0.14D);
                 continue;
             }
             AABB column = new AABB(ventPos.getX(), ventPos.getY(), ventPos.getZ(),
@@ -678,14 +907,36 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                 victim.hurt(serverLevel.damageSources().mobAttack(this), STEAM_DAMAGE);
                 victim.push(0.0D, 0.8D, 0.0D);
             }
-            SkillFx.broadcast(serverLevel, ParticleTypes.CLOUD, ventPos.getX() + 0.5D, ventPos.getY() + 1.0D,
-                    ventPos.getZ() + 0.5D, 20, 0.3D, 3.0D, 0.3D, 0.05D);
+            double vx = ventPos.getX() + 0.5D;
+            double vy = ventPos.getY();
+            double vz = ventPos.getZ() + 0.5D;
+            SkillFx.broadcast(serverLevel, ParticleTypes.CLOUD, vx, vy + 1.0D,
+                    vz, 20, 0.3D, 3.0D, 0.3D, 0.05D);
+            VfxNetwork.steamGeyser(serverLevel, vx, vy + 0.06D, vz,
+                    1.35F, STEAM_COLUMN_HEIGHT + 1.5F, 26, COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.32F);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.52F, 1.40F, 24, -0.035F),
+                    vx, vy + 2.8D, vz, 22, 0.45D, 2.8D, 0.45D, 0.08D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.flame(COLOR_MOLTEN_GOLD, COLOR_MAGMA_ORANGE, 0.28F, 0.05F, 14, -0.03F),
+                    vx, vy + 0.5D, vz, 10, 0.35D, 0.6D, 0.35D, 0.06D);
             serverLevel.playSound(null, ventPos, SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 1.2F, 1.2F);
         }
         if (sealed > 0) {
             this.openWindow(STEAM_SEAL_WINDOW);
             SkillFx.broadcast(serverLevel, ParticleTypes.CRIT, this.getX(), this.getY() + 4.0D, this.getZ(),
                     20, 1.5D, 1.0D, 1.5D, 0.1D);
+            // 封堵成功：锅炉憋压回冲爆发，青白泄压齿轮环 + 大量回冲蒸汽与短路电弧
+            VfxNetwork.clockworkBurst(serverLevel, this.getX(), this.getY() + 5.8D, this.getZ(),
+                    6.8F, 0.0F, 22, COLOR_PRESSURE_CYAN, COLOR_STEAM_WHITE, 0.52F, 30.0F);
+            VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.15D, this.getZ(),
+                    1.0F, 7.2F, 0.9F, 16, COLOR_PRESSURE_CYAN, COLOR_STEAM_WHITE, 0.0F, 0.0F);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_PRESSURE_CYAN, 0.65F, 1.60F, 26, -0.025F),
+                    this.getX(), this.getY() + 7.2D, this.getZ(), 30, 2.4D, 1.6D, 2.4D, 0.12D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.arc(0xFFFFFF, COLOR_PRESSURE_CYAN, 0.85F, 8),
+                    this.getX(), this.getY() + 7.2D, this.getZ(), 14, 2.2D, 1.8D, 2.2D, 0.04D);
             serverLevel.playSound(null, this.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.HOSTILE,
                     1.0F, 0.6F);
         }
@@ -706,6 +957,28 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         }
         SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY() + 4.0D,
                 this.getZ(), 6, BURST_RADIUS * 0.5D, 2.0D, BURST_RADIUS * 0.5D, 0.0D);
+        VfxNetwork.forgeCrater(serverLevel, this.getX(), this.getY() + 0.10D, this.getZ(),
+                (float) BURST_RADIUS, 5.5F, 36, COLOR_FORGE_CRIMSON, COLOR_MOLTEN_GOLD, 1.10F);
+        VfxNetwork.clockworkBurst(serverLevel, this.getX(), this.getY() + 5.6D, this.getZ(),
+                (float) BURST_RADIUS * 0.85F, 18.0F, 32, COLOR_MAGMA_ORANGE, COLOR_FURNACE_WHITE, 0.95F, 42.0F);
+        VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.14D, this.getZ(),
+                1.4F, (float) BURST_RADIUS + 1.2F, 1.85F, 24,
+                COLOR_FORGE_CRIMSON, COLOR_FURNACE_WHITE, 0.85F, 40.0F);
+        VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.28D, this.getZ(),
+                1.0F, (float) BURST_RADIUS * 0.78F, 1.15F, 18,
+                COLOR_STEAM_WHITE, COLOR_MOLTEN_GOLD, 0.0F, 0.0F);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_FORGE_CRIMSON, 0.55F, 0.10F, 28, -0.025F),
+                this.getX(), this.getY() + 5.0D, this.getZ(), 48, 4.5D, 2.8D, 4.5D, 0.16D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.gear(COLOR_MOLTEN_GOLD, COLOR_FORGE_CRIMSON, 0.36F, 0.06F, 26, 0.02F),
+                this.getX(), this.getY() + 6.0D, this.getZ(), 24, 3.8D, 2.5D, 3.8D, 0.22D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.80F, 2.00F, 30, -0.02F),
+                this.getX(), this.getY() + 5.5D, this.getZ(), 36, 4.2D, 2.4D, 4.2D, 0.14D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.arc(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 1.05F, 9),
+                this.getX(), this.getY() + 6.5D, this.getZ(), 18, 3.4D, 2.4D, 3.4D, 0.05D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
                 SoundSource.HOSTILE, 4.0F, 0.5F);
     }
@@ -731,6 +1004,98 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         }
         SkillFx.broadcast(serverLevel, ParticleTypes.SMALL_FLAME, this.getX(), this.getY() + 2.0D, this.getZ(),
                 20, 6.0D, 2.0D, 6.0D, 0.01D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.flame(COLOR_MOLTEN_GOLD, COLOR_MAGMA_ORANGE, 0.28F, 0.05F, 18, -0.018F),
+                this.getX(), this.getY() + 2.2D, this.getZ(), 14, 5.5D, 1.8D, 5.5D, 0.02D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_MOLTEN_GOLD, 0.55F, 1.35F, 24, -0.015F),
+                this.getX(), this.getY() + 4.5D, this.getZ(), 10, 4.5D, 2.0D, 4.5D, 0.03D);
+    }
+
+    @Override
+    protected void onPhaseChanged(int from, int to) {
+        super.onPhaseChanged(from, to);
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        double cx = this.getX();
+        double cy = this.getY();
+        double cz = this.getZ();
+        if (to == 2) {
+            // P1 → P2：高压蒸汽阶段觉醒，全机锅炉泄压喷发 + 黄铜机械齿轮轰鸣
+            VfxNetwork.steamGeyser(serverLevel, cx, cy + 0.1D, cz, 3.2F, 12.0F, 30,
+                    COLOR_STEAM_WHITE, COLOR_BRASS_BRONZE, 0.65F);
+            VfxNetwork.clockworkBurst(serverLevel, cx, cy + 5.5D, cz, 8.5F, 0.0F, 26,
+                    COLOR_BRASS_BRONZE, COLOR_STEAM_WHITE, 0.60F, 34.0F);
+            VfxNetwork.shockwave(serverLevel, cx, cy + 0.15D, cz, 1.2F, 10.5F, 1.2F, 20,
+                    COLOR_STEAM_WHITE, COLOR_MOLTEN_GOLD, 0.55F, 32.0F);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.75F, 1.90F, 28, -0.025F),
+                    cx, cy + 5.5D, cz, 40, 3.6D, 2.8D, 3.6D, 0.12D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.gear(COLOR_BRASS_BRONZE, COLOR_MOLTEN_GOLD, 0.34F, 0.06F, 24, 0.02F),
+                    cx, cy + 5.8D, cz, 18, 2.8D, 2.0D, 2.8D, 0.16D);
+            serverLevel.playSound(null, this.blockPosition(), SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 2.4F, 0.7F);
+        } else if (to >= 3) {
+            // P2 → P3：炉心过载觉醒，裂地熔岩火环 + 冲天锻炉机械柱 + 狂暴火海蒸汽
+            VfxNetwork.forgeCrater(serverLevel, cx, cy + 0.1D, cz, 10.5F, 5.2F, 34,
+                    COLOR_FORGE_CRIMSON, COLOR_MOLTEN_GOLD, 0.95F);
+            VfxNetwork.clockworkBurst(serverLevel, cx, cy + 6.0D, cz, 10.0F, 18.0F, 32,
+                    COLOR_FORGE_CRIMSON, COLOR_FURNACE_WHITE, 0.90F, 40.0F);
+            VfxNetwork.shockwave(serverLevel, cx, cy + 0.15D, cz, 1.4F, 12.5F, 1.6F, 22,
+                    COLOR_MAGMA_ORANGE, COLOR_FURNACE_WHITE, 0.80F, 38.0F);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_FORGE_CRIMSON, 0.52F, 0.10F, 26, -0.025F),
+                    cx, cy + 6.0D, cz, 44, 3.8D, 2.6D, 3.8D, 0.14D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_MOLTEN_GOLD, 0.75F, 1.85F, 28, -0.02F),
+                    cx, cy + 6.5D, cz, 30, 3.5D, 2.4D, 3.5D, 0.12D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.arc(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.95F, 8),
+                    cx, cy + 7.2D, cz, 16, 2.8D, 2.0D, 2.8D, 0.04D);
+        }
+    }
+
+    @Override
+    protected void onOverloadTriggered() {
+        super.onOverloadTriggered();
+        if (this.level() instanceof ServerLevel serverLevel) {
+            VfxNetwork.clockworkBurst(serverLevel, this.getX(), this.getY() + 6.8D, this.getZ(),
+                    7.2F, 0.0F, 22, COLOR_PRESSURE_CYAN, COLOR_MOLTEN_GOLD, 0.55F, 30.0F);
+            VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.16D, this.getZ(),
+                    1.0F, 7.5F, 0.9F, 16, COLOR_PRESSURE_CYAN, COLOR_STEAM_WHITE, 0.0F, 0.0F);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_PRESSURE_CYAN, 0.60F, 1.55F, 24, -0.02F),
+                    this.getX(), this.getY() + 7.5D, this.getZ(), 26, 2.4D, 1.5D, 2.4D, 0.10D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.arc(0xFFFFFF, COLOR_PRESSURE_CYAN, 0.90F, 8),
+                    this.getX(), this.getY() + 7.5D, this.getZ(), 14, 2.4D, 1.6D, 2.4D, 0.04D);
+        }
+    }
+
+    @Override
+    public void die(DamageSource damageSource) {
+        super.die(damageSource);
+        if (this.level() instanceof ServerLevel serverLevel) {
+            double cx = this.getX();
+            double cy = this.getY();
+            double cz = this.getZ();
+            VfxNetwork.forgeCrater(serverLevel, cx, cy + 0.12D, cz, 11.5F, 6.0F, 40,
+                    COLOR_MAGMA_ORANGE, COLOR_BRASS_BRONZE, 1.15F);
+            VfxNetwork.clockworkBurst(serverLevel, cx, cy + 5.8D, cz, 10.5F, 20.0F, 36,
+                    COLOR_MOLTEN_GOLD, COLOR_FURNACE_WHITE, 1.0F, 44.0F);
+            VfxNetwork.steamGeyser(serverLevel, cx, cy + 0.10D, cz, 3.6F, 14.0F, 38,
+                    COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.0F);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.gear(COLOR_BRASS_BRONZE, COLOR_FORGE_CRIMSON, 0.38F, 0.06F, 30, 0.03F),
+                    cx, cy + 6.0D, cz, 32, 3.8D, 3.2D, 3.8D, 0.24D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_FORGE_CRIMSON, 0.55F, 0.10F, 30, -0.02F),
+                    cx, cy + 5.0D, cz, 42, 4.2D, 3.0D, 4.2D, 0.14D);
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.85F, 2.15F, 36, -0.025F),
+                    cx, cy + 6.2D, cz, 42, 4.0D, 2.8D, 4.0D, 0.12D);
+        }
     }
 
     private void markVents(net.minecraft.core.particles.SimpleParticleType particle, int count) {
@@ -815,6 +1180,20 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, world.x, world.y, world.z, 12, 0.6D, 0.6D, 0.6D, 0.02D);
         SkillFx.broadcast(serverLevel, ParticleTypes.LARGE_SMOKE, world.x, world.y, world.z, 14, 0.5D, 0.5D, 0.5D, 0.02D);
         SkillFx.broadcast(serverLevel, ParticleTypes.CRIT, world.x, world.y, world.z, 18, 0.7D, 0.7D, 0.7D, 0.3D);
+        VfxNetwork.shieldRipple(serverLevel, world.x, world.y, world.z, 2.2F, 14,
+                COLOR_MOLTEN_GOLD, COLOR_FORGE_CRIMSON);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.gear(COLOR_BRASS_BRONZE, COLOR_MOLTEN_GOLD, 0.30F, 0.06F, 22, 0.035F),
+                world.x, world.y, world.z, 14, 0.8D, 0.8D, 0.8D, 0.20D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.spark(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.26F, 0.04F, 18, 0.04F),
+                world.x, world.y, world.z, 24, 0.9D, 0.9D, 0.9D, 0.24D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.34F, 0.06F, 16, -0.02F),
+                world.x, world.y, world.z, 12, 0.7D, 0.7D, 0.7D, 0.08D);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.48F, 1.25F, 22, -0.02F),
+                world.x, world.y, world.z, 14, 0.7D, 0.7D, 0.7D, 0.08D);
         serverLevel.playSound(null, this.blockPosition(), SoundEvents.ANVIL_BREAK, SoundSource.HOSTILE, 2.0F, 0.55F);
     }
 

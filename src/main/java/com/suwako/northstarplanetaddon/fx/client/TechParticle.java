@@ -260,4 +260,142 @@ public class TechParticle extends TextureSheetParticle {
             return p;
         }
     }
+
+    public static final class GearProvider implements ParticleProvider<TechParticleOptions> {
+        private final SpriteSet sprites;
+
+        public GearProvider(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
+        @Nullable
+        @Override
+        public Particle createParticle(TechParticleOptions options, ClientLevel level,
+                                       double x, double y, double z, double vx, double vy, double vz) {
+            float spin = (level.random.nextBoolean() ? 1.0F : -1.0F) * (0.09F + level.random.nextFloat() * 0.11F);
+            TechParticle p = new TechParticle(level, x, y, z, vx, vy, vz, options, this.sprites, false, spin, false);
+            p.friction = 0.95F;
+            return p;
+        }
+    }
+
+    public static final class SnowflakeProvider implements ParticleProvider<TechParticleOptions> {
+        private final SpriteSet sprites;
+
+        public SnowflakeProvider(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
+        @Nullable
+        @Override
+        public Particle createParticle(TechParticleOptions options, ClientLevel level,
+                                       double x, double y, double z, double vx, double vy, double vz) {
+            float spin = (level.random.nextBoolean() ? 1.0F : -1.0F) * (0.035F + level.random.nextFloat() * 0.055F);
+            TechParticle p = new TechParticle(level, x, y, z, vx, vy, vz, options, this.sprites, false, spin, true);
+            p.friction = 0.96F;
+            return p;
+        }
+    }
+
+    public static final class FlameProvider implements ParticleProvider<TechParticleOptions> {
+        private final SpriteSet sprites;
+
+        public FlameProvider(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
+        @Nullable
+        @Override
+        public Particle createParticle(TechParticleOptions options, ClientLevel level,
+                                       double x, double y, double z, double vx, double vy, double vz) {
+            // 火焰粒子保持近似直立微摆（不 360° 狂转），配合轻微闪烁更像跃动火舌
+            float sway = (level.random.nextBoolean() ? 1.0F : -1.0F) * (0.008F + level.random.nextFloat() * 0.014F);
+            TechParticle p = new TechParticle(level, x, y, z, vx, vy, vz, options, this.sprites, false, sway, true);
+            p.friction = 0.94F;
+            p.roll = (level.random.nextFloat() - 0.5F) * 0.42F;
+            p.oRoll = p.roll;
+            return p;
+        }
+    }
+
+    public static final class SteamProvider implements ParticleProvider<TechParticleOptions> {
+        private final SpriteSet sprites;
+
+        public SteamProvider(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
+        @Nullable
+        @Override
+        public Particle createParticle(TechParticleOptions options, ClientLevel level,
+                                       double x, double y, double z, double vx, double vy, double vz) {
+            float spin = (level.random.nextBoolean() ? 1.0F : -1.0F) * (0.018F + level.random.nextFloat() * 0.028F);
+            TechParticle p = new TechParticle(level, x, y, z, vx, vy, vz, options, this.sprites, false, spin, false);
+            p.friction = 0.96F;
+            return p;
+        }
+    }
+
+    public static final class CloudProvider implements ParticleProvider<TechParticleOptions> {
+        private final SpriteSet sprites;
+
+        public CloudProvider(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
+        @Nullable
+        @Override
+        public Particle createParticle(TechParticleOptions options, ClientLevel level,
+                                       double x, double y, double z, double vx, double vy, double vz) {
+            // 奇幻云朵保持舒展直立微摇（不上下颠倒狂转），轻盈飘浮
+            float sway = (level.random.nextBoolean() ? 1.0F : -1.0F) * (0.004F + level.random.nextFloat() * 0.007F);
+            TechParticle p = new TechParticle(level, x, y, z, vx, vy, vz, options, this.sprites, false, sway, false);
+            p.friction = 0.965F;
+            p.roll = (level.random.nextFloat() - 0.5F) * 0.24F;
+            p.oRoll = p.roll;
+            return p;
+        }
+    }
+
+    public static final class AcidDropletProvider implements ParticleProvider<TechParticleOptions> {
+        private final SpriteSet sprites;
+
+        public AcidDropletProvider(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
+        @Nullable
+        @Override
+        public Particle createParticle(TechParticleOptions options, ClientLevel level,
+                                       double x, double y, double z, double vx, double vy, double vz) {
+            // 酸液液滴保持近似竖直微晃（像黏稠坠落或飞溅的酸珠，不 360° 狂转）
+            float sway = (level.random.nextBoolean() ? 1.0F : -1.0F) * (0.008F + level.random.nextFloat() * 0.014F);
+            TechParticle p = new TechParticle(level, x, y, z, vx, vy, vz, options, this.sprites, false, sway, false);
+            p.friction = 0.94F;
+            p.roll = (level.random.nextFloat() - 0.5F) * 0.36F;
+            p.oRoll = p.roll;
+            return p;
+        }
+    }
+
+    public static final class AcidBubbleProvider implements ParticleProvider<TechParticleOptions> {
+        private final SpriteSet sprites;
+
+        public AcidBubbleProvider(SpriteSet sprites) {
+            this.sprites = sprites;
+        }
+
+        @Nullable
+        @Override
+        public Particle createParticle(TechParticleOptions options, ClientLevel level,
+                                       double x, double y, double z, double vx, double vy, double vz) {
+            // 沸腾酸液气泡轻盈慢旋并带微弱荧光闪烁，上浮膨胀感强
+            float spin = (level.random.nextBoolean() ? 1.0F : -1.0F) * (0.012F + level.random.nextFloat() * 0.020F);
+            TechParticle p = new TechParticle(level, x, y, z, vx, vy, vz, options, this.sprites, false, spin, true);
+            p.friction = 0.96F;
+            p.roll = (level.random.nextFloat() - 0.5F) * 0.40F;
+            p.oRoll = p.roll;
+            return p;
+        }
+    }
 }

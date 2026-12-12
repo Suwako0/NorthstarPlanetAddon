@@ -66,6 +66,66 @@ public record TechParticleOptions(
                 startColor, endColor, startScale, endScale, lifetime, gravity, true);
     }
 
+    public static TechParticleOptions gear(int startColor, int endColor, float startScale, float endScale,
+                                           int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.CLOCKWORK_GEAR.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, true);
+    }
+
+    public static TechParticleOptions snowflake(int startColor, int endColor, float startScale, float endScale,
+                                                int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.SNOWFLAKE_CRYSTAL.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, true);
+    }
+
+    public static TechParticleOptions flame(int startColor, int endColor, float startScale, float endScale,
+                                            int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.FLAME_WISP.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, true);
+    }
+
+    public static TechParticleOptions steam(int startColor, int endColor, float startScale, float endScale,
+                                            int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.STEAM_PUFF.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, false);
+    }
+
+    public static TechParticleOptions cloud(int startColor, int endColor, float startScale, float endScale,
+                                            int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.CLOUD_PUFF.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, false);
+    }
+
+    public static TechParticleOptions cloudGlow(int startColor, int endColor, float startScale, float endScale,
+                                                int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.CLOUD_PUFF.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, true);
+    }
+
+    public static TechParticleOptions acidDroplet(int startColor, int endColor, float startScale, float endScale,
+                                                  int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.ACID_DROPLET.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, true);
+    }
+
+    public static TechParticleOptions acidDropletTranslucent(int startColor, int endColor, float startScale, float endScale,
+                                                             int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.ACID_DROPLET.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, false);
+    }
+
+    public static TechParticleOptions acidBubble(int startColor, int endColor, float startScale, float endScale,
+                                                 int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.ACID_BUBBLE.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, true);
+    }
+
+    public static TechParticleOptions acidBubbleTranslucent(int startColor, int endColor, float startScale, float endScale,
+                                                            int lifetime, float gravity) {
+        return new TechParticleOptions(ModParticles.ACID_BUBBLE.get(),
+                startColor, endColor, startScale, endScale, lifetime, gravity, false);
+    }
+
     public static MapCodec<TechParticleOptions> codec(ParticleType<TechParticleOptions> type) {
         return RecordCodecBuilder.mapCodec(instance -> instance.group(
                 Codec.INT.fieldOf("start_color").forGetter(TechParticleOptions::startColor),

@@ -1,12 +1,12 @@
 package com.suwako.northstarplanetaddon.mercury.boss;
 
+import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
+import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
 import com.suwako.northstarplanetaddon.mercury.registry.MNABlocks;
 import com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes;
 import com.suwako.northstarplanetaddon.mercury.registry.MNASounds;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -38,7 +38,6 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -95,16 +94,25 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
     private static final RawAnimation ANIM_DEATH =
             RawAnimation.begin().then("death", Animation.LoopType.HOLD_ON_LAST_FRAME);
 
-    private static final int ACTION_NONE = 0;
-    private static final int ACTION_WINDUP = 1;
-    private static final int ACTION_DASH = 2;
-    private static final int ACTION_STUN = 3;
-    private static final int ACTION_BEACON = 4;
-    private static final int ACTION_COIL = 5;
-    private static final int ACTION_STEAL = 6;
+    /** 墨丘利机械齿轮奇幻风格配色（鎏金黄铜 / 古铜机械 / 水银奥术青 / 白金核心 / 蓄力赤金）。 */
+    public static final int COLOR_BRASS_GOLD = 0xFFD25A;
+    public static final int COLOR_BRONZE_AMBER = 0xE88B28;
+    public static final int COLOR_AETHER_CYAN = 0x5CF2FF;
+    public static final int COLOR_CORE_WHITE = 0xFFF7D6;
+    public static final int COLOR_WARN_CRIMSON = 0xFF5A2E;
+
+    public static final int ACTION_NONE = 0;
+    public static final int ACTION_WINDUP = 1;
+    public static final int ACTION_DASH = 2;
+    public static final int ACTION_STUN = 3;
+    public static final int ACTION_BEACON = 4;
+    public static final int ACTION_COIL = 5;
+    public static final int ACTION_STEAL = 6;
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(MercuriusEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_DASHING =
+            SynchedEntityData.defineId(MercuriusEntity.class, EntityDataSerializers.BOOLEAN);
 
     private final AnimatableInstanceCache animatableCache = GeckoLibUtil.createInstanceCache(this);
     /** 当前一次性动作的剩余 tick（0 = 没有动作，回到移动 / 待机）。 */
@@ -164,6 +172,34 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_ACTION, ACTION_NONE);
+        builder.define(DATA_DASHING, false);
+    }
+
+    /** 当前同步动作 ID（供客户端渲染层与骨骼特效读取）。 */
+    public int getAction() {
+        return this.entityData.get(DATA_ACTION);
+    }
+
+    /** 是否处于高速直线冲刺阶段（供客户端残影与拖尾层读取，不受窃取动作覆盖）。 */
+    public boolean isDashing() {
+        return this.entityData.get(DATA_DASHING);
+    }
+
+    private void setDashing(boolean dashing) {
+        if (!this.level().isClientSide) {
+            this.entityData.set(DATA_DASHING, dashing);
+        }
+    }
+
+    /** 面向指定水平方向向量（冲刺全程保持身姿与双蛇杖矛尖对准位移方向）。 */
+    private void faceDirection(Vec3 dir) {
+        if (dir.horizontalDistanceSqr() < 1.0E-5D) {
+            return;
+        }
+        float yaw = (float) (Mth.atan2(dir.z, dir.x) * (180.0D / Math.PI)) - 90.0F;
+        this.setYRot(yaw);
+        this.yBodyRot = yaw;
+        this.yHeadRot = yaw;
     }
 
     @Override
@@ -292,13 +328,31 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
      * @param anchorPin true = 撞的是玩家放的钨锚钉（锚钉碎裂）；false = 撞场地围墙 / 硬方块
      */
     public void onDashImpact(boolean anchorPin) {
+        this.setDashing(false);
         this.stun(DASH_STUN_TICKS);
         this.expose(DASH_STUN_TICKS);
         this.setSkillCooldown("dash", anchorPin ? 60 : 120);
         this.playAction(ACTION_STUN, DASH_STUN_TICKS);
         if (this.level() instanceof ServerLevel server) {
-            server.sendParticles(ParticleTypes.CRIT,
-                    this.getX(), this.getY() + this.getBbHeight() * 0.4D, this.getZ(), 30, 0.5D, 0.6D, 0.5D, 0.4D);
+            double cx = this.getX();
+            double cy = this.getY() + this.getBbHeight() * 0.42D;
+            double cz = this.getZ();
+            // 机械齿轮卡死崩齿爆发 + 冲击环 + 震屏
+            VfxNetwork.clockworkBurst(server, cx, this.getY() + 0.18D, cz,
+                    anchorPin ? 4.4F : 3.4F, anchorPin ? 4.5F : 0.0F, 18,
+                    COLOR_AETHER_CYAN, COLOR_BRASS_GOLD, anchorPin ? 0.55F : 0.38F, 26.0F);
+            VfxNetwork.shockwave(server, cx, this.getY() + 0.12D, cz,
+                    0.45F, anchorPin ? 5.2F : 3.8F, 0.55F, 14,
+                    COLOR_BRASS_GOLD, COLOR_CORE_WHITE, 0.0F, 0.0F);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.gear(COLOR_BRASS_GOLD, COLOR_BRONZE_AMBER, 0.34F, 0.08F, 22, 0.04F),
+                    cx, cy, cz, anchorPin ? 22 : 14, 0.7D, 0.7D, 0.7D, 0.24D);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.spark(COLOR_CORE_WHITE, COLOR_BRASS_GOLD, 0.24F, 0.04F, 14, 0.03F),
+                    cx, cy, cz, 26, 0.6D, 0.65D, 0.6D, 0.30D);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.arc(COLOR_CORE_WHITE, COLOR_AETHER_CYAN, 0.72F, 7),
+                    cx, cy, cz, anchorPin ? 12 : 8, 0.85D, 0.85D, 0.85D, 0.06D);
             server.playSound(null, this.blockPosition(), MNASounds.MERCURIUS_STUN.get(), SoundSource.HOSTILE, 1.3F, 0.8F);
         }
     }
@@ -317,6 +371,17 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
             this.buffBaseMoveSpeed(1.1D);
         }
         if (this.level() instanceof ServerLevel server) {
+            double cx = this.getX();
+            double cy = this.getY();
+            double cz = this.getZ();
+            VfxNetwork.clockworkBurst(server, cx, cy + 0.15D, cz,
+                    to >= 3 ? 6.0F : 4.8F, to >= 3 ? 8.5F : 5.5F, 24,
+                    COLOR_BRASS_GOLD, COLOR_AETHER_CYAN, to >= 3 ? 0.50F : 0.35F, 30.0F);
+            VfxNetwork.clockworkSigil(server, cx, cy + 0.06D, cz,
+                    to >= 3 ? 5.2F : 3.8F, 4.0F, 32, COLOR_BRASS_GOLD, COLOR_AETHER_CYAN);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.gear(COLOR_BRASS_GOLD, COLOR_AETHER_CYAN, 0.36F, 0.08F, 26, -0.01F),
+                    cx, cy + 1.4D, cz, 24, 1.2D, 1.1D, 1.2D, 0.16D);
             server.playSound(null, this.blockPosition(), MNASounds.MERCURIUS_APPEAR.get(), SoundSource.HOSTILE, 1.0F, to >= 3 ? 0.7F : 1.0F);
         }
     }
@@ -326,6 +391,8 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
         if (!(this.level() instanceof ServerLevel server)) {
             return;
         }
+        VfxNetwork.clockworkSigil(server, this.getX(), this.getY() + 0.06D, this.getZ(),
+                3.6F, 3.2F, 24, COLOR_BRASS_GOLD, COLOR_AETHER_CYAN);
         for (int i = 0; i < count; i++) {
             MercuriusCloneEntity clone = MNAEntityTypes.MERCURIUS_CLONE.get().create(server);
             if (clone == null) {
@@ -333,14 +400,21 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
             }
             clone.configure(this, decoy);
             double angle = (Math.PI * 2.0D / Math.max(1, count)) * i;
-            clone.moveTo(this.getX() + Math.cos(angle) * 2.5D, this.getY(),
-                    this.getZ() + Math.sin(angle) * 2.5D, this.getYRot(), 0.0F);
+            double sx = this.getX() + Math.cos(angle) * 2.5D;
+            double sz = this.getZ() + Math.sin(angle) * 2.5D;
+            clone.moveTo(sx, this.getY(), sz, this.getYRot(), 0.0F);
             server.addFreshEntity(clone);
             this.summons.put(clone.getUUID(), decoy);
+            VfxNetwork.warpMatrix(server, sx, this.getY() + 0.06D, sz,
+                    1.35F, 3.8F, 18, COLOR_BRASS_GOLD, COLOR_AETHER_CYAN);
         }
         server.playSound(null, this.blockPosition(), MNASounds.MERCURIUS_APPEAR.get(), SoundSource.HOSTILE, 0.8F, 1.4F);
-        server.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY() + 1.0D, this.getZ(),
-                40, 1.2D, 1.2D, 1.2D, 0.15D);
+        VfxNetwork.forceParticles(server,
+                TechParticleOptions.gear(COLOR_AETHER_CYAN, COLOR_BRASS_GOLD, 0.28F, 0.05F, 20, -0.01F),
+                this.getX(), this.getY() + 1.2D, this.getZ(), 22, 1.5D, 1.1D, 1.5D, 0.12D);
+        VfxNetwork.forceParticles(server,
+                TechParticleOptions.spark(COLOR_CORE_WHITE, COLOR_AETHER_CYAN, 0.20F, 0.03F, 14, 0.0F),
+                this.getX(), this.getY() + 1.2D, this.getZ(), 24, 1.3D, 1.0D, 1.3D, 0.16D);
     }
 
     /** 分身 / 残影死亡回调：攻击型分身全部清完 → 真身破防 3 秒（验收清单）。 */
@@ -395,10 +469,21 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
         this.stolenExpiry = this.level().getGameTime() + STOLEN_RETURN_TICKS;
         player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         this.setSkillCooldown("steal", 300);
-        this.playAction(ACTION_STEAL, 12);
+        // 冲刺途中顺手窃取时不打断冲刺矛突动作，只叠加速度窃取闪光
+        if (!this.isDashing()) {
+            this.playAction(ACTION_STEAL, 12);
+        }
         player.displayClientMessage(Component.translatable(
                 "message.northstar_planet_addon.mercurius.stolen").withStyle(ChatFormatting.GOLD), true);
         if (this.level() instanceof ServerLevel server) {
+            VfxNetwork.shockwave(server, player.getX(), player.getY() + 1.0D, player.getZ(),
+                    0.25F, 2.2F, 0.25F, 10, COLOR_AETHER_CYAN, COLOR_BRASS_GOLD, 0.16F, 14.0F);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.gear(COLOR_BRASS_GOLD, COLOR_AETHER_CYAN, 0.24F, 0.05F, 14, 0.0F),
+                    player.getX(), player.getY() + 1.1D, player.getZ(), 10, 0.45D, 0.45D, 0.45D, 0.14D);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.arc(COLOR_CORE_WHITE, COLOR_AETHER_CYAN, 0.55F, 6),
+                    player.getX(), player.getY() + 1.1D, player.getZ(), 6, 0.4D, 0.4D, 0.4D, 0.04D);
             server.playSound(null, this.blockPosition(), MNASounds.MERCURIUS_STEAL.get(), SoundSource.HOSTILE, 1.2F, 1.2F);
         }
     }
@@ -420,6 +505,7 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
      */
     @Override
     protected void resetEncounter() {
+        this.setDashing(false);
         this.dropStolenItem();
         this.setSkillCooldown("steal", 0);
         super.resetEncounter();
@@ -427,9 +513,18 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
 
     @Override
     public void die(DamageSource source) {
+        this.setDashing(false);
         this.dropStolenItem();
         this.clearSummons();
         if (this.level() instanceof ServerLevel server) {
+            VfxNetwork.clockworkBurst(server, this.getX(), this.getY() + 0.2D, this.getZ(),
+                    5.8F, 9.5F, 28, COLOR_BRASS_GOLD, COLOR_AETHER_CYAN, 0.60F, 34.0F);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.gear(COLOR_BRASS_GOLD, COLOR_BRONZE_AMBER, 0.38F, 0.08F, 32, 0.03F),
+                    this.getX(), this.getY() + 1.5D, this.getZ(), 32, 1.1D, 1.2D, 1.1D, 0.26D);
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.spark(COLOR_CORE_WHITE, COLOR_AETHER_CYAN, 0.26F, 0.03F, 18, 0.01F),
+                    this.getX(), this.getY() + 1.5D, this.getZ(), 30, 1.0D, 1.1D, 1.0D, 0.28D);
             server.playSound(null, this.blockPosition(), MNASounds.MERCURIUS_DEATH.get(), SoundSource.HOSTILE, 1.5F, 0.7F);
         }
         super.die(source);
@@ -487,13 +582,13 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
 
         private static final double DASH_SPEED = 1.4D;
         private static final int DASH_TICKS = 8;
+        /** 8 tick 高速突进 + 4 tick 刹停收杖余韵（与 mercurius.animation.json 的 0.6s dash 对齐）。 */
+        private static final int DASH_ANIM_TICKS = DASH_TICKS + 4;
         private static final float DASH_DAMAGE = 12.0F;
         /** 腰 / 脚两个采样高度（从脚底算起）。 */
         private static final double[] DASH_RAY_HEIGHTS = {0.4D, 1.5D};
         /** 包络箱外扩容差：贴边擦过的锚钉也要算撞上。 */
         private static final double ANCHOR_SWEEP_INFLATE = 0.2D;
-        private static final DustParticleOptions WARNING_DUST =
-                new DustParticleOptions(new Vector3f(1.0F, 0.16F, 0.10F), 1.1F);
 
         private final MercuriusEntity mercurius;
         private Vec3 direction = Vec3.ZERO;
@@ -521,26 +616,48 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
             if (!(this.mercurius.level() instanceof ServerLevel server)) {
                 return;
             }
+            Vec3 from = this.mercurius.position();
             if (elapsed == 1) {
-                // 冲刺前摇动画与红线同时开始（1.2 秒 = 24 tick，和动画长度对齐）
+                // 冲刺前摇动画与脚下机械齿轮法阵同时展开（1.2 秒 = 24 tick，和动画长度对齐）
                 this.mercurius.playAction(ACTION_WINDUP, 24);
+                VfxNetwork.clockworkSigil(server, from.x, from.y + 0.05D, from.z,
+                        2.35F, 0.0F, 24, COLOR_BRASS_GOLD, COLOR_AETHER_CYAN);
             }
             if (elapsed % 3 != 0) {
                 return;
             }
-            Vec3 from = this.mercurius.position();
-            Vec3 to = target.position();
+            // 机械齿轮蓄力弹道预警线：沿锁定方向投射 11.2 格（与实际冲刺距离严格一致）
+            Vec3 flat = new Vec3(target.getX() - from.x, 0.0D, target.getZ() - from.z);
+            double dist = flat.length();
+            if (dist < 1.0E-3D) {
+                return;
+            }
+            Vec3 dir = flat.scale(1.0D / dist);
+            double lineLen = Math.max(Math.min(dist, DASH_SPEED * DASH_TICKS), Math.min(dist + 2.0D, DASH_SPEED * DASH_TICKS));
+            boolean urgent = elapsed >= 15;
             int steps = 14;
             for (int i = 1; i <= steps; i++) {
-                double t = i / (double) steps;
-                server.sendParticles(WARNING_DUST,
-                        from.x + (to.x - from.x) * t,
-                        from.y + 0.12D,
-                        from.z + (to.z - from.z) * t,
-                        1, 0.0D, 0.0D, 0.0D, 0.0D);
+                double frac = i / (double) steps;
+                double px = from.x + dir.x * (lineLen * frac);
+                double py = from.y + 0.14D;
+                double pz = from.z + dir.z * (lineLen * frac);
+                TechParticleOptions opt = (i % 3 == 0)
+                        ? TechParticleOptions.glow(COLOR_BRASS_GOLD, COLOR_WARN_CRIMSON,
+                                urgent ? 0.24F : 0.18F, 0.04F, 7, 0.0F)
+                        : TechParticleOptions.spark(urgent ? COLOR_CORE_WHITE : COLOR_WARN_CRIMSON,
+                                COLOR_WARN_CRIMSON, urgent ? 0.20F : 0.15F, 0.03F, 6, 0.0F);
+                VfxNetwork.forceParticles(server, opt, px, py, pz, 1, 0.02D, 0.0D, 0.02D, 0.0D);
             }
+            // 落点脉冲光环 + 蓄力齿轮上弦音
+            double endX = from.x + dir.x * lineLen;
+            double endZ = from.z + dir.z * lineLen;
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.ring(urgent ? COLOR_WARN_CRIMSON : COLOR_BRASS_GOLD,
+                            COLOR_AETHER_CYAN, 0.52F, 0.14F, 7),
+                    endX, from.y + 0.16D, endZ, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+            float pitch = 1.05F + (elapsed / 24.0F) * 0.45F;
             server.playSound(null, this.mercurius.blockPosition(), MNASounds.MERCURIUS_WINDUP.get(),
-                    SoundSource.HOSTILE, 0.9F, 1.2F);
+                    SoundSource.HOSTILE, 0.85F, pitch);
         }
 
         @Override
@@ -549,8 +666,24 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
             Vec3 flat = new Vec3(delta.x, 0.0D, delta.z);
             this.direction = flat.lengthSqr() < 1.0E-4D ? Vec3.ZERO : flat.normalize();
             this.hitPlayers.clear();
-            this.mercurius.playAction(ACTION_DASH, DASH_TICKS);
+            this.mercurius.faceDirection(this.direction);
+            this.mercurius.setDashing(true);
+            this.mercurius.playAction(ACTION_DASH, DASH_ANIM_TICKS);
             if (this.mercurius.level() instanceof ServerLevel server) {
+                double sx = this.mercurius.getX();
+                double sy = this.mercurius.getY();
+                double sz = this.mercurius.getZ();
+                // 发条弹射起跳：齿轮爆发 + 羽翼冲击波 + 飞溅鎏金齿轮
+                VfxNetwork.clockworkBurst(server, sx, sy + 0.14D, sz,
+                        2.7F, 0.0F, 12, COLOR_BRASS_GOLD, COLOR_AETHER_CYAN, 0.24F, 20.0F);
+                VfxNetwork.shockwave(server, sx, sy + 0.10D, sz,
+                        0.4F, 3.4F, 0.35F, 10, COLOR_AETHER_CYAN, COLOR_CORE_WHITE, 0.0F, 0.0F);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.gear(COLOR_BRASS_GOLD, COLOR_BRONZE_AMBER, 0.30F, 0.06F, 16, 0.02F),
+                        sx, sy + 1.1D, sz, 12, 0.5D, 0.55D, 0.5D, 0.18D);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.spark(COLOR_CORE_WHITE, COLOR_AETHER_CYAN, 0.22F, 0.03F, 10, 0.0F),
+                        sx, sy + 1.2D, sz, 16, 0.45D, 0.6D, 0.45D, 0.22D);
                 server.playSound(null, this.mercurius.blockPosition(), MNASounds.MERCURIUS_DASH.get(),
                         SoundSource.HOSTILE, 1.4F, 1.0F);
             }
@@ -604,10 +737,52 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
                 Vec3 push = this.direction.scale(1.6D);
                 player.push(push.x, 0.35D, push.z);
                 player.hurtMarked = true;
+                if (level instanceof ServerLevel server) {
+                    float yawDeg = (float) (Mth.atan2(this.direction.z, this.direction.x) * (180.0D / Math.PI)) - 90.0F;
+                    VfxNetwork.slashArc(server, player.getX(), player.getY() + 1.05D, player.getZ(),
+                            yawDeg, 2.0F, 125.0F, 9, COLOR_BRASS_GOLD, COLOR_CORE_WHITE);
+                    VfxNetwork.forceParticles(server,
+                            TechParticleOptions.spark(COLOR_CORE_WHITE, COLOR_BRASS_GOLD, 0.24F, 0.03F, 11, 0.02F),
+                            player.getX(), player.getY() + 1.1D, player.getZ(), 14, 0.35D, 0.4D, 0.35D, 0.24D);
+                }
                 this.mercurius.trySteal(player);
             }
+
+            Vec3 prevPos = this.mercurius.position();
             this.mercurius.move(MoverType.SELF, step);
-            this.mercurius.faceTarget(target);
+            Vec3 nextPos = this.mercurius.position();
+            this.mercurius.faceDirection(this.direction);
+
+            // 3D 机械奇幻冲刺拖尾段（流光带 + 双螺旋奥术流 + 沿程垂直自旋齿轮环 + 尾流齿轮粒子）
+            if (level instanceof ServerLevel server && nextPos.distanceToSqr(prevPos) > 0.01D) {
+                VfxNetwork.dashTrail(server,
+                        prevPos.x, prevPos.y + 1.35D, prevPos.z,
+                        nextPos.x, nextPos.y + 1.35D, nextPos.z,
+                        12, COLOR_BRASS_GOLD, COLOR_AETHER_CYAN);
+                double midX = (prevPos.x + nextPos.x) * 0.5D;
+                double midY = (prevPos.y + nextPos.y) * 0.5D + 1.25D;
+                double midZ = (prevPos.z + nextPos.z) * 0.5D;
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.gear(COLOR_BRASS_GOLD, COLOR_AETHER_CYAN, 0.26F, 0.05F, 13, 0.01F),
+                        midX, midY, midZ, 3, 0.35D, 0.45D, 0.35D, 0.06D);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.spark(COLOR_CORE_WHITE, COLOR_AETHER_CYAN, 0.18F, 0.02F, 9, 0.0F),
+                        midX, midY, midZ, 5, 0.32D, 0.42D, 0.32D, 0.09D);
+            }
+        }
+
+        @Override
+        protected void onStop() {
+            this.mercurius.setDashing(false);
+            // 自然冲刺结束进入刹停收杖动作时，脚下扬起一圈细碎齿轮与金青制动火花
+            if (!this.mercurius.isStunned() && this.mercurius.level() instanceof ServerLevel server
+                    && this.direction != Vec3.ZERO) {
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.gear(COLOR_BRASS_GOLD, COLOR_BRONZE_AMBER, 0.22F, 0.05F, 12, 0.02F),
+                        this.mercurius.getX(), this.mercurius.getY() + 0.35D, this.mercurius.getZ(),
+                        6, 0.45D, 0.15D, 0.45D, 0.10D);
+            }
+            this.direction = Vec3.ZERO;
         }
 
         /**
@@ -682,6 +857,9 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
                 beacon.shoot(dx, 0.12D, dz, 1.05F, 1.2F);
                 server.addFreshEntity(beacon);
             }
+            VfxNetwork.forceParticles(server,
+                    TechParticleOptions.gear(COLOR_BRASS_GOLD, COLOR_AETHER_CYAN, 0.24F, 0.05F, 14, 0.0F),
+                    eye.x, eye.y - 0.15D, eye.z, 8, 0.35D, 0.25D, 0.35D, 0.12D);
             server.playSound(null, this.mercurius.blockPosition(), MNASounds.MERCURIUS_WINDUP.get(),
                     SoundSource.HOSTILE, 1.0F, 0.8F);
         }
@@ -695,8 +873,6 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
 
         private static final double RADIUS = 5.0D;
         private static final float DAMAGE = 10.0F;
-        private static final DustParticleOptions RING_DUST =
-                new DustParticleOptions(new Vector3f(0.85F, 0.95F, 0.35F), 1.0F);
 
         private final MercuriusEntity mercurius;
 
@@ -712,21 +888,28 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
 
         @Override
         protected void onWindup(LivingEntity target, int elapsed) {
-            if (elapsed == 1) {
-                // 缠绕前摇 1.5 秒：杖举过头顶 → 砸地
-                this.mercurius.playAction(ACTION_COIL, 30);
-            }
-            if (!(this.mercurius.level() instanceof ServerLevel server) || elapsed % 2 != 0) {
+            if (!(this.mercurius.level() instanceof ServerLevel server)) {
                 return;
             }
-            double base = this.mercurius.getY() + 0.15D;
-            for (int i = 0; i < 24; i++) {
-                double angle = Math.PI * 2.0D * i / 24.0D + elapsed * 0.05D;
-                server.sendParticles(RING_DUST,
+            if (elapsed == 1) {
+                // 缠绕前摇 1.5 秒：杖举过头顶 → 砸地，地面展开半径 5 机械齿轮法阵预警
+                this.mercurius.playAction(ACTION_COIL, 30);
+                VfxNetwork.clockworkSigil(server,
+                        this.mercurius.getX(), this.mercurius.getY() + 0.06D, this.mercurius.getZ(),
+                        (float) RADIUS, 0.0F, 30, COLOR_BRASS_GOLD, COLOR_AETHER_CYAN);
+            }
+            if (elapsed % 3 != 0) {
+                return;
+            }
+            double base = this.mercurius.getY() + 0.16D;
+            for (int i = 0; i < 12; i++) {
+                double angle = Math.PI * 2.0D * i / 12.0D + elapsed * 0.08D;
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.spark(COLOR_BRASS_GOLD, COLOR_AETHER_CYAN, 0.20F, 0.04F, 8, 0.0F),
                         this.mercurius.getX() + Math.cos(angle) * RADIUS,
                         base,
                         this.mercurius.getZ() + Math.sin(angle) * RADIUS,
-                        1, 0.0D, 0.0D, 0.0D, 0.0D);
+                        1, 0.02D, 0.04D, 0.02D, 0.02D);
             }
         }
 
@@ -740,9 +923,18 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
                 this.mercurius.hurtWithSkill(player, DAMAGE);
             }
             if (this.mercurius.level() instanceof ServerLevel server) {
-                server.sendParticles(ParticleTypes.EXPLOSION,
-                        this.mercurius.getX(), this.mercurius.getY() + 0.4D, this.mercurius.getZ(),
-                        3, 1.2D, 0.2D, 1.2D, 0.0D);
+                double cx = this.mercurius.getX();
+                double cy = this.mercurius.getY();
+                double cz = this.mercurius.getZ();
+                VfxNetwork.shockwave(server, cx, cy + 0.12D, cz,
+                        0.6F, (float) RADIUS + 0.45F, 0.65F, 14,
+                        COLOR_BRASS_GOLD, COLOR_AETHER_CYAN, 0.45F, 26.0F);
+                VfxNetwork.clockworkBurst(server, cx, cy + 0.16D, cz,
+                        (float) RADIUS, 0.0F, 18,
+                        COLOR_AETHER_CYAN, COLOR_BRASS_GOLD, 0.0F, 0.0F);
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.gear(COLOR_BRASS_GOLD, COLOR_AETHER_CYAN, 0.34F, 0.06F, 20, 0.02F),
+                        cx, cy + 0.45D, cz, 22, 1.8D, 0.3D, 1.8D, 0.22D);
                 server.playSound(null, this.mercurius.blockPosition(), MNASounds.MERCURIUS_DASH.get(),
                         SoundSource.HOSTILE, 1.2F, 0.6F);
             }

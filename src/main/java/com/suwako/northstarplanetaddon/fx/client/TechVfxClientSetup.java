@@ -19,6 +19,13 @@ public final class TechVfxClientSetup {
         event.registerSpriteSet(ModParticles.TECH_RING.get(), TechParticle.RingProvider::new);
         event.registerSpriteSet(ModParticles.STAR_MOTE.get(), TechParticle.StarProvider::new);
         event.registerSpriteSet(ModParticles.CRESCENT_MOON.get(), TechParticle.CrescentProvider::new);
+        event.registerSpriteSet(ModParticles.CLOCKWORK_GEAR.get(), TechParticle.GearProvider::new);
+        event.registerSpriteSet(ModParticles.SNOWFLAKE_CRYSTAL.get(), TechParticle.SnowflakeProvider::new);
+        event.registerSpriteSet(ModParticles.FLAME_WISP.get(), TechParticle.FlameProvider::new);
+        event.registerSpriteSet(ModParticles.STEAM_PUFF.get(), TechParticle.SteamProvider::new);
+        event.registerSpriteSet(ModParticles.CLOUD_PUFF.get(), TechParticle.CloudProvider::new);
+        event.registerSpriteSet(ModParticles.ACID_DROPLET.get(), TechParticle.AcidDropletProvider::new);
+        event.registerSpriteSet(ModParticles.ACID_BUBBLE.get(), TechParticle.AcidBubbleProvider::new);
     }
 
     private TechVfxClientSetup() {

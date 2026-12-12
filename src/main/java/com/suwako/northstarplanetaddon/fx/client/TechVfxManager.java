@@ -35,7 +35,24 @@ public final class TechVfxManager {
         ENERGY_BURST,
         LUNAR_SIGIL,
         CELESTIAL_BURST,
-        MOONBEAM_RAY
+        MOONBEAM_RAY,
+        CLOCKWORK_SIGIL,
+        CLOCKWORK_BURST,
+        DASH_TRAIL,
+        FROST_SIGIL,
+        SOLAR_SIGIL,
+        ICE_SPIKE,
+        DUAL_CONVERGENCE,
+        STEAM_GEYSER,
+        FORGE_CRATER,
+        CLOUD_SIGIL,
+        CLOUD_BURST,
+        CLOUD_WAKE,
+        CLOUD_GALE_ARC,
+        ACID_SIGIL,
+        ACID_WAVE_ARC,
+        ACID_NEEDLE_RAY,
+        ACID_BURST
     }
 
     public static final class Instance {

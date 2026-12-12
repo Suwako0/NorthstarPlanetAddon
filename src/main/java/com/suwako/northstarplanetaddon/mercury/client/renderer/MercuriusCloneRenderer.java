@@ -9,7 +9,10 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.resources.ResourceLocation;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
+import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
+import software.bernie.geckolib.renderer.GeoRenderer;
+import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 
 import javax.annotation.Nullable;
 
@@ -26,6 +29,7 @@ public class MercuriusCloneRenderer extends GeoEntityRenderer<MercuriusCloneEnti
     public MercuriusCloneRenderer(EntityRendererProvider.Context context) {
         super(context, new MercuriusCloneModel());
         this.shadowRadius = SHADOW_RADIUS;
+        this.addRenderLayer(new CloneClockworkHaloLayer(this));
     }
 
     @Override
@@ -42,6 +46,25 @@ public class MercuriusCloneRenderer extends GeoEntityRenderer<MercuriusCloneEnti
                 partialTick, packedLight, packedOverlay, colour);
         if (!isReRender) {
             poseStack.scale(MODEL_SCALE, MODEL_SCALE, MODEL_SCALE);
+        }
+    }
+
+    /** 与真身常态完全一致的背部机械齿轮光环，维持「常态无法凭外观分辨真假分身」的机制设计。 */
+    private static final class CloneClockworkHaloLayer extends GeoRenderLayer<MercuriusCloneEntity> {
+
+        CloneClockworkHaloLayer(GeoRenderer<MercuriusCloneEntity> renderer) {
+            super(renderer);
+        }
+
+        @Override
+        public void renderForBone(PoseStack poseStack, MercuriusCloneEntity animatable, GeoBone bone,
+                                  RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
+                                  float partialTick, int packedLight, int packedOverlay) {
+            if (!animatable.isAlive() || !"chest".equals(bone.getName())) {
+                return;
+            }
+            MercuriusRenderer.renderBackClockworkHalo(poseStack, bufferSource,
+                    animatable.tickCount + partialTick, 1.0F, 0.15F, false);
         }
     }
 }
