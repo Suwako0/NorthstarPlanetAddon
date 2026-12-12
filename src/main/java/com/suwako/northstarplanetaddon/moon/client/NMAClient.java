@@ -11,14 +11,17 @@ import com.suwako.northstarplanetaddon.moon.client.renderer.MoonlightBoltRendere
 import com.suwako.northstarplanetaddon.moon.client.renderer.MoonRabbitRenderer;
 import com.suwako.northstarplanetaddon.moon.client.renderer.MoonShellCrabRenderer;
 import com.suwako.northstarplanetaddon.moon.entity.MoonDeerEntity;
+import com.suwako.northstarplanetaddon.moon.registry.NMABlocks;
 import com.suwako.northstarplanetaddon.moon.registry.NMAEntityTypes;
 import com.suwako.northstarplanetaddon.moon.registry.NMAFluids;
 import com.suwako.northstarplanetaddon.moon.registry.NMAFluidTypes;
 import com.suwako.northstarplanetaddon.moon.registry.NMAItems;
 import com.suwako.northstarplanetaddon.moon.registry.NMASounds;
+import com.suwako.northstarplanetaddon.moon.registry.NMAWoodTypes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.core.particles.ParticleTypes;
@@ -82,6 +85,17 @@ public final class NMAClient {
         event.enqueueWork(() -> {
             ItemBlockRenderTypes.setRenderLayer(NMAFluids.HOT_SPRING.get(), RenderType.translucent());
             ItemBlockRenderTypes.setRenderLayer(NMAFluids.HOT_SPRING_FLOWING.get(), RenderType.translucent());
+
+            // Sheets.SIGN_MATERIALS / HANGING_SIGN_MATERIALS are static maps built when the Sheets
+            // class is loaded, so a WoodType registered later has to be added by hand. The method is
+            // explicitly not threadsafe, hence the enqueueWork.
+            Sheets.addWoodType(NMAWoodTypes.MOONLIGHT);
+
+            // 门和活板门的贴图带透明镂空（门上半的窗、活板门中间的孔），必须走 cutout 渲染层，
+            // 否则 alpha 被忽略、镂空处会被渲染成实心。原版是在 ItemBlockRenderTypes 的静态表里
+            // 给 OAK_DOOR / OAK_TRAPDOOR 登记 RenderType.cutout()，模组方块要自己登记。
+            ItemBlockRenderTypes.setRenderLayer(NMABlocks.MOONLIGHT_DOOR.get(), RenderType.cutout());
+            ItemBlockRenderTypes.setRenderLayer(NMABlocks.MOONLIGHT_TRAPDOOR.get(), RenderType.cutout());
         });
     }
 
@@ -233,6 +247,11 @@ public final class NMAClient {
         event.registerLayerDefinition(MoonRabbitModel.LAYER_LOCATION, MoonRabbitModel::createBodyLayer);
         event.registerLayerDefinition(MoonShellCrabModel.LAYER_LOCATION, MoonShellCrabModel::createBodyLayer);
         event.registerLayerDefinition(MoonDeerModel.LAYER_LOCATION, MoonDeerModel::createBodyLayer);
+
+        // 告示牌 / 悬挂牌 / 船 / 箱子船的模型层不要在这里注册：LayerDefinitions.createRoots()
+        // 本身就会遍历 WoodType.values() 和 Boat.Type.values()，给每个类型各 put 一次。
+        // 再手动 put 一遍会让 ImmutableMap.Builder.build() 抛 "Multiple entries with same key"，
+        // 资源重载直接失败、卡在加载界面。
     }
 
     @SubscribeEvent

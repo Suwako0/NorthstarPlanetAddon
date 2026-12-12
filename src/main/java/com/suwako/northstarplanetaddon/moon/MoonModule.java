@@ -12,6 +12,7 @@ import com.suwako.northstarplanetaddon.moon.registry.NMAFluids;
 import com.suwako.northstarplanetaddon.moon.registry.NMAFluidTypes;
 import com.suwako.northstarplanetaddon.moon.registry.NMAItems;
 import com.suwako.northstarplanetaddon.moon.registry.NMASounds;
+import com.suwako.northstarplanetaddon.moon.registry.NMAWoodTypes;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -30,6 +31,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.BlockEntityTypeAddBlocksEvent;
 import net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent;
 import net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -82,6 +84,17 @@ public final class MoonModule {
                 output.accept(NMAItems.STRIPPED_MOONLIGHT_LOG.get());
                 output.accept(NMAItems.STRIPPED_MOONLIGHT_WOOD.get());
                 output.accept(NMAItems.MOONLIGHT_PLANKS.get());
+                output.accept(NMAItems.MOONLIGHT_SLAB.get());
+                output.accept(NMAItems.MOONLIGHT_STAIRS.get());
+                output.accept(NMAItems.MOONLIGHT_FENCE.get());
+                output.accept(NMAItems.MOONLIGHT_FENCE_GATE.get());
+                output.accept(NMAItems.MOONLIGHT_DOOR.get());
+                output.accept(NMAItems.MOONLIGHT_TRAPDOOR.get());
+                output.accept(NMAItems.MOONLIGHT_BUTTON.get());
+                output.accept(NMAItems.MOONLIGHT_PRESSURE_PLATE.get());
+                output.accept(NMAItems.MOONLIGHT_SIGN.get());
+                output.accept(NMAItems.MOONLIGHT_HANGING_SIGN.get());
+                output.accept(NMAItems.MOONLIGHT_BOAT.get());
                 output.accept(NMAItems.MOONLIGHT_LEAVES.get());
                 output.accept(NMAItems.MOONLIGHT_SAPLING.get());
                 output.accept(NMAItems.DREAMSLEEP_ALTAR.get());
@@ -105,6 +118,11 @@ public final class MoonModule {
 
     /** 由 {@link com.suwako.northstarplanetaddon.NorthstarPlanetAddon} 在模组构造期间调用一次。 */
     public static void init(IEventBus modEventBus) {
+        // WoodType / BlockSetType must exist before any Moonlight wood block is constructed below
+        // (the door, trapdoor, button, pressure plate, fence gate and signs all read them), and
+        // before the client builds its sign materials.
+        NMAWoodTypes.bootstrap();
+
         // Fluid types first: every fluid below reaches for its type when it is constructed, and the
         // fluids in turn are needed by the 温泉 liquid block and by the hot spring bucket.
         NMAFluidTypes.register(modEventBus);
@@ -120,6 +138,7 @@ public final class MoonModule {
 
         modEventBus.addListener(MoonModule::registerEntityAttributes);
         modEventBus.addListener(MoonModule::registerSpawnPlacements);
+        modEventBus.addListener(MoonModule::registerSignBlockEntities);
 
         // The Moonforest and the Open Hot Spring are attached to Northstar's decoded Moon biome
         // source before any level or chunk is created; the handler targets only the northstar:moon
@@ -146,6 +165,21 @@ public final class MoonModule {
         if (FMLEnvironment.dist.isClient()) {
             com.suwako.northstarplanetaddon.moon.client.NMAClient.register(modEventBus);
         }
+    }
+
+    /**
+     * 月华木告示牌沿用原版的 {@code SignBlockEntity} / {@code HangingSignBlockEntity}，因此也不需要
+     * 自定义方块实体类型与渲染器 —— 只要把方块登记进原版类型的 {@code validBlocks} 集合。
+     *
+     * <p>该事件由 NeoForge 在方块注册完成后、任何世界被创建之前发出（模组事件总线）。
+     * {@code SignBlock} / {@code CeilingHangingSignBlock} 的 {@code newBlockEntity} 都硬编码了
+     * 原版类型，所以只有走这个事件才能让方块实体被识别。</p>
+     */
+    private static void registerSignBlockEntities(BlockEntityTypeAddBlocksEvent event) {
+        event.modify(net.minecraft.world.level.block.entity.BlockEntityType.SIGN,
+                NMABlocks.MOONLIGHT_SIGN.get(), NMABlocks.MOONLIGHT_WALL_SIGN.get());
+        event.modify(net.minecraft.world.level.block.entity.BlockEntityType.HANGING_SIGN,
+                NMABlocks.MOONLIGHT_HANGING_SIGN.get(), NMABlocks.MOONLIGHT_WALL_HANGING_SIGN.get());
     }
 
     private static void registerEntityAttributes(EntityAttributeCreationEvent event) {

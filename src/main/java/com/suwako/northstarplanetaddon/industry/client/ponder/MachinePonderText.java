@@ -80,7 +80,7 @@ public final class MachinePonderText {
         helper.registerSharedText("miner_3",
                 "Speed sets the mining interval: ≥16 RPM = 200 ticks, ≥32 = 100, ≥64 = 50, ≥128 = 25, ≥256 = 12.");
         helper.registerSharedText("miner_4",
-                "The drill bit sets the pool tier and durability: Iron = low tier (500 uses), Gold = high tier (200), Cosmic Alloy = high tier (2500).");
+                "The drill bit sets the pool tier and durability: Iron = low tier (500 uses), Gold = high tier (200), Cosmic Alloy = high tier (3750).");
         helper.registerSharedText("miner_5",
                 "The pool depends on the dimension: Overworld, Nether, End, Moon, Mars, Mercury or Venus. JEI lists every pool with its outputs and chances.");
         helper.registerSharedText("miner_6",

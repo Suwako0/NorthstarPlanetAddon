@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/fence_inventory",
+  "textures": {
+    "texture": "northstar_planet_addon:block/moonlight_planks"
+  }
+}

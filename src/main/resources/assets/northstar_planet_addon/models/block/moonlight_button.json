@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/button",
+  "textures": {
+    "texture": "northstar_planet_addon:block/moonlight_planks"
+  }
+}

@@ -12,6 +12,10 @@ displayName="${mod_name}"
 authors="${mod_authors}"
 description="${mod_description}"
 
+# 月华木船：给原版 Boat.Type 追加一个枚举常量（NeoForge 的可扩展枚举）。
+# 参数来自 NMABoatTypes.MOONLIGHT 这个 EnumProxy 字段，字段名必须以模组 ID 开头。
+enumExtensions="META-INF/enumextensions.json"
+
 # 三个 Mixin 配置：
 #   moon     —— BiomeSource / MultiNoiseBiomeSource 的字段桥接（月球与水星**共用这一份**，
 #               两套方法前缀 nma 与 mna 都在里面）

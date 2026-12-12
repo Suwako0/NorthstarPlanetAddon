@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "northstar_planet_addon:block/moonlight_slab"
+    },
+    "type=double": {
+      "model": "northstar_planet_addon:block/moonlight_planks"
+    },
+    "type=top": {
+      "model": "northstar_planet_addon:block/moonlight_slab_top"
+    }
+  }
+}

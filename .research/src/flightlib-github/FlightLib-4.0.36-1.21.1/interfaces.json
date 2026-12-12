@@ -1,5 +1,0 @@
-{
-  "net/minecraft/world/entity/player/Player": [
-    "com/possible_triangle/flightlib/logic/ISettingsStorage"
-  ]
-}

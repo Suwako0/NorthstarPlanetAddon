@@ -5,6 +5,18 @@
     "northstar_planet_addon:moonlight_wood",
     "northstar_planet_addon:stripped_moonlight_log",
     "northstar_planet_addon:stripped_moonlight_wood",
-    "northstar_planet_addon:moonlight_planks"
+    "northstar_planet_addon:moonlight_planks",
+    "northstar_planet_addon:moonlight_slab",
+    "northstar_planet_addon:moonlight_stairs",
+    "northstar_planet_addon:moonlight_fence",
+    "northstar_planet_addon:moonlight_fence_gate",
+    "northstar_planet_addon:moonlight_door",
+    "northstar_planet_addon:moonlight_trapdoor",
+    "northstar_planet_addon:moonlight_button",
+    "northstar_planet_addon:moonlight_pressure_plate",
+    "northstar_planet_addon:moonlight_sign",
+    "northstar_planet_addon:moonlight_wall_sign",
+    "northstar_planet_addon:moonlight_hanging_sign",
+    "northstar_planet_addon:moonlight_wall_hanging_sign"
   ]
 }

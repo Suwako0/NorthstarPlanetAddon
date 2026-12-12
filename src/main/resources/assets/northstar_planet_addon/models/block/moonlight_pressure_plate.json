@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/pressure_plate_up",
+  "textures": {
+    "texture": "northstar_planet_addon:block/moonlight_planks"
+  }
+}

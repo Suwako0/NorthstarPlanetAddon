@@ -45,17 +45,17 @@ public final class ModItems {
     public static final DeferredItem<DrillBitItem> GOLD_DRILL_BIT = ITEMS.register("gold_drill_bit",
             () -> new DrillBitItem(DrillPoolTier.HIGH, 200, new Item.Properties()));
     public static final DeferredItem<DrillBitItem> COSMIC_ALLOY_DRILL_BIT = ITEMS.register("cosmic_alloy_drill_bit",
-            () -> new DrillBitItem(DrillPoolTier.HIGH, 2500, new Item.Properties()));
+            () -> new DrillBitItem(DrillPoolTier.HIGH, 3750, new Item.Properties()));
 
-    // ================================================================== 宇宙合金护甲（耐久 451/656/615/533）
+    // ================================================================== 宇宙合金护甲（耐久 677/984/923/800）
     public static final DeferredItem<ArmorItem> COSMIC_ALLOY_HELMET = armor("cosmic_alloy_helmet",
-            ArmorItem.Type.HELMET, 451);
+            ArmorItem.Type.HELMET, 677);
     public static final DeferredItem<ArmorItem> COSMIC_ALLOY_CHESTPLATE = armor("cosmic_alloy_chestplate",
-            ArmorItem.Type.CHESTPLATE, 656);
+            ArmorItem.Type.CHESTPLATE, 984);
     public static final DeferredItem<ArmorItem> COSMIC_ALLOY_LEGGINGS = armor("cosmic_alloy_leggings",
-            ArmorItem.Type.LEGGINGS, 615);
+            ArmorItem.Type.LEGGINGS, 923);
     public static final DeferredItem<ArmorItem> COSMIC_ALLOY_BOOTS = armor("cosmic_alloy_boots",
-            ArmorItem.Type.BOOTS, 533);
+            ArmorItem.Type.BOOTS, 800);
 
     // ================================================================== 宇宙合金工具
     /** 剑：显示伤害 9（1 + 4 + 等级加成 4），攻速 1.6。 */

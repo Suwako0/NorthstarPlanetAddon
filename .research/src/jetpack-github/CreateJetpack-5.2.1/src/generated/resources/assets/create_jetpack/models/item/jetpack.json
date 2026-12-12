@@ -1,6 +1,0 @@
-{
-  "parent": "create_jetpack:block/jetpack/item",
-  "textures": {
-    "0": "create_jetpack:block/jetpack"
-  }
-}

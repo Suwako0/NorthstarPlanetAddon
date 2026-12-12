@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/door_bottom_left_open",
+  "textures": {
+    "bottom": "northstar_planet_addon:block/moonlight_door_bottom",
+    "top": "northstar_planet_addon:block/moonlight_door_top"
+  }
+}

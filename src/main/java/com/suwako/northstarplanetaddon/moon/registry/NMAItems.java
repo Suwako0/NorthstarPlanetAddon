@@ -5,8 +5,11 @@ import com.suwako.northstarplanetaddon.moon.item.MooncakeItem;
 import com.suwako.northstarplanetaddon.moon.item.MoonPearlItem;
 import com.suwako.northstarplanetaddon.moon.item.MoonSpiritElixirItem;
 import net.minecraft.world.food.Foods;
+import net.minecraft.world.item.DoubleHighBlockItem;
+import net.minecraft.world.item.HangingSignItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.SignItem;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.DeferredSpawnEggItem;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -93,6 +96,49 @@ public final class NMAItems {
             ITEMS.registerSimpleBlockItem("dreamsleep_altar", NMABlocks.DREAMSLEEP_ALTAR);
     public static final DeferredItem<net.minecraft.world.item.BlockItem> MOON_SPIRIT_ALTAR =
             ITEMS.registerSimpleBlockItem("moon_spirit_altar", NMABlocks.MOON_SPIRIT_ALTAR);
+
+    // ---------------------------------------------------------------------------------------------
+    // 月华木建筑套件的物品。
+    // ---------------------------------------------------------------------------------------------
+
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> MOONLIGHT_SLAB =
+            ITEMS.registerSimpleBlockItem("moonlight_slab", NMABlocks.MOONLIGHT_SLAB);
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> MOONLIGHT_STAIRS =
+            ITEMS.registerSimpleBlockItem("moonlight_stairs", NMABlocks.MOONLIGHT_STAIRS);
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> MOONLIGHT_FENCE =
+            ITEMS.registerSimpleBlockItem("moonlight_fence", NMABlocks.MOONLIGHT_FENCE);
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> MOONLIGHT_FENCE_GATE =
+            ITEMS.registerSimpleBlockItem("moonlight_fence_gate", NMABlocks.MOONLIGHT_FENCE_GATE);
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> MOONLIGHT_TRAPDOOR =
+            ITEMS.registerSimpleBlockItem("moonlight_trapdoor", NMABlocks.MOONLIGHT_TRAPDOOR);
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> MOONLIGHT_BUTTON =
+            ITEMS.registerSimpleBlockItem("moonlight_button", NMABlocks.MOONLIGHT_BUTTON);
+    public static final DeferredItem<net.minecraft.world.item.BlockItem> MOONLIGHT_PRESSURE_PLATE =
+            ITEMS.registerSimpleBlockItem("moonlight_pressure_plate", NMABlocks.MOONLIGHT_PRESSURE_PLATE);
+
+    /** 门必须是 {@link DoubleHighBlockItem}，普通 BlockItem 放不出上下两格。 */
+    public static final DeferredItem<DoubleHighBlockItem> MOONLIGHT_DOOR = ITEMS.registerItem("moonlight_door",
+            properties -> new DoubleHighBlockItem(NMABlocks.MOONLIGHT_DOOR.get(), properties),
+            new Item.Properties());
+
+    /** 告示牌物品同时负责站立牌与墙挂牌两种放置方式（墙挂牌自己没有物品）。 */
+    public static final DeferredItem<SignItem> MOONLIGHT_SIGN = ITEMS.registerItem("moonlight_sign",
+            properties -> new SignItem(properties, NMABlocks.MOONLIGHT_SIGN.get(), NMABlocks.MOONLIGHT_WALL_SIGN.get()),
+            new Item.Properties().stacksTo(16));
+
+    /** 悬挂告示牌物品：天花板悬挂 + 墙挂两种放置方式。 */
+    public static final DeferredItem<HangingSignItem> MOONLIGHT_HANGING_SIGN = ITEMS.registerItem("moonlight_hanging_sign",
+            properties -> new HangingSignItem(
+                    NMABlocks.MOONLIGHT_HANGING_SIGN.get(), NMABlocks.MOONLIGHT_WALL_HANGING_SIGN.get(), properties),
+            new Item.Properties().stacksTo(16));
+
+    /**
+     * 月华木船。类型来自 {@link NMABoatTypes#MOONLIGHT} 的枚举扩展，
+     * {@code getValue()} 会确保 {@code Boat.Type} 已经完成（被改写过的）类初始化。
+     */
+    public static final DeferredItem<net.minecraft.world.item.BoatItem> MOONLIGHT_BOAT = ITEMS.registerItem("moonlight_boat",
+            properties -> new net.minecraft.world.item.BoatItem(false, NMABoatTypes.MOONLIGHT.getValue(), properties),
+            new Item.Properties().stacksTo(1));
 
     /**
      * 梦眠月斧 — forged from a defeated Moon Deer's antler. 10.5 attack damage (1 player base + 4.5

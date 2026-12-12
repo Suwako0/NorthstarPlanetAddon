@@ -42,7 +42,7 @@ public final class ModAlloyMaterials {
                     3.5F,
                     0.125F));
 
-    /** 宇宙合金工具等级：耐久 2400 / 速度 10.0 / 额外伤害 4.0 / 附魔能力 18。 */
+    /** 宇宙合金工具等级：耐久 3600 / 速度 10.0 / 额外伤害 4.0 / 附魔能力 18。 */
     public static final Tier COSMIC_ALLOY_TIER = new CosmicAlloyTier();
 
     private ModAlloyMaterials() {
@@ -64,7 +64,7 @@ public final class ModAlloyMaterials {
 
         @Override
         public int getUses() {
-            return 2400;
+            return 3600;
         }
 
         @Override

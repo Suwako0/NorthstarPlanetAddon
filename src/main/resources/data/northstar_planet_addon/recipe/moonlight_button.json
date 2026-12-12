@@ -1,0 +1,14 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "redstone",
+  "group": "wooden_button",
+  "ingredients": [
+    {
+      "item": "northstar_planet_addon:moonlight_planks"
+    }
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:moonlight_button"
+  }
+}
