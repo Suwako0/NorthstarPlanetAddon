@@ -1,80 +1,56 @@
 package com.suwako.northstarplanetaddon.venus.client.model;
 
+import com.suwako.northstarplanetaddon.client.GeckoSelfLoad;
+import com.suwako.northstarplanetaddon.venus.VenusModule;
 import com.suwako.northstarplanetaddon.venus.entity.AcidJellyEntity;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.model.EntityModel;
-import net.minecraft.client.model.geom.ModelLayerLocation;
-import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.model.geom.builders.CubeListBuilder;
-import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.client.model.geom.builders.MeshDefinition;
-import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.model.GeoModel;
 
 /**
- * 酸潮水母模型：伞盖 + 四根触手。
- * 贴图 64×64：{@code assets/phosphoros/textures/entity/acid_jelly.png}。
+ * 酸潮水母的 GeckoLib 模型。
+ *
+ * <p>资源（Blockbench 工程 {@code build/scratch/models/acid_jelly.bbmodel} 只作制作期暂存）：</p>
+ * <ul>
+ *   <li>{@code geo/entity/acid_jelly.geo.json} —— 19 根骨骼 / 162 个方块 / 256×256 逐面 UV；
+ *       八边形双层伞盖 + 发光呼吸环 + 八根伞骨 + 四条四节触手；</li>
+ *   <li>{@code animations/entity/acid_jelly.animation.json} —— {@code idle}（3.2 s 悬浮呼吸）、
+ *       {@code float}（1.5 s 推进，触手后拖）、{@code spray}（1.1 s 喷酸）、
+ *       {@code hurt}（0.45 s）、{@code death}（1.4 s 崩解下坠）；</li>
+ *   <li>{@code textures/entity/acid_jelly.png} + {@code acid_jelly_glowmask.png}
+ *       （{@link software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer} 只点亮呼吸环、伞骨端头、
+ *       触手节点与中枢核心）。</li>
+ * </ul>
+ *
+ * <p>模型宽 26.8、高 32 模型单位（1 单位 = 1/16 格），渲染器按 0.85 缩放落到 1.4×1.7 格，
+ * 与判定箱一致。</p>
+ *
+ * <p>覆写 {@link #getAnimation} 的原因同其它 GeckoLib 实体：静态缓存可能扫不到本模组的动画文件，
+ * 而父类实现查不到会先打印调用栈再抛异常。这里走 {@link GeckoSelfLoad#resolve} 的自读兜底。</p>
  */
-public class AcidJellyModel extends EntityModel<AcidJellyEntity> {
+public class AcidJellyModel extends GeoModel<AcidJellyEntity> {
 
-    public static final ModelLayerLocation LAYER =
-            new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath("northstar_planet_addon", "acid_jelly"), "main");
+    private static final ResourceLocation MODEL = VenusModule.id("geo/entity/acid_jelly.geo.json");
+    private static final ResourceLocation TEXTURE = VenusModule.id("textures/entity/acid_jelly.png");
+    private static final ResourceLocation ANIMATIONS = VenusModule.id("animations/entity/acid_jelly.animation.json");
 
-    private final ModelPart root;
-    private final ModelPart bell;
-    private final ModelPart[] tentacles;
-
-    public AcidJellyModel(ModelPart root) {
-        this.root = root;
-        this.bell = root.getChild("bell");
-        this.tentacles = new ModelPart[]{
-                this.bell.getChild("tentacle_1"),
-                this.bell.getChild("tentacle_2"),
-                this.bell.getChild("tentacle_3"),
-                this.bell.getChild("tentacle_4")
-        };
-    }
-
-    public static LayerDefinition createBodyLayer() {
-        MeshDefinition mesh = new MeshDefinition();
-        PartDefinition root = mesh.getRoot();
-
-        PartDefinition bell = root.addOrReplaceChild("bell",
-                CubeListBuilder.create().texOffs(0, 0)
-                        .addBox(-5.0F, -8.0F, -5.0F, 10.0F, 8.0F, 10.0F),
-                PartPose.offset(0.0F, 8.0F, 0.0F));
-
-        int[][] offsets = {{-3, -3}, {3, -3}, {-3, 3}, {3, 3}};
-        for (int i = 0; i < offsets.length; i++) {
-            bell.addOrReplaceChild("tentacle_" + (i + 1),
-                    CubeListBuilder.create().texOffs(0, 20)
-                            .addBox(-0.5F, 0.0F, -0.5F, 1.0F, 9.0F, 1.0F),
-                    PartPose.offset(offsets[i][0], 0.0F, offsets[i][1]));
-        }
-
-        return LayerDefinition.create(mesh, 64, 64);
+    @Override
+    public ResourceLocation getModelResource(AcidJellyEntity animatable) {
+        return MODEL;
     }
 
     @Override
-    public void setupAnim(AcidJellyEntity entity, float limbSwing, float limbSwingAmount,
-                          float ageInTicks, float netHeadYaw, float headPitch) {
-        float pulse = 1.0F + Mth.sin(ageInTicks * 0.2F) * 0.08F;
-        this.bell.xScale = pulse;
-        this.bell.zScale = pulse;
-        this.bell.yScale = 2.0F - pulse;
-
-        for (int i = 0; i < this.tentacles.length; i++) {
-            this.tentacles[i].xRot = Mth.sin(ageInTicks * 0.15F + i) * 0.25F;
-            this.tentacles[i].zRot = Mth.cos(ageInTicks * 0.13F + i) * 0.2F;
-        }
+    public ResourceLocation getTextureResource(AcidJellyEntity animatable) {
+        return TEXTURE;
     }
 
     @Override
-    public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight,
-                               int packedOverlay, int color) {
-        this.root.render(poseStack, buffer, packedLight, packedOverlay, color);
+    public ResourceLocation getAnimationResource(AcidJellyEntity animatable) {
+        return ANIMATIONS;
+    }
+
+    @Override
+    public Animation getAnimation(AcidJellyEntity animatable, String name) {
+        return GeckoSelfLoad.resolve(ANIMATIONS, name);
     }
 }

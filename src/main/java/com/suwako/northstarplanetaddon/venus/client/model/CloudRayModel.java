@@ -1,83 +1,53 @@
 package com.suwako.northstarplanetaddon.venus.client.model;
 
+import com.suwako.northstarplanetaddon.client.GeckoSelfLoad;
+import com.suwako.northstarplanetaddon.venus.VenusModule;
 import com.suwako.northstarplanetaddon.venus.entity.CloudRayEntity;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.model.EntityModel;
-import net.minecraft.client.model.geom.ModelLayerLocation;
-import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.model.geom.builders.CubeListBuilder;
-import net.minecraft.client.model.geom.builders.LayerDefinition;
-import net.minecraft.client.model.geom.builders.MeshDefinition;
-import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.Mth;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.model.GeoModel;
 
 /**
- * 云帆鳐模型：扁平菱形躯干 + 左右两片大翼 + 细长尾。
- * 贴图 64×64：{@code assets/phosphoros/textures/entity/cloud_ray.png}。
+ * 云帆鳐的 GeckoLib 模型。
+ *
+ * <p>资源（Blockbench 工程 {@code build/scratch/models/cloud_ray.bbmodel} 只作制作期暂存）：</p>
+ * <ul>
+ *   <li>{@code geo/entity/cloud_ray.geo.json} —— 13 根骨骼 / 174 个方块 / 256×512 逐面 UV：
+ *       扁平机身 + 分层装甲 + 前置发光舷窗 + 左右三段翼（每段 9 级阶梯收窄）+ 四节长尾；</li>
+ *   <li>{@code animations/entity/cloud_ray.animation.json} —— {@code idle}（4 s 悬浮呼吸）、
+ *       {@code glide}（2 s 巡游）、{@code startle}（0.8 s 惊飞急扇）、{@code hurt}（0.5 s）、
+ *       {@code death}（1.4 s 翻滚坠落）；</li>
+ *   <li>{@code textures/entity/cloud_ray.png} + {@code cloud_ray_glowmask.png}
+ *       （{@link software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer} 只点亮舷窗与翼尖航行灯）。</li>
+ * </ul>
+ *
+ * <p>模型 74.4 × 9.2 × 63.95 模型单位，渲染器按 0.5 缩放到约 2.33 × 0.29 × 2.0 格，
+ * 与 {@code sized(2.0, 0.6)} 的判定箱对齐。覆写 {@link #getAnimation} 的原因同其它 GeckoLib 实体：
+ * 静态缓存可能扫不到本模组的动画文件，这里走 {@link GeckoSelfLoad#resolve} 的自读兜底。</p>
  */
-public class CloudRayModel extends EntityModel<CloudRayEntity> {
+public class CloudRayModel extends GeoModel<CloudRayEntity> {
 
-    public static final ModelLayerLocation LAYER =
-            new ModelLayerLocation(ResourceLocation.fromNamespaceAndPath("northstar_planet_addon", "cloud_ray"), "main");
+    private static final ResourceLocation MODEL = VenusModule.id("geo/entity/cloud_ray.geo.json");
+    private static final ResourceLocation TEXTURE = VenusModule.id("textures/entity/cloud_ray.png");
+    private static final ResourceLocation ANIMATIONS = VenusModule.id("animations/entity/cloud_ray.animation.json");
 
-    private final ModelPart root;
-    private final ModelPart body;
-    private final ModelPart leftWing;
-    private final ModelPart rightWing;
-    private final ModelPart tail;
-
-    public CloudRayModel(ModelPart root) {
-        this.root = root;
-        this.body = root.getChild("body");
-        this.leftWing = this.body.getChild("left_wing");
-        this.rightWing = this.body.getChild("right_wing");
-        this.tail = this.body.getChild("tail");
-    }
-
-    public static LayerDefinition createBodyLayer() {
-        MeshDefinition mesh = new MeshDefinition();
-        PartDefinition root = mesh.getRoot();
-
-        PartDefinition body = root.addOrReplaceChild("body",
-                CubeListBuilder.create().texOffs(0, 0)
-                        .addBox(-4.0F, -2.0F, -7.0F, 8.0F, 3.0F, 14.0F),
-                PartPose.offset(0.0F, 16.0F, 0.0F));
-
-        body.addOrReplaceChild("left_wing",
-                CubeListBuilder.create().texOffs(0, 20)
-                        .addBox(0.0F, -0.5F, -4.0F, 14.0F, 1.0F, 8.0F),
-                PartPose.offset(4.0F, 0.0F, 0.0F));
-
-        body.addOrReplaceChild("right_wing",
-                CubeListBuilder.create().texOffs(0, 20).mirror()
-                        .addBox(-14.0F, -0.5F, -4.0F, 14.0F, 1.0F, 8.0F),
-                PartPose.offset(-4.0F, 0.0F, 0.0F));
-
-        body.addOrReplaceChild("tail",
-                CubeListBuilder.create().texOffs(0, 32)
-                        .addBox(-1.0F, -0.5F, 0.0F, 2.0F, 1.0F, 10.0F),
-                PartPose.offset(0.0F, 0.0F, 7.0F));
-
-        return LayerDefinition.create(mesh, 64, 64);
+    @Override
+    public ResourceLocation getModelResource(CloudRayEntity animatable) {
+        return MODEL;
     }
 
     @Override
-    public void setupAnim(CloudRayEntity entity, float limbSwing, float limbSwingAmount,
-                          float ageInTicks, float netHeadYaw, float headPitch) {
-        float flap = Mth.sin(ageInTicks * 0.45F) * 0.45F;
-        this.leftWing.zRot = flap;
-        this.rightWing.zRot = -flap;
-        this.tail.yRot = Mth.sin(ageInTicks * 0.3F) * 0.25F;
-        this.body.xRot = headPitch * Mth.DEG_TO_RAD * 0.4F;
-        this.body.yRot = netHeadYaw * Mth.DEG_TO_RAD * 0.4F;
+    public ResourceLocation getTextureResource(CloudRayEntity animatable) {
+        return TEXTURE;
     }
 
     @Override
-    public void renderToBuffer(PoseStack poseStack, VertexConsumer buffer, int packedLight,
-                               int packedOverlay, int color) {
-        this.root.render(poseStack, buffer, packedLight, packedOverlay, color);
+    public ResourceLocation getAnimationResource(CloudRayEntity animatable) {
+        return ANIMATIONS;
+    }
+
+    @Override
+    public Animation getAnimation(CloudRayEntity animatable, String name) {
+        return GeckoSelfLoad.resolve(ANIMATIONS, name);
     }
 }

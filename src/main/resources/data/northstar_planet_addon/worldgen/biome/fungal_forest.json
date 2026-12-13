@@ -32,9 +32,9 @@
                                                     ],
                      "monster":  [
                                      {
-                                         "maxCount":  3,
+                                         "maxCount":  5,
                                          "weight":  20,
-                                         "minCount":  1,
+                                         "minCount":  3,
                                          "type":  "northstar_planet_addon:spore_walker"
                                      }
                                  ],

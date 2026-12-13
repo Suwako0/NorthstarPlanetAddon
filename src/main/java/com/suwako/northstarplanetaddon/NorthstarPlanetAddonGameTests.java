@@ -1499,6 +1499,297 @@ public final class NorthstarPlanetAddonGameTests {
         }
     }
 
+    /**
+     * 云帆鳐：GeckoLib 必须能解析新导出的 5 段动画，且骨骼名与 geo 对得上。
+     *
+     * <p>模型/贴图/动画是分别在 Blockbench 里导出的；只做 JSON 语法检查不够——
+     * GeckoLib 的 {@link software.bernie.geckolib.loading.object.BakedAnimations} 解析器
+     * 对 bone/channel/时间码的格式很挑，这里用与运行时相同的适配器读一遍，
+     * 并确认 5 个动作名都在。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 40)
+    public static void cloudRayAnimationsParse(GameTestHelper helper) {
+        String animPath = "/assets/northstar_planet_addon/animations/entity/cloud_ray.animation.json";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(animPath)) {
+            helper.assertTrue(in != null, "动画文件不在 classpath 上：" + animPath);
+            var root = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            var gson = new com.google.gson.GsonBuilder()
+                    .registerTypeAdapter(software.bernie.geckolib.loading.object.BakedAnimations.class,
+                            new software.bernie.geckolib.loading.json.typeadapter.BakedAnimationsAdapter())
+                    .create();
+            var baked = gson.fromJson(root.getAsJsonObject("animations"),
+                    software.bernie.geckolib.loading.object.BakedAnimations.class);
+            helper.assertTrue(baked != null && baked.animations() != null, "GeckoLib 解析动画返回 null");
+            for (String name : new String[]{"idle", "glide", "startle", "hurt", "death"}) {
+                var animation = baked.getAnimation(name);
+                helper.assertTrue(animation != null, "GeckoLib 找不到动画名：" + name);
+                helper.assertTrue(animation.boneAnimations() != null && animation.boneAnimations().length > 0,
+                        "动画没有骨骼通道：" + name);
+            }
+            helper.succeed();
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Throwable t) {
+            helper.assertTrue(false, "GeckoLib 解析云帆鳐动画失败：" + t);
+        }
+    }
+
+    /**
+     * 云帆鳐：2.0×0.6 判定箱、能自行爬升、受击/惊飞会进 startle 动作。
+     *
+     * <p>这不是渲染测试；它只证明服务端的行为循环不会把一只刚生成的鳐卡在原地或直接摔死。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 140)
+    public static void cloudRayFliesAndStartles(GameTestHelper helper) {
+        var ray = helper.spawn(com.suwako.northstarplanetaddon.venus.registry.ModEntities.CLOUD_RAY.get(),
+                new net.minecraft.world.phys.Vec3(5.5D, 20.0D, 5.5D));
+        helper.assertTrue(ray.getBbWidth() == 2.0F, "云帆鳐判定箱宽度应为 2.0，实际 " + ray.getBbWidth());
+        helper.assertTrue(ray.getBbHeight() == 0.6F, "云帆鳐判定箱高度应为 0.6，实际 " + ray.getBbHeight());
+        double startY = ray.getY();
+        helper.runAfterDelay(80, () -> {
+            helper.assertTrue(ray.isAlive(), "云帆鳐在生成 4 秒后死亡");
+            helper.assertTrue(ray.getY() > startY + 0.3D,
+                    "云帆鳐没有向上爬升（startY=" + startY + ", now=" + ray.getY() + "）");
+            ray.startleFrom(null);
+            helper.runAfterDelay(10, () -> {
+                helper.assertTrue(
+                        ray.getAction() == com.suwako.northstarplanetaddon.venus.entity.CloudRayEntity.ACTION_STARTLE,
+                        "惊飞没有切到 startle 动作，当前 action=" + ray.getAction());
+                helper.succeed();
+            });
+        });
+    }
+
+    /**
+     * 孢子行者（重制模型 + 生成条件 + 行为）的服务端回归。
+     *
+     * <p>模型与客户端资源没法在无头环境里看，但下面这些必须成立：</p>
+     * <ol>
+     *   <li>判定箱与 31 模型单位高的新模型对齐（旧版 0.6×1.95 只包住躯干中轴，垂肩苔藓与手臂全在判定外）；</li>
+     *   <li>数值仍是设计草案第 5 章 #2 的 20 HP / 6 伤害 / 2 护甲；</li>
+     *   <li>掉落表指向 {@code entities/spore_walker}（战利品已从 {@code dropCustomDeathLoot} 搬到数据包）；</li>
+     *   <li>非自然来源（刷怪蛋 / 指令 / 召唤）一律放行 —— 否则 {@code /summon} 在别的维度静默失败。</li>
+     * </ol>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 60)
+    public static void sporeWalkerProfile(GameTestHelper helper) {
+        var walker = helper.spawn(com.suwako.northstarplanetaddon.venus.registry.ModEntities.SPORE_WALKER.get(),
+                new net.minecraft.world.phys.Vec3(2.5D, 1.5D, 2.5D));
+        helper.assertTrue(Math.abs(walker.getBbWidth() - 0.9F) < 1.0E-4D,
+                "孢子行者判定箱宽应与新模型一致（0.9），实际 " + walker.getBbWidth());
+        helper.assertTrue(Math.abs(walker.getBbHeight() - 1.95F) < 1.0E-4D,
+                "孢子行者判定箱高应为 1.95，实际 " + walker.getBbHeight());
+        helper.assertTrue(walker.getMaxHealth() == 20.0F,
+                "孢子行者生命上限应为 20，实际 " + walker.getMaxHealth());
+        helper.assertTrue(Math.abs(walker.getAttributeValue(
+                        net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE) - 6.0D) < 1.0E-4D,
+                "孢子行者爪击伤害应为 6");
+        helper.assertTrue(walker.getLootTable().location().getPath().equals("entities/spore_walker"),
+                "掉落表应指向 entities/spore_walker，实际 " + walker.getLootTable().location());
+        helper.assertTrue(com.suwako.northstarplanetaddon.venus.entity.SporeWalkerEntity.checkSpawnRules(
+                        com.suwako.northstarplanetaddon.venus.registry.ModEntities.SPORE_WALKER.get(),
+                        helper.getLevel(), net.minecraft.world.entity.MobSpawnType.SPAWN_EGG,
+                        walker.blockPosition(), walker.getRandom()),
+                "刷怪蛋 / 指令等非自然生成必须放行");
+        helper.succeed();
+    }
+
+    /**
+     * 菌伞蛾：判定箱 / 属性 / 悬停 / 生成条件 四件事一次守住。
+     *
+     * <p>它从「继承原版蜜蜂」改成本类自绘飞行之后，最容易回归的是三件事：
+     * 判定箱又被写回蜜蜂的 0.7×0.6、活着的时候又吃到重力（掉到地上爬）、
+     * 以及生成条件里的「非自然来源放行」被顺手删掉（{@code /summon} 静默失败）。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 80)
+    public static void mushroomMothProfile(GameTestHelper helper) {
+        var moth = helper.spawn(com.suwako.northstarplanetaddon.venus.registry.ModEntities.MUSHROOM_MOTH.get(),
+                new net.minecraft.world.phys.Vec3(2.5D, 2.0D, 2.5D));
+        helper.assertTrue(Math.abs(moth.getBbWidth() - 0.72F) < 1.0E-4D,
+                "菌伞蛾判定箱宽应与模型一致（0.72），实际 " + moth.getBbWidth());
+        helper.assertTrue(Math.abs(moth.getBbHeight() - 0.7F) < 1.0E-4D,
+                "菌伞蛾判定箱高应与模型一致（0.7），实际 " + moth.getBbHeight());
+        helper.assertTrue(moth.getMaxHealth() == 8.0F,
+                "菌伞蛾生命上限应为 8，实际 " + moth.getMaxHealth());
+        helper.assertTrue(Math.abs(moth.getAttributeValue(
+                        net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE)) < 1.0E-4D,
+                "菌伞蛾是无伤生物，攻击伤害必须为 0");
+        helper.assertTrue(moth.isNoGravity(), "活着时必须无重力（悬停生物，掉了就是 bug）");
+        helper.assertTrue(!moth.canAttackType(net.minecraft.world.entity.EntityType.PLAYER),
+                "菌伞蛾永远不还手（canAttackType 必须恒 false）");
+        helper.assertTrue(com.suwako.northstarplanetaddon.venus.entity.MushroomMothEntity.checkSpawnRules(
+                        com.suwako.northstarplanetaddon.venus.registry.ModEntities.MUSHROOM_MOTH.get(),
+                        helper.getLevel(), net.minecraft.world.entity.MobSpawnType.SPAWN_EGG,
+                        moth.blockPosition(), moth.getRandom()),
+                "刷怪蛋 / 指令等非自然生成必须放行，否则 /summon 在别的维度会静默失败");
+
+        // 悬停 20 tick 不掉高度：这一段专门抓「忘了 isNoGravity 或者被路径导航拽下去」
+        double y0 = moth.getY();
+        helper.runAfterDelay(20L, () -> {
+            helper.assertTrue(moth.isAlive(), "菌伞蛾在测试场地里不该死");
+            helper.assertTrue(moth.getY() > y0 - 0.9D,
+                    "菌伞蛾悬停时不该下坠（起始 y=" + y0 + "，20 tick 后 y=" + moth.getY() + "）");
+            helper.succeed();
+        });
+    }
+
+    /**
+     * 菌伞蛾的动画文件必须能被 GeckoLib 的适配器解析出四段。
+     *
+     * <p>同 {@link #hephaestusAnimationsParse}：解析失败说明生成器写错了格式；
+     * 解析通过但游戏里不动，才是客户端缓存/接线的问题（见 {@code GeckoSelfLoad}）。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 100)
+    public static void mushroomMothAnimationsParse(GameTestHelper helper) {
+        String animPath = "/assets/northstar_planet_addon/animations/entity/mushroom_moth.animation.json";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(animPath)) {
+            helper.assertTrue(in != null, "动画文件不在 classpath 上：" + animPath);
+            var root = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            helper.assertTrue(root.has("animations"), "动画文件缺少 animations 根键");
+            var gson = new com.google.gson.GsonBuilder()
+                    .registerTypeAdapter(software.bernie.geckolib.loading.object.BakedAnimations.class,
+                            new software.bernie.geckolib.loading.json.typeadapter.BakedAnimationsAdapter())
+                    .create();
+            var baked = gson.fromJson(root.getAsJsonObject("animations"),
+                    software.bernie.geckolib.loading.object.BakedAnimations.class);
+            helper.assertTrue(baked != null && baked.animations() != null, "GeckoLib 解析动画返回 null");
+            helper.assertTrue(baked.animations().size() == 4,
+                    "菌伞蛾应解析出 4 段动画（idle/fly/perch/hurt），实际 "
+                            + baked.animations().size() + " keys=" + baked.animations().keySet());
+            for (String name : new String[]{"idle", "fly", "perch", "hurt"}) {
+                var animation = baked.getAnimation(name);
+                helper.assertTrue(animation != null, "GeckoLib 找不到动画名：" + name);
+                helper.assertTrue(animation.boneAnimations() != null && animation.boneAnimations().length > 0,
+                        "动画没有骨骼通道：" + name);
+            }
+            // 翅膀骨骼必须真的有关键帧：动画名对不上时控制器会静默播上一段，模型看起来永远不动。
+            // 直接查 JSON 的骨骼键，不碰 GeckoLib 的内部类型。
+            var flyBones = root.getAsJsonObject("animations").getAsJsonObject("fly").getAsJsonObject("bones");
+            for (String wing : new String[]{"wing_upper_right", "wing_upper_left",
+                    "wing_lower_right", "wing_lower_left"}) {
+                helper.assertTrue(flyBones != null && flyBones.has(wing),
+                        "fly 动画里没有 " + wing + " 骨骼通道，翅膀不会扇");
+            }
+            helper.succeed();
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Throwable t) {
+            helper.assertTrue(false, "GeckoLib 解析动画失败：" + t);
+        }
+    }
+
+    /**
+     * 熔管蠕虫：重制模型后仍然是「能生成、能 tick、火免疫、扁平贴地」的一只伏击怪。
+     *
+     * <p>它整只怪重做过一轮（旧的复用原版蠹虫渲染器 + 0.4×0.3 判定箱 + 不免疫火），
+     * 这里把最容易被改回去的四条钉住：注册名、火免疫、扁平判定箱、初始状态是「贴地」。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 80)
+    public static void lavaWormSpawnsAndTicks(GameTestHelper helper) {
+        var type = com.suwako.northstarplanetaddon.venus.registry.ModEntities.LAVA_WORM.get();
+        helper.assertTrue(type != null, "熔管蠕虫实体类型必须注册");
+        helper.assertTrue(type.builtInRegistryHolder().key().location().getPath().equals("lava_worm"),
+                "实体注册名应为 lava_worm");
+
+        var worm = helper.spawn(type, new net.minecraft.world.phys.Vec3(10.5D, 2.0D, 8.5D));
+        helper.assertTrue(worm != null, "熔管蠕虫必须能生成");
+        helper.assertTrue(worm.fireImmune(), "熔管蠕虫必须火免疫（旧版名字带熔岩却不免疫，是实装遗漏）");
+        helper.assertTrue(Math.abs(worm.getMaxHealth() - 40.0F) < 1.0E-3F,
+                "生命上限应为 40，实际=" + worm.getMaxHealth());
+        helper.assertTrue(worm.getBoundingBox().getXsize() >= 0.95D,
+                "判定箱宽应约 1.0 格（模型 1.12 格长），实际=" + worm.getBoundingBox().getXsize());
+        helper.assertTrue(worm.getBoundingBox().getYsize() <= 0.5D,
+                "判定箱高应约 0.42 格（扁平贴地），实际=" + worm.getBoundingBox().getYsize());
+        helper.assertTrue(worm.getWormState() == com.suwako.northstarplanetaddon.venus.entity.LavaWormEntity.STATE_SURFACE,
+                "初始状态应为贴地 SURFACE，实际=" + worm.getWormState());
+
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(worm.isAlive(), "熔管蠕虫应能存活 40 tick");
+            worm.discard();
+            helper.succeed();
+        });
+    }
+
+    /**
+     * 熔管蠕虫的 geo / animation 必须能被 GeckoLib 自己解析出来，且 9 节骨链与 7 段动画齐全。
+     *
+     * <p>骨链少一节 → 尾巴不动；动画名对不上 → 控制器静默播上一段，游戏里表现为「模型在、但一动不动」。
+     * 这里按名字逐个查，不碰 GeckoLib 的内部类型。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 60)
+    public static void lavaWormAnimationsParse(GameTestHelper helper) {
+        String animPath = "/assets/northstar_planet_addon/animations/entity/lava_worm.animation.json";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(animPath)) {
+            helper.assertTrue(in != null, "动画文件不在 classpath 上：" + animPath);
+            var root = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            helper.assertTrue(root.has("animations"), "动画文件缺少 animations 根键");
+            var gson = new com.google.gson.GsonBuilder()
+                    .registerTypeAdapter(software.bernie.geckolib.loading.object.BakedAnimations.class,
+                            new software.bernie.geckolib.loading.json.typeadapter.BakedAnimationsAdapter())
+                    .create();
+            var baked = gson.fromJson(root.getAsJsonObject("animations"),
+                    software.bernie.geckolib.loading.object.BakedAnimations.class);
+            helper.assertTrue(baked != null && baked.animations() != null, "GeckoLib 解析动画返回 null");
+            for (String name : new String[]{"idle", "crawl", "dig", "emerge", "attack", "hurt", "death"}) {
+                var animation = baked.getAnimation(name);
+                helper.assertTrue(animation != null, "GeckoLib 找不到动画名：" + name);
+                helper.assertTrue(animation.boneAnimations() != null && animation.boneAnimations().length > 0,
+                        "动画没有骨骼通道：" + name);
+            }
+            // 行进波必须覆盖整条骨链，否则只有前半身会扭。
+            var crawlBones = root.getAsJsonObject("animations").getAsJsonObject("crawl").getAsJsonObject("bones");
+            for (int i = 1; i <= 9; i++) {
+                String bone = "seg0" + i;
+                helper.assertTrue(crawlBones != null && crawlBones.has(bone),
+                        "crawl 动画里没有 " + bone + " 骨骼通道，体节不会摆动");
+            }
+            // 破土 + 后仰咬击要动头和两片小颚。
+            var emergeBones = root.getAsJsonObject("animations").getAsJsonObject("emerge").getAsJsonObject("bones");
+            for (String bone : new String[]{"head", "jaw_right", "jaw_left"}) {
+                helper.assertTrue(emergeBones != null && emergeBones.has(bone),
+                        "emerge 动画里没有 " + bone + " 骨骼通道");
+            }
+            helper.succeed();
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Throwable t) {
+            helper.assertTrue(false, "GeckoLib 解析熔管蠕虫动画失败：" + t);
+        }
+    }
+
+    /** 熔管蠕虫的 geo：9 节骨链 + 头 + 双颚必须在导出文件里，且带发光层贴图。 */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 60)
+    public static void lavaWormGeoAndGlowmaskPresent(GameTestHelper helper) {
+        String geoPath = "/assets/northstar_planet_addon/geo/entity/lava_worm.geo.json";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(geoPath)) {
+            helper.assertTrue(in != null, "geo 文件不在 classpath 上：" + geoPath);
+            var root = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            var geos = root.getAsJsonArray("minecraft:geometry");
+            helper.assertTrue(geos != null && geos.size() == 1, "geo 应只有一个 geometry");
+            var bones = geos.get(0).getAsJsonObject().getAsJsonArray("bones");
+            java.util.Set<String> names = new java.util.HashSet<>();
+            for (var bone : bones) {
+                names.add(bone.getAsJsonObject().get("name").getAsString());
+            }
+            for (String expected : new String[]{"root", "seg01", "seg05", "seg09", "head", "jaw_right", "jaw_left"}) {
+                helper.assertTrue(names.contains(expected), "geo 缺少骨骼：" + expected);
+            }
+            // 发光层：AutoGlowingGeoLayer 按 <贴图>_glowmask.png 找文件，丢了就只剩暗色剪影。
+            helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                            "/assets/northstar_planet_addon/textures/entity/lava_worm_glowmask.png") != null,
+                    "缺少 lava_worm_glowmask.png，体节缝不会发光");
+            helper.succeed();
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Throwable t) {
+            helper.assertTrue(false, "读取熔管蠕虫 geo 失败：" + t);
+        }
+    }
+
     private NorthstarPlanetAddonGameTests() {
     }
 }

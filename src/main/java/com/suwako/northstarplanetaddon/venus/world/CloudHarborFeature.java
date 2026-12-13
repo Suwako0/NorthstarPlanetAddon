@@ -10,6 +10,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.BarrelBlock;
 import net.minecraft.world.level.block.BlastFurnaceBlock;
@@ -1169,8 +1170,12 @@ public class CloudHarborFeature extends Feature<NoneFeatureConfiguration> {
             if (deacon != null) {
                 deacon.moveTo(origin.getX() - 0.5D, origin.getY() + 2.0D, origin.getZ() + 1.5D,
                         random.nextFloat() * 360.0F, 0.0F);
-                // 云港守卫必须手持压力锤：保障「压力锤震荡波 → Boss 过载」机制路径（WP-6.1）。
-                deacon.equipPressureHammer();
+                // 走一遍 finalizeSpawn（create() 不会调用它）：结构生成的那一只在那里
+                // setPersistenceRequired（遗迹守卫不该被清掉）、记住站岗点、并握上压力锤
+                // —— 保障「压力锤震荡波 → Boss 过载」机制路径（WP-6.1）。
+                deacon.finalizeSpawn(level.getLevel(),
+                        level.getLevel().getCurrentDifficultyAt(deacon.blockPosition()),
+                        MobSpawnType.STRUCTURE, null);
                 level.addFreshEntity(deacon);
             }
         }

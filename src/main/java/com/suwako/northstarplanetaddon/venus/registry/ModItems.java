@@ -316,9 +316,64 @@ public final class ModItems {
     public static final DeferredItem<SpawnEggItem> APHRODITE_SPAWN_EGG = ITEMS.register("aphrodite_spawn_egg",
             () -> new SpawnEggItem(ModEntities.APHRODITE.get(), 0x4A2A4E, 0xC8D93B, new Item.Properties()));
     public static final DeferredItem<SpawnEggItem> CLOUD_RAY_SPAWN_EGG = ITEMS.register("cloud_ray_spawn_egg",
-            () -> new SpawnEggItem(ModEntities.CLOUD_RAY.get(), 0xC9E8F2, 0x5A8CAA, new Item.Properties()));
+            // 基色 = 翼面亮阶 #8D9BA6，斑点 = 舷窗青光 #63E8F2，与重制后的模型一致
+            () -> new SpawnEggItem(ModEntities.CLOUD_RAY.get(), 0x8D9BA6, 0x63E8F2, new Item.Properties()));
     public static final DeferredItem<SpawnEggItem> ACID_JELLY_SPAWN_EGG = ITEMS.register("acid_jelly_spawn_egg",
             () -> new SpawnEggItem(ModEntities.ACID_JELLY.get(), 0x8BE04A, 0x2E5B1E, new Item.Properties()));
+    /**
+     * 孢子行者刷怪蛋：基色取伞盖棕 #8C6B5B，斑点取披肩苔藓 #6F7043 —— 与实体贴图同一组颜色。
+     */
+    public static final DeferredItem<SpawnEggItem> SPORE_WALKER_SPAWN_EGG = ITEMS.register("spore_walker_spawn_egg",
+            () -> new SpawnEggItem(ModEntities.SPORE_WALKER.get(), 0x8C6B5B, 0x6F7043, new Item.Properties()));
+    /**
+     * 菌伞蛾刷怪蛋：基色取菌伞红棕 #B4624A，斑点取伞面米点 #F2E0C4 —— 与实体贴图同一组颜色。
+     *
+     * <p>语言键（{@code item.northstar_planet_addon.mushroom_moth_spawn_egg}）与物品模型
+     * （{@code models/item/mushroom_moth_spawn_egg.json}，parent = {@code minecraft:item/template_spawn_egg}）
+     * 之前就已存在，只缺物品注册本身。</p>
+     */
+    public static final DeferredItem<SpawnEggItem> MUSHROOM_MOTH_SPAWN_EGG = ITEMS.register("mushroom_moth_spawn_egg",
+            () -> new SpawnEggItem(ModEntities.MUSHROOM_MOTH.get(), 0xB4624A, 0xF2E0C4, new Item.Properties()));
+
+    /**
+     * 霜甲潜行者刷怪蛋：基色取甲片阴影 #B7D4E2，斑点取膝关节金属蓝 #2F7A97 —— 与实体贴图同一组颜色。
+     *
+     * <p>语言键 {@code item.northstar_planet_addon.frost_stalker_spawn_egg} 之前就已存在，
+     * 只缺物品注册本身；模型 {@code models/item/frost_stalker_spawn_egg.json} 走
+     * {@code minecraft:item/template_spawn_egg}。</p>
+     */
+    public static final DeferredItem<SpawnEggItem> FROST_STALKER_SPAWN_EGG = ITEMS.register("frost_stalker_spawn_egg",
+            () -> new SpawnEggItem(ModEntities.FROST_STALKER.get(), 0xB7D4E2, 0x2F7A97, new Item.Properties()));
+
+    /**
+     * 雷羽雏鸟刷怪蛋：基色取身体暗蓝灰 #4A5A6B，斑点取雷羽电青 #8FD8FF —— 与实体贴图同一组颜色。
+     *
+     * <p>语言键 {@code item.northstar_planet_addon.thunder_chick_spawn_egg}（中英）与物品模型
+     * {@code models/item/thunder_chick_spawn_egg.json}（parent = {@code minecraft:item/template_spawn_egg}）
+     * 之前就已存在，只缺物品注册本身；创造模式标签页按注册顺序自动收录，无需改 {@code ModTabs}。</p>
+     */
+    public static final DeferredItem<SpawnEggItem> THUNDER_CHICK_SPAWN_EGG = ITEMS.register("thunder_chick_spawn_egg",
+            () -> new SpawnEggItem(ModEntities.THUNDER_CHICK.get(), 0x4A5A6B, 0x8FD8FF, new Item.Properties()));
+
+    /**
+     * 熔管蠕虫刷怪蛋：基色取体节深岩色 #4A3E44，斑点取体节缝里的熔芯橙 #FF8A2A —— 与实体贴图同一组颜色。
+     *
+     * <p>语言键 {@code item.northstar_planet_addon.lava_worm_spawn_egg}（中英）与物品模型
+     * {@code models/item/lava_worm_spawn_egg.json}（parent = {@code minecraft:item/template_spawn_egg}）
+     * 早就存在，缺的只是物品注册本身；创造模式标签页按注册顺序自动收录，无需改 {@code ModTabs}。</p>
+     */
+    public static final DeferredItem<SpawnEggItem> LAVA_WORM_SPAWN_EGG = ITEMS.register("lava_worm_spawn_egg",
+            () -> new SpawnEggItem(ModEntities.LAVA_WORM.get(), 0x4A3E44, 0xFF8A2A, new Item.Properties()));
+
+    /**
+     * 黄铜执事刷怪蛋：基色取黄铜主体 #D2A02C，斑点取关节 / 面罩缝的炭灰 #3A3A44 —— 与实体贴图同一组颜色。
+     *
+     * <p>语言键（{@code item.northstar_planet_addon.brass_deacon_spawn_egg}）与物品模型
+     * （{@code models/item/brass_deacon_spawn_egg.json}，parent = {@code minecraft:item/template_spawn_egg}）
+     * 早就存在，缺的只是物品注册本身；创造模式标签页按注册顺序自动收录，无需改 {@code ModTabs}。</p>
+     */
+    public static final DeferredItem<SpawnEggItem> BRASS_DEACON_SPAWN_EGG = ITEMS.register("brass_deacon_spawn_egg",
+            () -> new SpawnEggItem(ModEntities.BRASS_DEACON.get(), 0xD2A02C, 0x3A3A44, new Item.Properties()));
 
     // ================================================================== 方块物品
     // 钨块物品跟随方块一起改用 Northstar Redux 的 northstar:tungsten_block。

@@ -116,22 +116,41 @@ public final class VenusModule {
         var operation = net.neoforged.neoforge.event.entity.RegisterSpawnPlacementsEvent.Operation.REPLACE;
 
         // ------- 悬浮 / 飞行：不受地面高度图限制
+        // 酸潮水母有自己的生成条件（金星维度 + 开阔空气 + 下方 12 格内有落脚面），见 AcidJellyEntity#checkSpawnRules
         event.register(ModEntities.ACID_JELLY.get(), noRestrictions, motionBlocking,
-                (type, level, spawnType, pos, random) -> true, operation);
+                com.suwako.northstarplanetaddon.venus.entity.AcidJellyEntity::checkSpawnRules, operation);
+        // 云帆鳐是高空巡游生物：只在金星维度、地形之上至少 4 格、能看到天空的开阔空域生成。
+        // 旧版这里传的是 (…) -> true，等于「任何空气方块都能刷」，云帆鳐会钻进云岛内部与洞穴。
         event.register(ModEntities.CLOUD_RAY.get(), noRestrictions, motionBlocking,
-                (type, level, spawnType, pos, random) -> true, operation);
+                com.suwako.northstarplanetaddon.venus.entity.CloudRayEntity::checkSpawnRules, operation);
+        // 菌伞蛾是夜行生物：金星维度 + 局部亮度 ≤7 + 12 格内有菌伞，见 MushroomMothEntity#checkSpawnRules。
+        // 旧版是 (…) -> true，等于白天屋外也会刷，与「白天躲在菌伞下」的设定相反。
         event.register(ModEntities.MUSHROOM_MOTH.get(), noRestrictions, motionBlocking,
-                (type, level, spawnType, pos, random) -> true, operation);
+                com.suwako.northstarplanetaddon.venus.entity.MushroomMothEntity::checkSpawnRules, operation);
+        // 雷羽雏鸟是雷暴带的群居鸟：金星维度 + y 40~200 + 开阔空域（能看见天空），
+        // 见 ThunderChickEntity#checkSpawnRules。
+        // 旧版这里传的是 (…) -> true，等于「任何空气方块都能刷」，它会钻进地底洞穴与云岛内部。
         event.register(ModEntities.THUNDER_CHICK.get(), noRestrictions, motionBlocking,
-                (type, level, spawnType, pos, random) -> true, operation);
+                com.suwako.northstarplanetaddon.venus.entity.ThunderChickEntity::checkSpawnRules, operation);
 
         // ------- 地面爬行 / 步行：沿用原版「脚下方块合法性」判定
+        // 孢子行者有自己的生成条件（金星维度 + y 45~190 + 实心承托面 + 阴影里），见 SporeWalkerEntity#checkSpawnRules
         event.register(ModEntities.SPORE_WALKER.get(), onGround, motionBlocking,
-                net.minecraft.world.entity.Mob::checkMobSpawnRules, operation);
+                com.suwako.northstarplanetaddon.venus.entity.SporeWalkerEntity::checkSpawnRules, operation);
+        // 霜甲潜行者只刷在金属霜原高地（金星维度 + y≥40 + 实心承托面 + 暗度），见 FrostStalkerEntity#checkSpawnRules
         event.register(ModEntities.FROST_STALKER.get(), onGround, motionBlocking,
-                net.minecraft.world.entity.Mob::checkMobSpawnRules, operation);
+                com.suwako.northstarplanetaddon.venus.entity.FrostStalkerEntity::checkSpawnRules, operation);
+        // 熔管蠕虫只刷在熔管长廊（金星维度 + y -60~120 + 两格空气 + 实心承托面 + 亮度 ≤7），
+        // 见 LavaWormEntity#checkSpawnRules。旧版挂的是 Mob::checkMobSpawnRules，
+        // 等于任何暗处都能刷 —— 云岛、菌林、酸滩都会冒出来，与「熔管层伏击者」的设定相反。
         event.register(ModEntities.LAVA_WORM.get(), onGround, motionBlocking,
-                net.minecraft.world.entity.Mob::checkMobSpawnRules, operation);
+                com.suwako.northstarplanetaddon.venus.entity.LavaWormEntity::checkSpawnRules, operation);
+        // 黄铜执事是云港遗迹的守卫，主要来源是结构生成（CloudHarborFeature#spawnGuard）；
+        // 登记放置规则是为了让云海群岛里能稀有地自然刷出站岗的执事
+        // （金星维度 + y ≥150 + 两格空气 + 实心承托面 + 群系 cloud_archipelago），
+        // 见 BrassDeaconEntity#checkSpawnRules。旧版完全没有登记放置规则，群系 spawners 里也没有它。
+        event.register(ModEntities.BRASS_DEACON.get(), onGround, motionBlocking,
+                com.suwako.northstarplanetaddon.venus.entity.BrassDeaconEntity::checkSpawnRules, operation);
     }
 
     public static ResourceLocation id(String path) {
