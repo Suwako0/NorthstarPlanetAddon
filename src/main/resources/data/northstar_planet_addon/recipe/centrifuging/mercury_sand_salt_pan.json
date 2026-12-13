@@ -1,0 +1,17 @@
+{
+  "type": "northstar_planet_addon:centrifuging",
+  "input": {
+    "item": "northstar_planet_addon:mercury_sand"
+  },
+  "input_count": 2,
+  "fluid_output": {
+    "id": "northstar:brine",
+    "amount": 250
+  },
+  "item_output": {
+    "id": "northstar:salt",
+    "count": 1
+  },
+  "processing_time": 400,
+  "requires_vacuum": true
+}

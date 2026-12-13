@@ -1,0 +1,17 @@
+{
+  "type": "northstar_planet_addon:centrifuging",
+  "input": {
+    "item": "northstar:volcanic_ash_item"
+  },
+  "input_count": 3,
+  "fluid_output": {
+    "id": "northstar:carbon",
+    "amount": 250
+  },
+  "item_output": {
+    "id": "minecraft:coal",
+    "count": 1
+  },
+  "processing_time": 300,
+  "requires_vacuum": true
+}

@@ -1,0 +1,17 @@
+{
+  "type": "northstar_planet_addon:centrifuging",
+  "input": {
+    "item": "northstar_planet_addon:lava_gland"
+  },
+  "input_count": 1,
+  "fluid_output": {
+    "id": "minecraft:lava",
+    "amount": 1000
+  },
+  "item_output": {
+    "id": "northstar:volcanic_ash_item",
+    "count": 1
+  },
+  "processing_time": 400,
+  "requires_vacuum": true
+}

@@ -1,0 +1,17 @@
+{
+  "type": "northstar_planet_addon:centrifuging",
+  "input": {
+    "item": "northstar_planet_addon:mars_ice"
+  },
+  "input_count": 1,
+  "fluid_output": {
+    "id": "northstar:liquid_hydrogen",
+    "amount": 500
+  },
+  "item_output": {
+    "id": "northstar:volcanic_ash_item",
+    "count": 1
+  },
+  "processing_time": 300,
+  "requires_vacuum": true
+}

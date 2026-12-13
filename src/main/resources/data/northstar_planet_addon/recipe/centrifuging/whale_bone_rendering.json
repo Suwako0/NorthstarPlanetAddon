@@ -1,0 +1,17 @@
+{
+  "type": "northstar_planet_addon:centrifuging",
+  "input": {
+    "item": "northstar_planet_addon:whale_bone"
+  },
+  "input_count": 2,
+  "fluid_output": {
+    "id": "northstar:hydrocarbon",
+    "amount": 250
+  },
+  "item_output": {
+    "id": "minecraft:bone_meal",
+    "count": 6
+  },
+  "processing_time": 500,
+  "requires_vacuum": true
+}

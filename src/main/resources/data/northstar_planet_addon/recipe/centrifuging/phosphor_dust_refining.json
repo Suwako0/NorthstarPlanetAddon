@@ -1,0 +1,17 @@
+{
+  "type": "northstar_planet_addon:centrifuging",
+  "input": {
+    "item": "northstar_planet_addon:phosphor_dust"
+  },
+  "input_count": 3,
+  "fluid_output": {
+    "id": "northstar:sulfuric_acid",
+    "amount": 250
+  },
+  "item_output": {
+    "id": "minecraft:glowstone_dust",
+    "count": 1
+  },
+  "processing_time": 200,
+  "requires_vacuum": false
+}
