@@ -21,6 +21,9 @@ public final class ModTags {
         /** 可以种植火星草莓的耕地（含 northstar:mars_farmland）。 */
         public static final TagKey<Block> MARS_FARMLAND = tag("mars_farmland");
 
+        /** 冰壳尺蠖能钻进去的地面：火星冰 / 干冰 / 雪块 / 雪层 / 冰 / 浮冰。 */
+        public static final TagKey<Block> ICE_GRUB_GROUND = tag("ice_grub_ground");
+
         private Blocks() {
         }
 

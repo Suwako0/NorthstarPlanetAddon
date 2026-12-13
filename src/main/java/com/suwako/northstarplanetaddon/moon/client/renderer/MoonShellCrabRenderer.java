@@ -11,7 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 /** Renders 月壳蟹 with {@link MoonShellCrabModel}. */
 public class MoonShellCrabRenderer extends MobRenderer<MoonShellCrabEntity, MoonShellCrabModel> {
 
-    /** 64x64 sheet; the UV slots are described in {@link MoonShellCrabModel}. */
+    /** 128x128 sheet packed by the Blockbench project (moon_shell_crab.bbmodel). */
     public static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
             MoonModule.NAMESPACE, "textures/entity/moon_shell_crab.png");
 

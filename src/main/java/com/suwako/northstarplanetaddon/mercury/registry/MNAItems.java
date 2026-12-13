@@ -69,6 +69,32 @@ public final class MNAItems {
             properties -> new DeferredSpawnEggItem(MNAEntityTypes.BLAZING_SUNFISH, 0xB32D0C, 0xFFE066, properties),
             new Item.Properties());
 
+    /**
+     * 焦壳片 — 焦壳蜥背甲脱落下来的一整块烤裂玄武岩，带着冷却的橙色缝口。
+     * 目前是材料：耐酸/防腐蚀涂层的替代原料（见小怪图鉴 §6）。
+     */
+    public static final DeferredItem<Item> SCORCH_SHELL_PLATE = ITEMS.registerSimpleItem(
+            "scorch_shell_plate", new Item.Properties());
+
+    /** 焦壳蜥刷怪蛋：焦黑底 + 熔缝橙。 */
+    public static final DeferredItem<DeferredSpawnEggItem> SCORCH_SKINK_SPAWN_EGG = ITEMS.registerItem(
+            "scorch_skink_spawn_egg",
+            properties -> new DeferredSpawnEggItem(MNAEntityTypes.SCORCH_SKINK, 0x3B2E26, 0xFF7A2A, properties),
+            new Item.Properties());
+
+    /**
+     * 石螂颚 鈥?the two hooked mandibles of a Sand Mantis, still packed with riverbed sand.
+     * Material: the titanium centrifuge takes it as a secondary input (see the bestiary, section 6).
+     */
+    public static final DeferredItem<Item> SAND_MANTIS_JAW = ITEMS.registerSimpleItem(
+            "sand_mantis_jaw", new Item.Properties());
+
+    /** 伏沙石螂刷怪蛋：砂岩壳色 + 黑曜石眼点。 */
+    public static final DeferredItem<DeferredSpawnEggItem> SAND_MANTIS_SPAWN_EGG = ITEMS.registerItem(
+            "sand_mantis_spawn_egg",
+            properties -> new DeferredSpawnEggItem(MNAEntityTypes.SAND_MANTIS, 0xC9BCA5, 0x1B1B22, properties),
+            new Item.Properties());
+
     // ================================================================== 水星 Boss：召唤钥匙
     /** 信使之铃（设计案 3.6）：在晨昏线祭坛右键召唤墨丘利。 */
     public static final DeferredItem<Item> MESSENGER_BELL = ITEMS.registerItem(

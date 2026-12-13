@@ -43,6 +43,9 @@ public final class ModTabs {
                         output.accept(ModItems.MOLTEN_CORE_BOOTS.get());
                         output.accept(ModItems.DEMON_MOTH_SPAWN_EGG.get());
                         output.accept(ModItems.ARES_SPAWN_EGG.get());
+                        output.accept(ModItems.RUST_SCORPION_STINGER.get());
+                        output.accept(ModItems.RUST_SCORPION_SPAWN_EGG.get());
+                        output.accept(ModItems.ICE_GRUB_SPAWN_EGG.get());
                     })
                     .build());
 

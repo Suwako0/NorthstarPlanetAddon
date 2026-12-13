@@ -16,7 +16,7 @@
         [],
         [],
         [],
-        [ "northstar_planet_addon:acid_pump_station", "northstar_planet_addon:phosphoros_altar" ],
+        [ "northstar_planet_addon:phosphoros_altar" ],
         []
     ],
     "has_precipitation":  false,

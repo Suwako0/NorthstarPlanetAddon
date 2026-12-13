@@ -6,6 +6,7 @@ import com.suwako.northstarplanetaddon.moon.block.DreamsleepGrassBlock;
 import com.suwako.northstarplanetaddon.moon.block.MoonBloomBlock;
 import com.suwako.northstarplanetaddon.moon.block.MoonlightSaplingBlock;
 import com.suwako.northstarplanetaddon.moon.block.MoonSpiritAltarBlock;
+import com.suwako.northstarplanetaddon.moon.block.MoondustFireflyJarBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ButtonBlock;
@@ -198,6 +199,18 @@ public final class NMABlocks {
                     .offsetType(BlockBehaviour.OffsetType.XZ)
                     .pushReaction(PushReaction.DESTROY)
                     .lightLevel(state -> 6)));
+
+    /** 月尘萤瓶 — the placeable, 10-light-level jar caught with a glass bottle. */
+    public static final DeferredBlock<MoondustFireflyJarBlock> MOONDUST_FIREFLY_JAR =
+            BLOCKS.registerBlock("moondust_firefly_jar", MoondustFireflyJarBlock::new,
+                    BlockBehaviour.Properties.of()
+                            .mapColor(MapColor.COLOR_CYAN)
+                            .strength(0.3F)
+                            .sound(SoundType.GLASS)
+                            .lightLevel(state -> 10)
+                            .noOcclusion()
+                            .instabreak()
+                            .pushReaction(PushReaction.DESTROY));
 
     /** 温泉 — the hot spring fluid block that fills the pools of the 露天温泉 biome. */
     public static final DeferredBlock<LiquidBlock> HOT_SPRING = BLOCKS.register("hot_spring",

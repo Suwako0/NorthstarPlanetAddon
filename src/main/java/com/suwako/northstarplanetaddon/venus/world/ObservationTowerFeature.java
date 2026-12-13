@@ -12,11 +12,14 @@ import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 
 /**
- * 高压观测塔（设计草案 10 章 #3：20×60×20，Boss 2 场地）。
+ * 高压观测塔旧版占位特征（保留注册 ID 以兼容旧存档）。
  *
- * <p>当前版本：5×5 塔身 30 格高、四角支柱、顶层平台 + 硫晶信标，
- * 塔底 4 个战利品箱（含气压计）。赫菲斯托斯的剧情召唤点留给「压力阀」道具，
- * 玩家在塔底用压力阀即可开战。</p>
+ * <p>正式版高压观测塔已升级为 51×62×51 的 Jigsaw 机械天文结构模板
+ * {@code data/northstar_planet_addon/structure/observation_tower.nbt}
+ * （由 {@code tools/obstower/gen.mjs} 生成，经
+ * {@code worldgen/structure/observation_tower.json} 在 {@code metal_frost_highlands} 与
+ * {@code cloud_archipelago} 群系生成）。塔底仍保留 3 只战利品箱（含气压计、压力阀与保底弹道校准器）
+ * 与宽敞召唤大厅，顶层天文穹顶另含 1 只探索战利品箱；玩家在塔底使用「压力阀」即可召唤赫菲斯托斯。</p>
  */
 public class ObservationTowerFeature extends Feature<NoneFeatureConfiguration> {
 

@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.mars.entity;
 
+import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
 import com.suwako.northstarplanetaddon.mars.registry.ModEffects;
 import com.suwako.northstarplanetaddon.mars.registry.ModItems;
 import com.suwako.northstarplanetaddon.mars.world.KineticMachines;
@@ -48,8 +49,10 @@ import javax.annotation.Nullable;
  * 运转中的机械方块」的取敌行为。**不再腐蚀机械结构**（鳞粉只作用于生物）。</p>
  *
  * <p>客户端表现：由 GeckoLib 驱动，模型 {@code geo/entity/demon_moth.geo.json}
- * （翼展约 4.9 格），动画 {@code animations/entity/demon_moth.animation.json}：
- * {@code idle}（停落）、{@code fly}（拍翅，速度随移动幅度）、{@code attack}（一次性俯冲撕咬）。</p>
+ * （29 根骨骼 / 97 个立方体，四片两层翅板，翼展约 4.6 格、体长约 3 格，128x256 贴图），
+ * 动画 {@code animations/entity/demon_moth.animation.json}：
+ * {@code idle}（悬停：慢扇翅 + 腹部与触角飘动）、{@code fly}（赶路：0.4 s 快扇）、
+ * {@code attack}（0.7 s 俯冲撕咬：先抬头蓄力，再压头俯冲，翅尖滞后）。</p>
  *
  * <ul>
  *     <li>生成：火山高地群系，夜晚；</li>
@@ -62,12 +65,18 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
     /** 鳞粉喷洒间隔（tick）。 */
     private static final int SPRAY_INTERVAL = 40;
 
+    /** 鳞粉作用半径（格）。 */
+    private static final double SPRAY_RADIUS = 6.0D;
+
     /** 机械搜索半径。 */
     private static final double MACHINE_SEARCH_RADIUS = 12.0D;
 
     private static final byte ACTION_NONE = 0;
     private static final byte ACTION_ATTACK = 1;
-    private static final int ATTACK_ANIMATION_TICKS = 12;
+    /** attack 动画长度 0.7 s = 14 tick。 */
+    private static final int ATTACK_ANIMATION_TICKS = 14;
+    /** 俯冲中重复触发攻击动画的最小间隔，避免每 tick 重播。 */
+    private static final int DIVE_REPEAT_COOLDOWN = 30;
 
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation ANIM_FLY = RawAnimation.begin().thenLoop("fly");
@@ -81,6 +90,9 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
 
     /** 仅服务端使用的动作倒计时。 */
     private int actionTicks;
+
+    /** 下一次允许触发俯冲动画的 tick。 */
+    private int nextDiveTick;
 
     public DemonMothEntity(EntityType<? extends Phantom> type, Level level) {
         super(type, level);
@@ -114,8 +126,9 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
 
     @Override
     public void registerControllers(software.bernie.geckolib.animation.AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 4, this::mainController));
-        controllers.add(new AnimationController<>(this, "action", 0, this::actionController));
+        // 单控制器：idle / fly / attack 抢的是同一批骨骼（body + 四翅 + 腹节），
+        // 拆成两个控制器会互相覆盖（实测表现是攻击时翅不动、或者只有一半骨骼在动）。
+        controllers.add(new AnimationController<>(this, "main", 3, this::mainController));
     }
 
     @Override
@@ -129,21 +142,21 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
     }
 
     private PlayState mainController(AnimationState<DemonMothEntity> state) {
-        if (this.onGround()) {
+        if (this.getAction() == ACTION_ATTACK) {
+            state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_ATTACK);
+            return PlayState.CONTINUE;
+        }
+        double vx = this.getDeltaMovement().x;
+        double vy = this.getDeltaMovement().y;
+        double vz = this.getDeltaMovement().z;
+        boolean hovering = vx * vx + vz * vz < 0.01D && Math.abs(vy) < 0.04D;
+        if (hovering) {
             state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_IDLE);
         } else {
             double speed = 1.0D + Math.min(1.5D, Math.abs(state.getLimbSwingAmount()) * 4.0D);
             state.getController().setAnimationSpeed(speed).setAnimation(ANIM_FLY);
         }
         return PlayState.CONTINUE;
-    }
-
-    private PlayState actionController(AnimationState<DemonMothEntity> state) {
-        if (this.getAction() == ACTION_ATTACK) {
-            state.getController().setAnimation(ANIM_ATTACK);
-            return PlayState.CONTINUE;
-        }
-        return PlayState.STOP;
     }
 
     // ------------------------------------------------------------------ 行为
@@ -166,9 +179,36 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
         if (this.actionTicks > 0 && --this.actionTicks == 0) {
             this.entityData.set(DATA_ACTION, ACTION_NONE);
         }
+        if (this.actionTicks == 0 && this.tickCount >= this.nextDiveTick) {
+            this.maybeDive(serverLevel);
+        }
         if (this.tickCount % SPRAY_INTERVAL == 0) {
             this.sprayScales(serverLevel);
         }
+    }
+
+    /**
+     * 俯冲识别：幻翼的 AI 不暴露「正在俯冲」的状态，这里用「有目标 + 已在目标附近 + 正在下降」
+     * 三个条件合成一个可读的俯冲起手，让 attack 动画在撞到玩家之前就演出来。
+     */
+    private void maybeDive(ServerLevel level) {
+        LivingEntity target = this.getTarget();
+        if (target == null || !target.isAlive()) {
+            return;
+        }
+        if (this.distanceToSqr(target) > 36.0D || this.getDeltaMovement().y > -0.04D) {
+            return;
+        }
+        this.startAction(ACTION_ATTACK, ATTACK_ANIMATION_TICKS);
+        this.nextDiveTick = this.tickCount + DIVE_REPEAT_COOLDOWN;
+        level.playSound(null, this.blockPosition(), SoundEvents.PHANTOM_SWOOP,
+                SoundSource.HOSTILE, 1.0F, 0.8F);
+    }
+
+    /** 鳞粉是五格宽的薄翅抖下来的，判定盒只有本体；给准星一点余量，否则只能打身体。 */
+    @Override
+    public float getPickRadius() {
+        return 2.0F;
     }
 
     /** 分泌鳞粉：只作用于生物（机械腐蚀已按需求移除）。 */
@@ -176,7 +216,7 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
         BlockPos pos = this.blockPosition();
 
         boolean sprayed = false;
-        for (Player player : level.getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(6.0D))) {
+        for (Player player : level.getEntitiesOfClass(Player.class, this.getBoundingBox().inflate(SPRAY_RADIUS))) {
             if (player.isCreative() || player.hasEffect(ModEffects.CORROSION_RESISTANCE)) {
                 continue;
             }
@@ -185,6 +225,15 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
         }
         if (sprayed) {
             level.playSound(null, pos, SoundEvents.HONEY_BLOCK_SLIDE, SoundSource.HOSTILE, 0.7F, 0.6F);
+            // 暗红鳞粉：三簇火花从翅下抖落，让「被鳞粉糊了一脸」这件事在画面上看得见。
+            for (int burst = 0; burst < 3; burst++) {
+                double x = this.getX() + (this.random.nextDouble() - 0.5D) * 3.0D;
+                double y = this.getY() + 0.45D + this.random.nextDouble() * 0.35D;
+                double z = this.getZ() + (this.random.nextDouble() - 0.5D) * 3.0D;
+                level.sendParticles(
+                        TechParticleOptions.spark(0xC0394B, 0x3E0A16, 0.35F, 0.9F, 18, 0.02F),
+                        x, y, z, 6, 0.3D, 0.15D, 0.3D, 0.02D);
+            }
         }
 
         // 仍然优先扑向正在运转的机械方块（原需求保留；若不需要，删掉这一行即可）

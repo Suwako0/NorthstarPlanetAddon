@@ -3,6 +3,8 @@ package com.suwako.northstarplanetaddon.mars.registry;
 import com.suwako.northstarplanetaddon.mars.MarsModule;
 import com.suwako.northstarplanetaddon.mars.entity.AresEntity;
 import com.suwako.northstarplanetaddon.mars.entity.DemonMothEntity;
+import com.suwako.northstarplanetaddon.mars.entity.IceGrubEntity;
+import com.suwako.northstarplanetaddon.mars.entity.RustScorpionEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -36,6 +38,35 @@ public final class ModEntities {
                     .fireImmune()
                     .clientTrackingRange(12)
                     .build("ares"));
+
+    /**
+     * 赤锈巨蝎：赤色荒原的地面威胁。
+     *
+     * <p>体型 1.5 × 1.1 格：模型体长 2.7 格、最宽 1.75 格，尾钩抬到 1.16 格。判定盒不照着体长给
+     * （那样玩家会隔着半个身位打到空气），超出的螯尖与尾钩靠 {@code getPickRadius()} 补。</p>
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<RustScorpionEntity>> RUST_SCORPION =
+            ENTITY_TYPES.register("rust_scorpion", () -> EntityType.Builder
+                    .of(RustScorpionEntity::new, MobCategory.MONSTER)
+                    .sized(1.5F, 1.1F)
+                    .eyeHeight(0.8F)
+                    .clientTrackingRange(10)
+                    .build("rust_scorpion"));
+
+    /**
+     * 冰壳尺蠖：火星极地冰原的雪下伏击者。
+     *
+     * <p>体型 0.8 × 0.55 格（模型体长 1.13 格、宽 0.75 格、高 0.5 格）。钻到雪下时判定盒会缩成
+     * 0.8 × 0.22 格（只留露在雪面上的那一小截），由实体自己的 {@code getDefaultDimensions} 切换，
+     * 这里给的是地表尺寸。</p>
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<IceGrubEntity>> ICE_GRUB =
+            ENTITY_TYPES.register("ice_grub", () -> EntityType.Builder
+                    .of(IceGrubEntity::new, MobCategory.MONSTER)
+                    .sized(0.8F, 0.55F)
+                    .eyeHeight(0.4F)
+                    .clientTrackingRange(8)
+                    .build("ice_grub"));
 
     private ModEntities() {
     }

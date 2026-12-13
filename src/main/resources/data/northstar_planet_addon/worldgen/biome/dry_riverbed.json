@@ -80,6 +80,12 @@
         "maxCount": 5,
         "minCount": 2,
         "weight": 30
+      },
+      {
+        "type": "northstar_planet_addon:sand_mantis",
+        "maxCount": 2,
+        "minCount": 1,
+        "weight": 8
       }
     ],
     "underground_water_creature": [],

@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.moon.registry;
 
 import com.suwako.northstarplanetaddon.moon.MoonModule;
+import com.suwako.northstarplanetaddon.moon.item.MoondustFireflyJarItem;
 import com.suwako.northstarplanetaddon.moon.item.MooncakeItem;
 import com.suwako.northstarplanetaddon.moon.item.MoonPearlItem;
 import com.suwako.northstarplanetaddon.moon.item.MoonSpiritElixirItem;
@@ -49,6 +50,15 @@ public final class NMAItems {
     public static final DeferredItem<Item> MOON_DEER_ANTLER = ITEMS.registerSimpleItem("moon_deer_antler",
             new Item.Properties().rarity(Rarity.RARE));
 
+    /**
+     * 月尘萤瓶 — captured with a glass bottle. The light itself is handled while the jar is held;
+     * see {@link com.suwako.northstarplanetaddon.moon.world.MoondustFireflyJarLightHandler}.
+     */
+    public static final DeferredItem<MoondustFireflyJarItem> MOONDUST_FIREFLY_JAR = ITEMS.registerItem(
+            "moondust_firefly_jar",
+            properties -> new MoondustFireflyJarItem(NMABlocks.MOONDUST_FIREFLY_JAR.get(), properties),
+            new Item.Properties().stacksTo(1).rarity(Rarity.UNCOMMON));
+
     public static final DeferredItem<DeferredSpawnEggItem> MOON_RABBIT_SPAWN_EGG = ITEMS.registerItem(
             "moon_rabbit_spawn_egg",
             properties -> new DeferredSpawnEggItem(NMAEntityTypes.MOON_RABBIT, 0xC9C4D8, 0xEBD8FF, properties),
@@ -57,6 +67,11 @@ public final class NMAItems {
     public static final DeferredItem<DeferredSpawnEggItem> MOON_SHELL_CRAB_SPAWN_EGG = ITEMS.registerItem(
             "moon_shell_crab_spawn_egg",
             properties -> new DeferredSpawnEggItem(NMAEntityTypes.MOON_SHELL_CRAB, 0x6E7A9E, 0xA9E4FF, properties),
+            new Item.Properties());
+
+    public static final DeferredItem<DeferredSpawnEggItem> MOONDUST_FIREFLY_SPAWN_EGG = ITEMS.registerItem(
+            "moondust_firefly_spawn_egg",
+            properties -> new DeferredSpawnEggItem(NMAEntityTypes.MOONDUST_FIREFLY, 0x3A4450, 0xBFEFFF, properties),
             new Item.Properties());
 
     /** Creative/admin summoning item for the Dreamsleep Moon Deer Boss. */

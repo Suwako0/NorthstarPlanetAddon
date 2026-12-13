@@ -10,6 +10,8 @@ import com.suwako.northstarplanetaddon.mercury.client.MercuryClient;
 import com.suwako.northstarplanetaddon.mercury.command.MercuryBossCommand;
 import com.suwako.northstarplanetaddon.mercury.command.SolarStormCommand;
 import com.suwako.northstarplanetaddon.mercury.entity.BlazingSunfishEntity;
+import com.suwako.northstarplanetaddon.mercury.entity.SandMantisEntity;
+import com.suwako.northstarplanetaddon.mercury.entity.ScorchSkinkEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.SunfishEntity;
 import com.suwako.northstarplanetaddon.mercury.network.SolarStormPayload;
 import com.suwako.northstarplanetaddon.mercury.registry.MNABlockEntities;
@@ -85,6 +87,10 @@ public final class MercuryModule {
                 output.accept(MNAItems.SUNFISH_JAM.get());
                 output.accept(MNAItems.SUNFISH_SPAWN_EGG.get());
                 output.accept(MNAItems.BLAZING_SUNFISH_SPAWN_EGG.get());
+                output.accept(MNAItems.SCORCH_SHELL_PLATE.get());
+                output.accept(MNAItems.SCORCH_SKINK_SPAWN_EGG.get());
+                output.accept(MNAItems.SAND_MANTIS_JAW.get());
+                output.accept(MNAItems.SAND_MANTIS_SPAWN_EGG.get());
 
                 // ------------------------------------------------ 水星 Boss：召唤 / 掉落
                 output.accept(MNAItems.MESSENGER_BELL.get());
@@ -171,6 +177,8 @@ public final class MercuryModule {
     private static void registerEntityAttributes(EntityAttributeCreationEvent event) {
         event.put(MNAEntityTypes.SUNFISH.get(), SunfishEntity.createAttributes().build());
         event.put(MNAEntityTypes.BLAZING_SUNFISH.get(), BlazingSunfishEntity.createAttributes().build());
+        event.put(MNAEntityTypes.SCORCH_SKINK.get(), ScorchSkinkEntity.createAttributes().build());
+        event.put(MNAEntityTypes.SAND_MANTIS.get(), SandMantisEntity.createAttributes().build());
         event.put(MNAEntityTypes.MERCURIUS.get(), MercuriusEntity.createAttributes().build());
         event.put(MNAEntityTypes.MERCURIUS_CLONE.get(), MercuriusCloneEntity.createAttributes().build());
         event.put(MNAEntityTypes.JANUS.get(), JanusEntity.createAttributes().build());
@@ -196,6 +204,20 @@ public final class MercuryModule {
                 SpawnPlacementTypes.NO_RESTRICTIONS,
                 Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 MercuryModule::checkOpenSkySpawnRules,
+                RegisterSpawnPlacementsEvent.Operation.REPLACE);
+        // 焦壳蜥在水星地表爬行；太阳风暴期间它的谓词直接拒绝刷新（风暴是它们的退潮）。
+        event.register(
+                MNAEntityTypes.SCORCH_SKINK.get(),
+                SpawnPlacementTypes.ON_GROUND,
+                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                ScorchSkinkEntity::checkSpawnRules,
+                RegisterSpawnPlacementsEvent.Operation.REPLACE);
+        // 伏沙石螂只在干涸海床的水星沙表层出没；谓词直接读脚下方块。
+        event.register(
+                MNAEntityTypes.SAND_MANTIS.get(),
+                SpawnPlacementTypes.ON_GROUND,
+                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                SandMantisEntity::checkSpawnRules,
                 RegisterSpawnPlacementsEvent.Operation.REPLACE);
     }
 

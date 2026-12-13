@@ -1,0 +1,1799 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "idle": {
+      "loop": true,
+      "animation_length": 3,
+      "bones": {
+        "body": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                -1.6,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          },
+          "position": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                0.0,
+                0.4,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "head": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                2.5,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "claw_arm_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                2.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                3.0,
+                5.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                0.0,
+                2.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "claw_fore_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                2.0,
+                -2.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "claw_arm_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                -2.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                3.0,
+                -5.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                0.0,
+                -2.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "claw_fore_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                2.0,
+                2.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail1": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                1.0,
+                -1.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                3.5,
+                -3.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                1.0,
+                -1.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail2": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                1.0,
+                -1.5,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                4.0,
+                -4.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                1.0,
+                -1.5,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail3": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                -2.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                3.0,
+                -5.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                0.0,
+                -2.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail4": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                -2.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                2.0,
+                -5.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                0.0,
+                -2.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail5": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -1.0,
+                -1.5,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                0.0,
+                -4.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                -1.0,
+                -1.5,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail6": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -1.0,
+                -1.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                -1.0,
+                -3.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                -1.0,
+                -1.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        }
+      }
+    },
+    "walk": {
+      "loop": true,
+      "animation_length": 1,
+      "bones": {
+        "body": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                -0.8,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.25": {
+              "vector": [
+                -1.5,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                0.0,
+                0.8,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.75": {
+              "vector": [
+                1.5,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0.0,
+                -0.8,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          },
+          "position": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.25": {
+              "vector": [
+                0.0,
+                0.3,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.75": {
+              "vector": [
+                0.0,
+                0.3,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_a_coxa_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_a_femur_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_a_tibia_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_b_coxa_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_b_femur_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_b_tibia_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_c_coxa_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_c_femur_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_c_tibia_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_d_coxa_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_d_femur_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_d_tibia_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_a_coxa_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_a_femur_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_a_tibia_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_b_coxa_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_b_femur_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_b_tibia_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_c_coxa_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_c_femur_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_c_tibia_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_d_coxa_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_d_femur_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                -16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_d_tibia_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -15.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail1": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                -4.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                0.0,
+                4.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0.0,
+                -4.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail2": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                -5.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                0.0,
+                5.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0.0,
+                -5.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail3": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                -5.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                0.0,
+                5.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0.0,
+                -5.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail4": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                -4.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                0.0,
+                4.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0.0,
+                -4.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        }
+      }
+    },
+    "claw_snap": {
+      "animation_length": 0.55,
+      "bones": {
+        "body": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.125": {
+              "vector": [
+                3.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2917": {
+              "vector": [
+                -4.0,
+                0.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.5417": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "claw_arm_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.125": {
+              "vector": [
+                0.0,
+                14.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2917": {
+              "vector": [
+                0.0,
+                -18.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.5417": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "claw_fore_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.125": {
+              "vector": [
+                0.0,
+                10.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2917": {
+              "vector": [
+                0.0,
+                -15.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.5417": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "claw_hand_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.125": {
+              "vector": [
+                10.0,
+                -4.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2917": {
+              "vector": [
+                -16.0,
+                8.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.5417": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "claw_arm_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.125": {
+              "vector": [
+                0.0,
+                -14.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2917": {
+              "vector": [
+                0.0,
+                18.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.5417": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "claw_fore_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.125": {
+              "vector": [
+                0.0,
+                -10.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2917": {
+              "vector": [
+                0.0,
+                15.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.5417": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "claw_hand_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.125": {
+              "vector": [
+                10.0,
+                4.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2917": {
+              "vector": [
+                -16.0,
+                -8.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.5417": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        }
+      }
+    },
+    "sting": {
+      "animation_length": 0.9,
+      "bones": {
+        "body": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2083": {
+              "vector": [
+                -4.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.4583": {
+              "vector": [
+                6.0,
+                0.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.9167": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "head": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2083": {
+              "vector": [
+                -5.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.4583": {
+              "vector": [
+                8.0,
+                0.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.9167": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail1": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2083": {
+              "vector": [
+                -7.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.4583": {
+              "vector": [
+                10.0,
+                0.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.9167": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail2": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2083": {
+              "vector": [
+                -9.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.4583": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.9167": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail3": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2083": {
+              "vector": [
+                -11.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.4583": {
+              "vector": [
+                20.0,
+                0.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.9167": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail4": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2083": {
+              "vector": [
+                -9.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.4583": {
+              "vector": [
+                16.0,
+                0.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.9167": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail5": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2083": {
+              "vector": [
+                8.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.4583": {
+              "vector": [
+                -14.0,
+                0.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.9167": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "tail6": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.2083": {
+              "vector": [
+                12.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.4583": {
+              "vector": [
+                -20.0,
+                0.0,
+                0.0
+              ],
+              "easing": "linear"
+            },
+            "0.9167": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        }
+      }
+    }
+  }
+}

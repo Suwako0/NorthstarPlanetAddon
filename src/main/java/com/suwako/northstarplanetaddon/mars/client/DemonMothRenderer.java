@@ -10,7 +10,7 @@ import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import javax.annotation.Nullable;
 
 /**
- * 火星恶魔蛾渲染：GeckoLib 自定义模型（翼展约 4.9 格）。
+ * 火星恶魔蛾渲染：GeckoLib 自定义模型（29 骨骼、四片两层翅板，翼展约 4.6 格）。
  *
  * <p>模型与资源见 {@link DemonMothModel}；这里只负责渲染类型与阴影。</p>
  */

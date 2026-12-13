@@ -1,0 +1,12 @@
+{
+  "type": "neoforge:add_spawns",
+  "biomes": "#northstar:mercury_biomes",
+  "spawners": [
+    {
+      "type": "northstar_planet_addon:scorch_skink",
+      "weight": 10,
+      "minCount": 1,
+      "maxCount": 3
+    }
+  ]
+}

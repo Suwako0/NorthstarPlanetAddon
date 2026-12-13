@@ -11,7 +11,7 @@ import net.minecraft.resources.ResourceLocation;
 /** Renders 月兔 with {@link MoonRabbitModel}. */
 public class MoonRabbitRenderer extends MobRenderer<MoonRabbitEntity, MoonRabbitModel> {
 
-    /** 64x64 sheet; the UV slots are described in {@link MoonRabbitModel}. */
+    /** 128x128 sheet packed by the Blockbench project (moon_rabbit.bbmodel). */
     public static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(
             MoonModule.NAMESPACE, "textures/entity/moon_rabbit.png");
 
@@ -27,7 +27,7 @@ public class MoonRabbitRenderer extends MobRenderer<MoonRabbitEntity, MoonRabbit
     @Override
     protected void scale(MoonRabbitEntity entity, PoseStack poseStack, float partialTick) {
         if (entity.isBaby()) {
-            poseStack.scale(0.55F, 0.55F, 0.55F);
+            poseStack.scale(0.5F, 0.5F, 0.5F);
         }
     }
 }

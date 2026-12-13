@@ -90,6 +90,12 @@
                                          "maxCount":  1,
                                          "minCount":  1,
                                          "weight":  8
+                                     },
+                                     {
+                                         "type":  "northstar_planet_addon:ice_grub",
+                                         "maxCount":  2,
+                                         "minCount":  1,
+                                         "weight":  8
                                      }
                                  ],
                      "underground_water_creature":  [

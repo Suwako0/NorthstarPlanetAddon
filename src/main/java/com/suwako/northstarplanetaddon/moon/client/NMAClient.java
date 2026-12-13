@@ -5,6 +5,7 @@ import com.suwako.northstarplanetaddon.moon.client.animation.NMAAnimationResourc
 import com.suwako.northstarplanetaddon.moon.client.model.MoonDeerModel;
 import com.suwako.northstarplanetaddon.moon.client.model.MoonRabbitModel;
 import com.suwako.northstarplanetaddon.moon.client.model.MoonShellCrabModel;
+import com.suwako.northstarplanetaddon.moon.client.renderer.MoondustFireflyRenderer;
 import com.suwako.northstarplanetaddon.moon.client.renderer.MoonDeerRenderer;
 import com.suwako.northstarplanetaddon.moon.client.renderer.MoonDustProjectileRenderer;
 import com.suwako.northstarplanetaddon.moon.client.renderer.MoonlightBoltRenderer;
@@ -259,6 +260,7 @@ public final class NMAClient {
         event.registerEntityRenderer(NMAEntityTypes.MOON_RABBIT.get(), MoonRabbitRenderer::new);
         event.registerEntityRenderer(NMAEntityTypes.MOON_SHELL_CRAB.get(), MoonShellCrabRenderer::new);
         event.registerEntityRenderer(NMAEntityTypes.MOON_DEER.get(), MoonDeerRenderer::new);
+        event.registerEntityRenderer(NMAEntityTypes.MOONDUST_FIREFLY.get(), MoondustFireflyRenderer::new);
         event.registerEntityRenderer(NMAEntityTypes.MOON_DUST_PROJECTILE.get(), MoonDustProjectileRenderer::new);
         event.registerEntityRenderer(NMAEntityTypes.MOONLIGHT_BOLT.get(), MoonlightBoltRenderer::new);
     }

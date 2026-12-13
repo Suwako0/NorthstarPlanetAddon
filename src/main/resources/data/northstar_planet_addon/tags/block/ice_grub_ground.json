@@ -1,0 +1,13 @@
+{
+  "replace": false,
+  "values": [
+    "northstar_planet_addon:mars_ice",
+    "northstar_planet_addon:dry_ice",
+    "minecraft:snow_block",
+    "minecraft:snow",
+    "minecraft:ice",
+    "minecraft:packed_ice",
+    "minecraft:blue_ice",
+    "minecraft:powder_snow"
+  ]
+}

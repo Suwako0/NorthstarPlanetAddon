@@ -22,7 +22,7 @@
         [],
         [],
         [],
-        [ "northstar_planet_addon:cloud_harbor", "northstar_planet_addon:observation_tower" ],
+        [ "northstar_planet_addon:cloud_harbor" ],
         []
     ],
     "has_precipitation":  false,

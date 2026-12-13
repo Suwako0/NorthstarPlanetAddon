@@ -7,6 +7,8 @@ import com.suwako.northstarplanetaddon.mercury.client.renderer.JanusRenderer;
 import com.suwako.northstarplanetaddon.mercury.client.renderer.MercuriusCloneRenderer;
 import com.suwako.northstarplanetaddon.mercury.client.renderer.MercuriusRenderer;
 import com.suwako.northstarplanetaddon.mercury.client.renderer.PlaceholderBossRenderer;
+import com.suwako.northstarplanetaddon.mercury.client.renderer.SandMantisRenderer;
+import com.suwako.northstarplanetaddon.mercury.client.renderer.ScorchSkinkRenderer;
 import com.suwako.northstarplanetaddon.mercury.client.renderer.SunfishKingRenderer;
 import com.suwako.northstarplanetaddon.mercury.client.renderer.SunfishRenderer;
 import com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes;
@@ -111,6 +113,8 @@ public final class MercuryClient {
                 context -> new ThrownItemRenderer<>(context, 2.0F, true));
         event.registerEntityRenderer(MNAEntityTypes.SUNFISH.get(), SunfishRenderer::new);
         event.registerEntityRenderer(MNAEntityTypes.BLAZING_SUNFISH.get(), BlazingSunfishRenderer::new);
+        event.registerEntityRenderer(MNAEntityTypes.SCORCH_SKINK.get(), ScorchSkinkRenderer::new);
+        event.registerEntityRenderer(MNAEntityTypes.SAND_MANTIS.get(), SandMantisRenderer::new);
 
         // ------------------------------------------------------------------ 水星 Boss
         // 墨丘利：GeckoLib 模型 / 贴图 / 10 段动画（子类渲染器把 2 倍尺度缩回 3.2 格）

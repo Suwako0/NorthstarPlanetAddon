@@ -9,6 +9,8 @@ import com.suwako.northstarplanetaddon.mercury.entity.BlazingSunfishEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.CoolantBombEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.MessengerBeaconEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.MeteorEntity;
+import com.suwako.northstarplanetaddon.mercury.entity.SandMantisEntity;
+import com.suwako.northstarplanetaddon.mercury.entity.ScorchSkinkEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.SunfishEntity;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityType;
@@ -55,6 +57,42 @@ public final class MNAEntityTypes {
                     .clientTrackingRange(12)
                     .updateInterval(2)
                     .build("blazing_sunfish"));
+
+    /**
+     * 焦壳蜥 — Mercury's only ground monster: a 0.9-block baked-basalt lizard that sunbathes,
+     * flees, burrows when hit and breathes one cone of scorching air when cornered.
+     *
+     * <p>Box 0.7 × 0.34 matches the long, low model (1.3 blocks nose-to-tail, 0.28 tall, 0.45 with
+     * the splayed legs): the snout, the splayed feet and the tail tip overhang it on purpose, the
+     * same trade-off vanilla's silverfish makes. Eye height 0.2 puts the crosshair on the two
+     * glowing eyes.</p>
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<ScorchSkinkEntity>> SCORCH_SKINK =
+            ENTITY_TYPES.register("scorch_skink", () -> EntityType.Builder
+                    .<ScorchSkinkEntity>of(ScorchSkinkEntity::new, MobCategory.MONSTER)
+                    .sized(0.7F, 0.34F)
+                    .eyeHeight(0.2F)
+                    .fireImmune()
+                    .clientTrackingRange(10)
+                    .updateInterval(2)
+                    .build("scorch_skink"));
+
+    /**
+     * 伏沙石螂 鈥?the dry seabed's buried ambusher.
+     *
+     * <p>Box 1.0 x 0.5 against a 0.97 x 0.34 model: the splayed legs and the folded raptorials
+     * overhang it on purpose (the same trade-off the Scorch Skink and vanilla's silverfish make).
+     * While buried the entity swaps to a 1.0 x 0.18 box in {@code getDimensions(Pose)}, so most
+     * arrows fly over the ridge and only a low swing connects.</p>
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<SandMantisEntity>> SAND_MANTIS =
+            ENTITY_TYPES.register("sand_mantis", () -> EntityType.Builder
+                    .<SandMantisEntity>of(SandMantisEntity::new, MobCategory.MONSTER)
+                    .sized(1.0F, 0.5F)
+                    .eyeHeight(0.3F)
+                    .clientTrackingRange(10)
+                    .updateInterval(2)
+                    .build("sand_mantis"));
 
     // ------------------------------------------------------------------ 水星 Boss
     /**

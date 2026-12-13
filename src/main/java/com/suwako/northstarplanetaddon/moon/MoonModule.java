@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.moon;
 
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
+import com.suwako.northstarplanetaddon.moon.entity.MoondustFireflyEntity;
 import com.suwako.northstarplanetaddon.moon.entity.MoonRabbitEntity;
 import com.suwako.northstarplanetaddon.moon.entity.MoonShellCrabEntity;
 import com.suwako.northstarplanetaddon.moon.registry.NMABlocks;
@@ -13,6 +14,7 @@ import com.suwako.northstarplanetaddon.moon.registry.NMAFluidTypes;
 import com.suwako.northstarplanetaddon.moon.registry.NMAItems;
 import com.suwako.northstarplanetaddon.moon.registry.NMASounds;
 import com.suwako.northstarplanetaddon.moon.registry.NMAWoodTypes;
+import com.suwako.northstarplanetaddon.moon.world.MoondustFireflyJarLightHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
@@ -107,8 +109,10 @@ public final class MoonModule {
                 output.accept(NMAItems.MOON_DEER_ANTLER.get());
                 output.accept(NMAItems.MOON_DEER_AXE.get());
                 output.accept(NMAItems.HOT_SPRING_BUCKET.get());
+                output.accept(NMAItems.MOONDUST_FIREFLY_JAR.get());
                 output.accept(NMAItems.MOON_RABBIT_SPAWN_EGG.get());
                 output.accept(NMAItems.MOON_SHELL_CRAB_SPAWN_EGG.get());
+                output.accept(NMAItems.MOONDUST_FIREFLY_SPAWN_EGG.get());
                 output.accept(NMAItems.LUNAR_DEER_SPAWN_EGG.get());
             })
             .build());
@@ -139,6 +143,12 @@ public final class MoonModule {
         modEventBus.addListener(MoonModule::registerEntityAttributes);
         modEventBus.addListener(MoonModule::registerSpawnPlacements);
         modEventBus.addListener(MoonModule::registerSignBlockEntities);
+
+        // 月尘萤瓶的手持光源：在玩家脚下放一个 10 级 minecraft:light，移动/切手/退出时移除。
+        NeoForge.EVENT_BUS.addListener(MoondustFireflyJarLightHandler::onPlayerTick);
+        NeoForge.EVENT_BUS.addListener(MoondustFireflyJarLightHandler::onLoggedOut);
+        NeoForge.EVENT_BUS.addListener(MoondustFireflyJarLightHandler::onChangedDimension);
+        NeoForge.EVENT_BUS.addListener(MoondustFireflyJarLightHandler::onServerStopping);
 
         // The Moonforest and the Open Hot Spring are attached to Northstar's decoded Moon biome
         // source before any level or chunk is created; the handler targets only the northstar:moon
@@ -188,6 +198,7 @@ public final class MoonModule {
         event.put(
                 NMAEntityTypes.MOON_DEER.get(),
                 com.suwako.northstarplanetaddon.moon.entity.MoonDeerEntity.createAttributes().build());
+        event.put(NMAEntityTypes.MOONDUST_FIREFLY.get(), MoondustFireflyEntity.createAttributes().build());
     }
 
     private static void registerSpawnPlacements(RegisterSpawnPlacementsEvent event) {
@@ -204,15 +215,50 @@ public final class MoonModule {
                 Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                 MoonModule::checkMoonForestSpawnRules,
                 RegisterSpawnPlacementsEvent.Operation.REPLACE);
+
+        event.register(
+                NMAEntityTypes.MOONDUST_FIREFLY.get(),
+                SpawnPlacementTypes.NO_RESTRICTIONS,
+                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                MoonModule::checkMoondustFireflySpawnRules,
+                RegisterSpawnPlacementsEvent.Operation.REPLACE);
     }
 
-    /** Spawns anywhere on Moonforest soil, regardless of sky light (the Moon is airless and dark). */
+    /**
+     * Spawns on Moonforest ground, regardless of sky light (the Moon is airless and dark).
+     * <p>
+     * The dimension is checked as well: {@code moon_soil} and {@code dreamsleep_grass} are decorative
+     * blocks a player can place anywhere, and the old {@code SPAWNER} shortcut returned {@code true}
+     * unconditionally, so a moon-soil flowerbed — or a vanilla spawner anywhere — was enough to leak
+     * wild Moon Rabbits and Moon Shell Crabs into the Overworld.
+     */
+    private static final ResourceLocation MOON_DIMENSION =
+            ResourceLocation.fromNamespaceAndPath("northstar", "moon");
+
     private static <T extends net.minecraft.world.entity.Entity> boolean checkMoonForestSpawnRules(
             EntityType<T> type, ServerLevelAccessor level, MobSpawnType spawnType, BlockPos pos, RandomSource random) {
-        if (spawnType == MobSpawnType.SPAWNER) {
-            return true;
+        if (!level.getLevel().dimension().location().equals(MOON_DIMENSION)) {
+            return false;
         }
         BlockState below = level.getBlockState(pos.below());
         return below.is(MOON_FOREST_SPAWNABLE);
+    }
+
+    /**
+     * 月尘萤只落在月林的夜光地面/草上，而且自身与上方必须都是空气；光照必须 ≤7，
+     * 所以它不会在玩家插满火把的营地中央刷出来。
+     */
+    private static <T extends net.minecraft.world.entity.Entity> boolean checkMoondustFireflySpawnRules(
+            EntityType<T> type, ServerLevelAccessor level, MobSpawnType spawnType, BlockPos pos, RandomSource random) {
+        if (!level.getLevel().dimension().location().equals(MOON_DIMENSION)) {
+            return false;
+        }
+        if (!level.getBlockState(pos.below()).is(MOON_FOREST_SPAWNABLE)) {
+            return false;
+        }
+        if (!level.getBlockState(pos).isAir() || !level.getBlockState(pos.above()).isAir()) {
+            return false;
+        }
+        return level.getRawBrightness(pos, 0) <= 7;
     }
 }

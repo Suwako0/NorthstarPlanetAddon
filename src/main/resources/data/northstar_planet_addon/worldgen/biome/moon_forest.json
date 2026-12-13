@@ -58,7 +58,14 @@
   ],
   "spawn_costs": {},
   "spawners": {
-    "ambient": [],
+    "ambient": [
+      {
+        "type": "northstar_planet_addon:moondust_firefly",
+        "weight": 10,
+        "minCount": 3,
+        "maxCount": 6
+      }
+    ],
     "axolotls": [],
     "creature": [
       {

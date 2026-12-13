@@ -47,8 +47,10 @@ public class MoonShellCrabEntity extends Animal {
     private static final int THROW_TICKS = 18;
     private static final int THROW_RELEASE_TICK = 7;
     private static final int THROW_COOLDOWN = 50;
-    private static final double PINCH_RANGE = 4.0D;
+    private static final double PINCH_RANGE = 2.6D;
     private static final double THROW_RANGE = 10.0D;
+    /** Below this the claw is the better answer, so the throw does not fire point blank. */
+    private static final double THROW_MIN_RANGE = 3.2D;
 
     private static final EntityDataAccessor<Byte> COMBAT_ANIMATION = SynchedEntityData.defineId(
             MoonShellCrabEntity.class, EntityDataSerializers.BYTE);
@@ -68,6 +70,8 @@ public class MoonShellCrabEntity extends Animal {
     private int combatTicks;
     private int pinchCooldown;
     private int throwCooldown;
+    /** The entity the current swing was aimed at when it started, so re-targeting cannot re-aim it. */
+    private @Nullable LivingEntity swingTarget;
 
     public MoonShellCrabEntity(EntityType<? extends MoonShellCrabEntity> entityType, Level level) {
         super(entityType, level);
@@ -126,6 +130,12 @@ public class MoonShellCrabEntity extends Animal {
     }
 
     private void tickCombat() {
+        // 死亡后 tickCombat 仍然会被调用 20 tick（isImmobile 只拦 serverAiStep），不设这道闸，
+        // 一只被打死的月壳蟹还会把已经抬手的那一下钳击打完、甚至把月尘吐出去。
+        if (this.isDeadOrDying()) {
+            cancelCombat();
+            return;
+        }
         if (this.pinchCooldown > 0) this.pinchCooldown--;
         if (this.throwCooldown > 0) this.throwCooldown--;
 
@@ -138,15 +148,19 @@ public class MoonShellCrabEntity extends Animal {
         if (this.combatTicks > 0) {
             this.combatTicks--;
             this.getNavigation().stop();
-            this.getLookControl().setLookAt(target, 50.0F, 30.0F);
+            // 命中判定对着"抬手那一刻瞄的人"，而不是这一刻的 getTarget()：HurtByTargetGoal 会
+            // 因为第三个攻击者而换目标，用 live target 会让这一下打到新目标身上、或者白白打空。
+            LivingEntity aimed = this.swingTarget != null && this.swingTarget.isAlive() ? this.swingTarget : target;
+            this.getLookControl().setLookAt(aimed, 50.0F, 30.0F);
             if (this.getCombatAnimation() == MoonShellCrabAnimation.PINCH && this.combatTicks == PINCH_TICKS - PINCH_HIT_TICK) {
-                resolvePinch(target);
+                resolvePinch(aimed);
             }
             if (this.getCombatAnimation() == MoonShellCrabAnimation.THROW && this.combatTicks == THROW_TICKS - THROW_RELEASE_TICK) {
-                throwMoonDust(target);
+                throwMoonDust(aimed);
             }
             if (this.combatTicks == 0) {
                 setCombatAnimation(MoonShellCrabAnimation.IDLE);
+                this.swingTarget = null;
             }
             return;
         }
@@ -155,13 +169,16 @@ public class MoonShellCrabEntity extends Animal {
         if (distance <= PINCH_RANGE && this.pinchCooldown == 0) {
             this.combatTicks = PINCH_TICKS;
             this.pinchCooldown = PINCH_COOLDOWN;
+            this.swingTarget = target;
             this.setCombatAnimation(MoonShellCrabAnimation.PINCH);
             this.playSound(SoundEvents.TURTLE_HURT, 0.55F, 1.45F);
             return;
         }
-        if (distance <= THROW_RANGE && this.throwCooldown == 0) {
+        if (distance >= THROW_MIN_RANGE && distance <= THROW_RANGE && this.throwCooldown == 0
+                && this.hasLineOfSight(target)) {
             this.combatTicks = THROW_TICKS;
             this.throwCooldown = THROW_COOLDOWN;
+            this.swingTarget = target;
             this.setCombatAnimation(MoonShellCrabAnimation.THROW);
             this.playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 0.6F, 1.55F);
             return;
@@ -182,7 +199,13 @@ public class MoonShellCrabEntity extends Animal {
     }
 
     private void throwMoonDust(LivingEntity target) {
-        Vec3 origin = this.getEyePosition().add(this.getLookAngle().scale(0.55D));
+        // 出手瞬间再确认一次视线：抬手 7 tick 里目标可以躲到方块后面，隔着墙吐月尘最难看。
+        if (!this.hasLineOfSight(target)) {
+            return;
+        }
+        // Spawned from the claw, not the eye vector: with the rebuilt silhouette the eye point sits
+        // inside the shell, so a sideways throw would start the projectile inside the crab's own body.
+        Vec3 origin = this.getEyePosition().add(this.getLookAngle().scale(0.8D));
         MoonDustProjectileEntity dust = new MoonDustProjectileEntity(this.level(), this, origin.x, origin.y, origin.z);
         Vec3 direction = target.getEyePosition().subtract(origin).normalize();
         dust.shoot(direction.x, direction.y + 0.16D, direction.z, 0.65F, 4.0F);
@@ -199,6 +222,7 @@ public class MoonShellCrabEntity extends Animal {
             this.combatTicks = 0;
             this.setCombatAnimation(MoonShellCrabAnimation.IDLE);
         }
+        this.swingTarget = null;
     }
 
     private void updateCombatAnimationStates() {
@@ -208,7 +232,7 @@ public class MoonShellCrabEntity extends Animal {
 
     private void updateAnimationState(AnimationState animationState, boolean active) {
         if (active) {
-            if (!animationState.isStarted()) animationState.start(this.tickCount);
+            animationState.startIfStopped(this.tickCount);
         } else {
             animationState.stop();
         }
@@ -242,6 +266,30 @@ public class MoonShellCrabEntity extends Animal {
     @Override
     public boolean isFood(ItemStack stack) {
         return stack.is(NMAItems.MOON_BLOOM.get());
+    }
+
+    /**
+     * 战斗计时器是服务端自己数的 tick，不是同步字段：不落盘的话，区块卸载再读档会把
+     * 正在挥螯的月壳蟹恢复成"没有攻击、冷却也归零"，同一次钳击的出手资格就此重置。
+     * 同步字段 {@code COMBAT_ANIMATION} 按计时器重建，免得读档后客户端还停在挥螯姿势。
+     */
+    @Override
+    public void addAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putInt("CombatTicks", this.combatTicks);
+        tag.putInt("PinchCooldown", this.pinchCooldown);
+        tag.putInt("ThrowCooldown", this.throwCooldown);
+    }
+
+    @Override
+    public void readAdditionalSaveData(net.minecraft.nbt.CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        this.combatTicks = Math.max(0, Math.min(PINCH_TICKS, tag.getInt("CombatTicks")));
+        this.pinchCooldown = Math.max(0, Math.min(PINCH_COOLDOWN, tag.getInt("PinchCooldown")));
+        this.throwCooldown = Math.max(0, Math.min(THROW_COOLDOWN, tag.getInt("ThrowCooldown")));
+        if (this.combatTicks == 0) {
+            this.setCombatAnimation(MoonShellCrabAnimation.IDLE);
+        }
     }
 
     @Override

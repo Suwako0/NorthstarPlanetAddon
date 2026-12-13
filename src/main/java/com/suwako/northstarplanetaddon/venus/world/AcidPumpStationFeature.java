@@ -11,12 +11,12 @@ import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 
 /**
- * 酸泵站（设计草案 10 章 #2：24×16×24，酸潮滩，可修复为酸泵）。
+ * 酸泵站旧版占位特征（保留注册 ID 以兼容旧存档）。
  *
- * <p>当前版本：9×9 云岩地基 + 环形围墙 + 中央「泵体」+ 3 个战利品箱。
- * 泵体原先是 {@code pressure_tank} 方块，**压力机器体系移除后改用磨制深板岩**，
- * 只作为"废弃泵站"的视觉占位。修复玩法（投入耐酸合金板换酸泵）随机器一起作废，
- * 若将来重做工业线，需要重新设计抽取装置。</p>
+ * <p>正式版酸泵站已升级为 63×49×49 的 Jigsaw 科技工业结构模板
+ * {@code data/northstar_planet_addon/structure/acid_pump_station.nbt}
+ * （由 {@code tools/acidpump/gen.mjs} 生成，经
+ * {@code worldgen/structure/acid_pump_station.json} 在 {@code acid_flats} 群系生成）。</p>
  */
 public class AcidPumpStationFeature extends Feature<NoneFeatureConfiguration> {
 

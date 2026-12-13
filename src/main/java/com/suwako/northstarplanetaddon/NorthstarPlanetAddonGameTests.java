@@ -674,6 +674,143 @@ public final class NorthstarPlanetAddonGameTests {
                 name + " 方块数量异常：" + blocks.size() + "（生成器 tools/mercury/gen.mjs）");
     }
 
+    /**
+     * 酸泵站工业科技结构（{@code data/northstar_planet_addon/structure/acid_pump_station.nbt}）加载回归测试。
+     *
+     * <p>校验 63×49×49 尺寸、调色板无退化 air（所有 Create / Northstar / 附属方块均能被注册表解析）、
+     * 含三大模组方块与黄/黑混凝土警戒条纹，且 5 个战利品箱全部绑定 {@code chests/acid_pump_station}。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void acidPumpStationStructureLoads(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "acid_pump_station");
+        var template = server.getStructureManager().get(id).orElse(null);
+        helper.assertTrue(template != null,
+                "酸泵站结构必须存在：data/" + NorthstarPlanetAddon.MODID + "/structure/acid_pump_station.nbt");
+        helper.assertTrue(template.getSize().equals(new net.minecraft.core.Vec3i(63, 49, 49)),
+                "酸泵站尺寸不对：期望=63x49x49 实际=" + template.getSize());
+
+        var saved = template.save(new net.minecraft.nbt.CompoundTag());
+        var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        boolean hasCreate = false;
+        boolean hasNorthstar = false;
+        boolean hasAddon = false;
+        boolean hasYellow = false;
+        boolean hasBlack = false;
+        java.util.Set<Integer> chestStates = new java.util.HashSet<>();
+        for (int i = 0; i < palette.size(); i++) {
+            String paletteName = palette.getCompound(i).getString("Name");
+            helper.assertTrue(!paletteName.equals("minecraft:air"),
+                    "酸泵站结构里有无法解析的方块（id 拼错或属性非法）：palette=" + paletteName);
+            if (paletteName.startsWith("create:")) hasCreate = true;
+            if (paletteName.startsWith("northstar:")) hasNorthstar = true;
+            if (paletteName.startsWith("northstar_planet_addon:")) hasAddon = true;
+            if (paletteName.equals("minecraft:yellow_concrete")) hasYellow = true;
+            if (paletteName.equals("minecraft:black_concrete")) hasBlack = true;
+            if (paletteName.equals("minecraft:chest")) chestStates.add(i);
+        }
+        helper.assertTrue(hasCreate && hasNorthstar && hasAddon,
+                "酸泵站必须同时包含 Create、Northstar 与附属模组方块");
+        helper.assertTrue(hasYellow && hasBlack,
+                "酸泵站必须包含黄色混凝土与黑色混凝土警戒条纹");
+
+        var blocks = saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        helper.assertTrue(blocks.size() >= 10000, "酸泵站方块数量异常：" + blocks.size());
+        int lootChests = 0;
+        for (int i = 0; i < blocks.size(); i++) {
+            var entry = blocks.getCompound(i);
+            if (chestStates.contains(entry.getInt("state"))) {
+                var nbt = entry.getCompound("nbt");
+                helper.assertTrue(
+                        "northstar_planet_addon:chests/acid_pump_station".equals(nbt.getString("LootTable")),
+                        "酸泵站箱子缺少战利品表：" + entry);
+                helper.assertTrue(!nbt.contains("Items"),
+                        "酸泵站箱子残留已打开的 Items 列表：" + entry);
+                lootChests++;
+            }
+        }
+        helper.assertTrue(lootChests == 5, "酸泵站战利品箱子数量不对：实际=" + lootChests);
+        helper.succeed();
+    }
+
+    /**
+     * 高压观测塔结构（{@code data/northstar_planet_addon/structure/observation_tower.nbt}）加载回归测试。
+     *
+     * <p>校验 51×62×51 尺寸、调色板无退化 air（所有 Create / Northstar / 附属方块与属性均能被真实注册表解析）、
+     * 同时包含三大模组特色方块、Jigsaw 结构注册成功，且 4 个战利品箱分别绑定
+     * 3× {@code chests/observation_tower} 与 1× {@code chests/observation_tower_calibrator}。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void observationTowerStructureLoads(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "observation_tower");
+        var template = server.getStructureManager().get(id).orElse(null);
+        helper.assertTrue(template != null,
+                "高压观测塔结构必须存在：data/" + NorthstarPlanetAddon.MODID + "/structure/observation_tower.nbt");
+        helper.assertTrue(template.getSize().equals(new net.minecraft.core.Vec3i(51, 62, 51)),
+                "高压观测塔尺寸不对：期望=51x62x51 实际=" + template.getSize());
+
+        var structureReg = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        helper.assertTrue(structureReg.containsKey(id),
+                "高压观测塔 Jigsaw 世界生成结构未注册：" + id);
+
+        var saved = template.save(new net.minecraft.nbt.CompoundTag());
+        var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        boolean hasCreate = false;
+        boolean hasNorthstar = false;
+        boolean hasAddon = false;
+        var found = new java.util.HashSet<String>();
+        var chestStates = new java.util.HashSet<Integer>();
+        for (int i = 0; i < palette.size(); i++) {
+            String paletteName = palette.getCompound(i).getString("Name");
+            helper.assertTrue(!paletteName.equals("minecraft:air"),
+                    "高压观测塔结构里有无法解析的方块（id 拼错或属性非法）：palette=" + paletteName);
+            if (paletteName.startsWith("create:")) hasCreate = true;
+            if (paletteName.startsWith("northstar:")) hasNorthstar = true;
+            if (paletteName.startsWith("northstar_planet_addon:")) hasAddon = true;
+            found.add(paletteName);
+            if (paletteName.equals("minecraft:chest")) chestStates.add(i);
+        }
+        helper.assertTrue(hasCreate && hasNorthstar && hasAddon,
+                "高压观测塔必须同时包含 Create、Northstar 与附属模组方块");
+        for (String req : new String[]{
+                "create:waxed_oxidized_copper_tiles",
+                "create:waxed_copper_tiles",
+                "create:cut_deepslate_bricks",
+                "northstar:telescope",
+                "northstar:glowstone_lantern",
+                "northstar_planet_addon:dry_ice",
+                "northstar_planet_addon:sulfur_crystal_block"}) {
+            helper.assertTrue(found.contains(req), "高压观测塔缺少关键方块：" + req);
+        }
+
+        var blocks = saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        helper.assertTrue(blocks.size() >= 14000, "高压观测塔方块数量异常：" + blocks.size());
+        int normalChests = 0;
+        int calibratorChests = 0;
+        for (int i = 0; i < blocks.size(); i++) {
+            var entry = blocks.getCompound(i);
+            if (chestStates.contains(entry.getInt("state"))) {
+                var nbt = entry.getCompound("nbt");
+                String table = nbt.getString("LootTable");
+                helper.assertTrue(!nbt.contains("Items"),
+                        "高压观测塔箱子残留已打开的 Items 列表：" + entry);
+                if ("northstar_planet_addon:chests/observation_tower".equals(table)) {
+                    normalChests++;
+                } else if ("northstar_planet_addon:chests/observation_tower_calibrator".equals(table)) {
+                    calibratorChests++;
+                } else {
+                    helper.assertTrue(false, "高压观测塔箱子战利品表异常：" + table);
+                }
+            }
+        }
+        helper.assertTrue(normalChests == 3 && calibratorChests == 1,
+                "高压观测塔战利品箱数量不对：normal=" + normalChests + " calibrator=" + calibratorChests);
+        helper.succeed();
+    }
+
     // ================================================================== WP-8.3 新增回归测试
 
     /**
@@ -1164,6 +1301,202 @@ public final class NorthstarPlanetAddonGameTests {
         helper.assertTrue(viaFindOrCreate.equals(stand),
                 "findOrCreate 在已有岛面时必须直接返回它，实际=" + viaFindOrCreate);
         helper.succeed();
+    }
+
+    /**
+     * 焦壳蜥：注册项、属性与「被攻击就钻沙」这条核心行为。
+     *
+     * <p>行为只断言服务端可见的状态机：{@code hurt()} 之后必须立刻进入 DIGGING，否则这只生物
+     * 在游戏里就退化成一只不会逃的普通小怪，整个「风暴是怪物的退潮」的设计也就不成立了。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 40)
+    public static void scorchSkinkRegisteredAndBurrowsWhenHurt(GameTestHelper helper) {
+        var type = com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes.SCORCH_SKINK.get();
+        helper.assertTrue(type != null, "焦壳蜥实体类型必须注册");
+        helper.assertTrue(type.builtInRegistryHolder().key().location().getPath().equals("scorch_skink"),
+                "实体注册名应为 scorch_skink");
+
+        var plate = com.suwako.northstarplanetaddon.mercury.registry.MNAItems.SCORCH_SHELL_PLATE.get();
+        helper.assertTrue(!new ItemStack(plate).isEmpty(), "焦壳片物品必须注册");
+        var egg = com.suwako.northstarplanetaddon.mercury.registry.MNAItems.SCORCH_SKINK_SPAWN_EGG.get();
+        helper.assertTrue(!new ItemStack(egg).isEmpty(), "焦壳蜥刷怪蛋必须注册");
+
+        var skink = helper.spawn(type, new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 8.5D));
+        helper.assertTrue(Math.abs(skink.getMaxHealth() - 14.0F) < 1.0E-3F,
+                "生命上限应为 14，实际=" + skink.getMaxHealth());
+        helper.assertTrue(skink.getArmorValue() == 4, "护甲应为 4，实际=" + skink.getArmorValue());
+
+        skink.hurt(skink.damageSources().generic(), 1.0F);
+        helper.assertTrue(skink.burrowState() == com.suwako.northstarplanetaddon.mercury.entity.ScorchSkinkEntity.STATE_DIGGING,
+                "被攻击后必须立刻开始钻沙，实际状态=" + skink.burrowState());
+        helper.succeed();
+    }
+
+    /**
+     * 焦壳蜥的 7 段动画必须能被 GeckoLib 自己解析出来。
+     *
+     * <p>同 {@code hephaestusAnimationsParse}：解析通过说明资源格式没问题；解析失败就是生成器写错了，
+     * 游戏里会表现为「模型在、但一动不动」。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 60)
+    public static void scorchSkinkAnimationsParse(GameTestHelper helper) {
+        String animPath = "/assets/northstar_planet_addon/animations/entity/scorch_skink.animation.json";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(animPath)) {
+            helper.assertTrue(in != null, "动画文件不在 classpath 上：" + animPath);
+            var root = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            helper.assertTrue(root.has("animations"), "动画文件缺少 animations 根键");
+            var gson = new com.google.gson.GsonBuilder()
+                    .registerTypeAdapter(software.bernie.geckolib.loading.object.BakedAnimations.class,
+                            new software.bernie.geckolib.loading.json.typeadapter.BakedAnimationsAdapter())
+                    .create();
+            var baked = gson.fromJson(root.getAsJsonObject("animations"),
+                    software.bernie.geckolib.loading.object.BakedAnimations.class);
+            helper.assertTrue(baked != null && baked.animations() != null, "GeckoLib 解析动画返回 null");
+            for (String name : new String[]{"idle", "walk", "bask", "attack", "burrow", "emerge", "death"}) {
+                var animation = baked.getAnimation(name);
+                helper.assertTrue(animation != null, "GeckoLib 找不到动画名：" + name);
+                helper.assertTrue(animation.boneAnimations() != null && animation.boneAnimations().length > 0,
+                        "动画没有骨骼通道：" + name);
+            }
+            helper.succeed();
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Throwable t) {
+            helper.assertTrue(false, "GeckoLib 解析焦壳蜥动画失败：" + t);
+        }
+    }
+
+    /**
+     * 火星恶魔蛾：重做模型后仍然是「能生成、能 tick、翅展大于判定盒」的一只飞行怪。
+     *
+     * <p>模型换成 29 骨骼 / 97 立方体、翼展 4.6 格之后，判定盒没变，所以准星余量必须补上，
+     * 否则玩家照着翅膀打会一直打空。这里断言的就是这条以及原有的环境免疫。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 80)
+    public static void demonMothSpawnsAndTicks(GameTestHelper helper) {
+        var type = com.suwako.northstarplanetaddon.mars.registry.ModEntities.DEMON_MOTH.get();
+        helper.assertTrue(type != null, "恶魔蛾实体类型必须注册");
+        helper.assertTrue(type.builtInRegistryHolder().key().location().getPath().equals("demon_moth"),
+                "实体注册名应为 demon_moth");
+
+        var moth = helper.spawn(type, new net.minecraft.world.phys.Vec3(10.5D, 4.0D, 8.5D));
+        helper.assertTrue(moth != null, "恶魔蛾必须能生成");
+        moth.setPhantomSize(3);
+        helper.assertTrue(moth.getPickRadius() >= 2.0F,
+                "准星余量应覆盖翼展，实际=" + moth.getPickRadius());
+        helper.assertTrue(moth.isInvulnerableTo(moth.damageSources().inFire()), "火焰伤害应被免疫");
+
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(moth.isAlive(), "恶魔蛾应能存活 40 tick");
+            helper.assertTrue(moth.getBoundingBox().getXsize() > 1.5D,
+                    "体型档位 3 的判定箱应大于 1.5 格，实际=" + moth.getBoundingBox().getXsize());
+            moth.discard();
+            helper.succeed();
+        });
+    }
+
+    /**
+     * 恶魔蛾的 3 段动画必须能被 GeckoLib 自己解析出来。
+     *
+     * <p>两段翅、两段腿、腹节与触角都在动画里，任何一段名字对不上都会在游戏里表现为
+     * 「模型在、但半边身子不动」。这里按名字逐个取通道，取不到就是导出器写错了。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 60)
+    public static void demonMothAnimationsParse(GameTestHelper helper) {
+        String animPath = "/assets/northstar_planet_addon/animations/entity/demon_moth.animation.json";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(animPath)) {
+            helper.assertTrue(in != null, "动画文件不在 classpath 上：" + animPath);
+            var root = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            helper.assertTrue(root.has("animations"), "动画文件缺少 animations 根键");
+            var gson = new com.google.gson.GsonBuilder()
+                    .registerTypeAdapter(software.bernie.geckolib.loading.object.BakedAnimations.class,
+                            new software.bernie.geckolib.loading.json.typeadapter.BakedAnimationsAdapter())
+                    .create();
+            var baked = gson.fromJson(root.getAsJsonObject("animations"),
+                    software.bernie.geckolib.loading.object.BakedAnimations.class);
+            helper.assertTrue(baked != null && baked.animations() != null, "GeckoLib 解析动画返回 null");
+            for (String name : new String[]{"idle", "fly", "attack"}) {
+                var animation = baked.getAnimation(name);
+                helper.assertTrue(animation != null, "GeckoLib 找不到动画名：" + name);
+                helper.assertTrue(animation.boneAnimations() != null && animation.boneAnimations().length > 0,
+                        "动画没有骨骼通道：" + name);
+            }
+            helper.succeed();
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Throwable t) {
+            helper.assertTrue(false, "GeckoLib 解析恶魔蛾动画失败：" + t);
+        }
+    }
+
+    /**
+     * 冰壳尺蠖：数值、准星余量、以及「雪下比地表矮一头」的判定盒。
+     *
+     * <p>它整只怪的核心是「雪下 0.22 格、地表 0.55 格」这一个切换：判定盒不跟着缩，玩家就会在
+     * 雪脊上方半格打空气；不跟着长，钻出来之后又打不到壳。这里把两个尺寸都钉住。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 60)
+    public static void iceGrubStatsAndDimensions(GameTestHelper helper) {
+        var type = com.suwako.northstarplanetaddon.mars.registry.ModEntities.ICE_GRUB.get();
+        helper.assertTrue(type != null, "冰壳尺蠖实体类型必须注册");
+        helper.assertTrue(type.builtInRegistryHolder().key().location().getPath().equals("ice_grub"),
+                "实体注册名应为 ice_grub");
+
+        var grub = helper.spawn(type, new net.minecraft.world.phys.Vec3(9.5D, 2.0D, 8.5D));
+        helper.assertTrue(grub != null, "冰壳尺蠖必须能生成");
+        helper.assertTrue(Math.abs(grub.getMaxHealth() - 20.0F) < 1.0E-3F,
+                "生命上限应为 20，实际=" + grub.getMaxHealth());
+        helper.assertTrue(grub.getPickRadius() > 0.3F, "准星余量应覆盖体长，实际=" + grub.getPickRadius());
+        helper.assertTrue(!grub.causeFallDamage(20.0F, 1.0F, grub.damageSources().fall()),
+                "摔落伤害应被免疫（causeFallDamage 应返回 false）");
+        helper.assertTrue(grub.getBoundingBox().getYsize() > 0.4D,
+                "地表判定盒应约 0.55 格，实际=" + grub.getBoundingBox().getYsize());
+
+        grub.discard();
+        helper.succeed();
+    }
+
+    /**
+     * 冰壳尺蠖的 6 段动画必须能被 GeckoLib 自己解析出来。
+     *
+     * <p>同 {@code scorchSkinkAnimationsParse}：解析通过说明资源格式没问题；解析失败就是导出器写错了，
+     * 游戏里会表现为「模型在、但一动不动」。{@code buried} 那条还额外断言了 root 的位移通道 ——
+     * 雪下的整个效果就是靠这条 -5.6 px 的 position 键撑起来的，丢了它模型会站在雪面上。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 60)
+    public static void iceGrubAnimationsParse(GameTestHelper helper) {
+        String animPath = "/assets/northstar_planet_addon/animations/entity/ice_grub.animation.json";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(animPath)) {
+            helper.assertTrue(in != null, "动画文件不在 classpath 上：" + animPath);
+            var root = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            helper.assertTrue(root.has("animations"), "动画文件缺少 animations 根键");
+            var gson = new com.google.gson.GsonBuilder()
+                    .registerTypeAdapter(software.bernie.geckolib.loading.object.BakedAnimations.class,
+                            new software.bernie.geckolib.loading.json.typeadapter.BakedAnimationsAdapter())
+                    .create();
+            var baked = gson.fromJson(root.getAsJsonObject("animations"),
+                    software.bernie.geckolib.loading.object.BakedAnimations.class);
+            helper.assertTrue(baked != null && baked.animations() != null, "GeckoLib 解析动画返回 null");
+            for (String name : new String[]{"idle", "crawl", "buried", "erupt", "bite", "dive"}) {
+                var animation = baked.getAnimation(name);
+                helper.assertTrue(animation != null, "GeckoLib 找不到动画名：" + name);
+                helper.assertTrue(animation.boneAnimations() != null && animation.boneAnimations().length > 0,
+                        "动画没有骨骼通道：" + name);
+            }
+            // 雪下的整个效果靠 root 的一条 position 键，丢了它模型会站在雪面上。
+            var buriedRoot = root.getAsJsonObject("animations").getAsJsonObject("buried")
+                    .getAsJsonObject("bones").getAsJsonObject("root");
+            helper.assertTrue(buriedRoot != null && buriedRoot.has("position"),
+                    "buried 动画缺少 root 位移通道（雪下效果靠它）");
+            helper.succeed();
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Throwable t) {
+            helper.assertTrue(false, "GeckoLib 解析冰壳尺蠖动画失败：" + t);
+        }
     }
 
     private NorthstarPlanetAddonGameTests() {

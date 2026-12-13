@@ -17,6 +17,8 @@ public final class ClientSetup {
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(ModEntities.DEMON_MOTH.get(), DemonMothRenderer::new);
         event.registerEntityRenderer(ModEntities.ARES.get(), AresRenderer::new);
+        event.registerEntityRenderer(ModEntities.RUST_SCORPION.get(), RustScorpionRenderer::new);
+        event.registerEntityRenderer(ModEntities.ICE_GRUB.get(), IceGrubRenderer::new);
     }
 
     private ClientSetup() {

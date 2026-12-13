@@ -5,8 +5,8 @@
     "body": {
       "position": [
         { "time": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" },
-        { "time": 0.28, "x": 0.0, "y": 1.5, "z": 1.0 },
-        { "time": 2.1, "x": 0.0, "y": 1.5, "z": 1.0 },
+        { "time": 0.28, "x": 0.0, "y": 3.0, "z": 2.0 },
+        { "time": 2.1, "x": 0.0, "y": 3.0, "z": 2.0 },
         { "time": 2.4, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" }
       ],
       "rotation": [
@@ -49,6 +49,26 @@
         { "time": 2.4, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" }
       ]
     },
+    "left_ear_tip": {
+      "rotation": [
+        { "time": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" },
+        { "time": 0.42, "x": 10.0, "y": 0.0, "z": -6.0 },
+        { "time": 0.96, "x": -8.0, "y": 0.0, "z": 5.0 },
+        { "time": 1.50, "x": 10.0, "y": 0.0, "z": -6.0 },
+        { "time": 2.1, "x": 4.0, "y": 0.0, "z": 0.0 },
+        { "time": 2.4, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" }
+      ]
+    },
+    "right_ear_tip": {
+      "rotation": [
+        { "time": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" },
+        { "time": 0.42, "x": 10.0, "y": 0.0, "z": 6.0 },
+        { "time": 0.96, "x": -8.0, "y": 0.0, "z": -5.0 },
+        { "time": 1.50, "x": 10.0, "y": 0.0, "z": 6.0 },
+        { "time": 2.1, "x": 4.0, "y": 0.0, "z": 0.0 },
+        { "time": 2.4, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" }
+      ]
+    },
     "left_front_leg": {
       "rotation": [
         { "time": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" },
@@ -62,6 +82,26 @@
         { "time": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" },
         { "time": 0.28, "x": -58.0, "y": 0.0, "z": 12.0 },
         { "time": 2.1, "x": -58.0, "y": 0.0, "z": 12.0 },
+        { "time": 2.4, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" }
+      ]
+    },
+    "left_front_paw": {
+      "rotation": [
+        { "time": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" },
+        { "time": 0.28, "x": 22.0, "y": 0.0, "z": 0.0 },
+        { "time": 1.09, "x": 30.0, "y": 0.0, "z": 0.0 },
+        { "time": 1.63, "x": 22.0, "y": 0.0, "z": 0.0 },
+        { "time": 2.1, "x": 22.0, "y": 0.0, "z": 0.0 },
+        { "time": 2.4, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" }
+      ]
+    },
+    "right_front_paw": {
+      "rotation": [
+        { "time": 0.0, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" },
+        { "time": 0.28, "x": 22.0, "y": 0.0, "z": 0.0 },
+        { "time": 1.09, "x": 30.0, "y": 0.0, "z": 0.0 },
+        { "time": 1.63, "x": 22.0, "y": 0.0, "z": 0.0 },
+        { "time": 2.1, "x": 22.0, "y": 0.0, "z": 0.0 },
         { "time": 2.4, "x": 0.0, "y": 0.0, "z": 0.0, "interpolation": "linear" }
       ]
     },

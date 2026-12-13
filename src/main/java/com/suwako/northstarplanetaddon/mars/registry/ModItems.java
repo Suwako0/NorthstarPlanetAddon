@@ -47,6 +47,15 @@ public final class ModItems {
     public static final DeferredItem<Item> ANTI_CORROSION_COATING =
             simple("anti_corrosion_coating");
 
+    /**
+     * 锈蝎尾刺：赤锈巨蝎的稀有掉落（0–1）。
+     *
+     * <p>它是火星线上「抗腐蚀药水基 / 耐腐蚀护甲修补」的材料 —— 也就是说，要拿它就得挑一个
+     * 没有沙尘暴的白天去打那只平时不主动攻击的蝎子。</p>
+     */
+    public static final DeferredItem<Item> RUST_SCORPION_STINGER =
+            simple("rust_scorpion_stinger");
+
     // ---------------------------------------------------------------- 装备
 
     /**
@@ -129,6 +138,16 @@ public final class ModItems {
 
     public static final DeferredItem<SpawnEggItem> ARES_SPAWN_EGG = ITEMS.register("ares_spawn_egg",
             () -> new SpawnEggItem(ModEntities.ARES.get(), 0x5A1A0A, 0xFF6A00, new Item.Properties()));
+
+    public static final DeferredItem<SpawnEggItem> RUST_SCORPION_SPAWN_EGG =
+            ITEMS.register("rust_scorpion_spawn_egg",
+                    () -> new SpawnEggItem(ModEntities.RUST_SCORPION.get(), 0x6E3A24, 0xD8DCE0,
+                            new Item.Properties()));
+
+    public static final DeferredItem<SpawnEggItem> ICE_GRUB_SPAWN_EGG =
+            ITEMS.register("ice_grub_spawn_egg",
+                    () -> new SpawnEggItem(ModEntities.ICE_GRUB.get(), 0xE8F2F7, 0x6FB8D8,
+                            new Item.Properties()));
 
     // ---------------------------------------------------------------- 方块物品
 
