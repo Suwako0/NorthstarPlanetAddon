@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 1763948251,
+    "separation": 16,
+    "spacing": 40
+  },
+  "structures": [
+    {
+      "structure": "northstar_planet_addon:fungal_nursery",
+      "weight": 1
+    }
+  ]
+}

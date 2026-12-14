@@ -1,10 +1,14 @@
 package com.suwako.northstarplanetaddon.mercury.boss;
 
+import com.suwako.northstarplanetaddon.mercury.MercuryModule;
 import com.suwako.northstarplanetaddon.mercury.registry.MNABlocks;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 
 /**
  * 水星两个 Boss 场地的<b>现场建造助手</b>（设计案 2.2）。
@@ -28,7 +32,25 @@ import net.minecraft.world.level.block.state.BlockState;
  */
 public final class MercuryArenaBuilder {
 
-    /** 晨昏线竞技场半径（设计案 2.2：≥ 24）。 */
+    /** 晨昏线竞技场结构模板 ID。 */
+    private static final ResourceLocation MESSENGER_ARENA_TEMPLATE =
+            ResourceLocation.fromNamespaceAndPath(MercuryModule.NAMESPACE, "mercury_messenger_arena");
+
+    /** 模板内竞技场战斗地坪中心偏移（与 tools/mercury/gen.mjs 中 CX=45, Y_FLOOR=3, CZ=37 对齐）。 */
+    private static final int TEMPLATE_CENTER_X = 45;
+    private static final int TEMPLATE_FLOOR_Y = 3;
+    private static final int TEMPLATE_CENTER_Z = 37;
+
+    /** 双面神殿结构模板 ID（73×56×77，生成器 tools/mercury/gen_janus.mjs）。 */
+    private static final ResourceLocation JANUS_TEMPLE_TEMPLATE =
+            ResourceLocation.fromNamespaceAndPath(MercuryModule.NAMESPACE, "mercury_janus_temple");
+
+    /** 模板内双面神殿中心偏移（CX=36, CZ=36；y=0 基座嵌入地下 1 格使引桥与地面平齐）。 */
+    private static final int JANUS_CENTER_X = 36;
+    private static final int JANUS_BASE_Y = 1;
+    private static final int JANUS_CENTER_Z = 36;
+
+    /** 晨昏线竞技场半径（设计案 2.2：≥ 24，回退简易场地用）。 */
     public static final int MESSENGER_RADIUS = 24;
 
     /** 围墙高度（3 格，够撞、不够挡视线）。 */
@@ -37,8 +59,23 @@ public final class MercuryArenaBuilder {
     private MercuryArenaBuilder() {
     }
 
-    /** 以 {@code center} 的地面为基准搭晨昏线竞技场（地面在 center 下方一格）。 */
+    /**
+     * 以 {@code center} 的地面为基准搭晨昏线竞技场（地面在 center 下方一格）。
+     * 优先直接放置正式结构模板 {@code mercury_messenger_arena.nbt}，使指令调试与世界生成完全一致；
+     * 若结构模板缺失则回退到简易圆柱围墙场地。
+     */
     public static void buildMessengerArena(ServerLevel level, BlockPos center) {
+        StructureTemplate template = level.getStructureManager().get(MESSENGER_ARENA_TEMPLATE).orElse(null);
+        if (template != null) {
+            BlockPos origin = center.offset(-TEMPLATE_CENTER_X, -(TEMPLATE_FLOOR_Y + 1), -TEMPLATE_CENTER_Z);
+            StructurePlaceSettings settings = new StructurePlaceSettings().setIgnoreEntities(true);
+            template.placeInWorld(level, origin, origin, settings, level.getRandom(), 2);
+            return;
+        }
+        buildFallbackMessengerArena(level, center);
+    }
+
+    private static void buildFallbackMessengerArena(ServerLevel level, BlockPos center) {
         BlockState floor = MNABlocks.MESSENGER_ARENA_TILE.get().defaultBlockState();
         BlockState wall = MNABlocks.MESSENGER_ARENA_TILE.get().defaultBlockState();
         int radiusSq = MESSENGER_RADIUS * MESSENGER_RADIUS;
@@ -68,8 +105,23 @@ public final class MercuryArenaBuilder {
         }
     }
 
-    /** 以 {@code center} 的地面为基准搭双面神殿：下层封闭、上层露天。 */
+    /**
+     * 以 {@code center} 的地面为基准搭双面神殿：下层封闭庇护所、中层机械动力核心、上层露天决斗场、顶层天穹齿轮环。
+     * 优先直接放置正式结构模板 {@code mercury_janus_temple.nbt}，使指令调试与世界生成完全一致；
+     * 若结构模板缺失则回退到简易双层方块殿。
+     */
     public static void buildJanusTemple(ServerLevel level, BlockPos center) {
+        StructureTemplate template = level.getStructureManager().get(JANUS_TEMPLE_TEMPLATE).orElse(null);
+        if (template != null) {
+            BlockPos origin = center.offset(-JANUS_CENTER_X, -JANUS_BASE_Y, -JANUS_CENTER_Z);
+            StructurePlaceSettings settings = new StructurePlaceSettings().setIgnoreEntities(true);
+            template.placeInWorld(level, origin, origin, settings, level.getRandom(), 2);
+            return;
+        }
+        buildFallbackJanusTemple(level, center);
+    }
+
+    private static void buildFallbackJanusTemple(ServerLevel level, BlockPos center) {
         BlockState brick = MNABlocks.JANUS_TEMPLE_BRICK.get().defaultBlockState();
         int half = 12;
         int lowerHeight = 8;

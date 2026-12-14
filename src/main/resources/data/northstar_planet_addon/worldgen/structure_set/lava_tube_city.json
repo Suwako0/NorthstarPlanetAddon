@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 1842736195,
+    "separation": 16,
+    "spacing": 40
+  },
+  "structures": [
+    {
+      "structure": "northstar_planet_addon:lava_tube_city",
+      "weight": 1
+    }
+  ]
+}

@@ -630,13 +630,94 @@ public final class NorthstarPlanetAddonGameTests {
      */
     @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
     public static void mercuryBossArenasStructureLoad(GameTestHelper helper) {
-        // 竞技场：51×6×51，必须有 mercurius_altar
+        // 竞技场：91×42×75（机械动力 + 北极星 + 本模组精修版），必须有 mercurius_altar 与三大模组核心方块
         verifyMercuryStructure(helper, "mercury_messenger_arena",
-                new net.minecraft.core.Vec3i(51, 6, 51), "northstar_planet_addon:mercurius_altar", 2000);
-        // 双面神殿：25×12×25，必须有 janus_altar
+                new net.minecraft.core.Vec3i(91, 42, 75), "northstar_planet_addon:mercurius_altar", 30000);
+        verifyMessengerArenaPalette(helper);
+        // 双面神殿：73×56×77（机械动力 + 北极星 + 本模组四层神殿精修版），必须有 janus_altar 与三大模组核心方块
         verifyMercuryStructure(helper, "mercury_janus_temple",
-                new net.minecraft.core.Vec3i(25, 12, 25), "northstar_planet_addon:janus_altar", 2000);
+                new net.minecraft.core.Vec3i(73, 56, 77), "northstar_planet_addon:janus_altar", 30000);
+        verifyJanusTemplePalette(helper);
         helper.succeed();
+    }
+
+    /** 校验双面神殿包含 Create / Northstar / 附属模组核心建筑方块且已注册世界生成结构。 */
+    private static void verifyJanusTemplePalette(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "mercury_janus_temple");
+        var structureReg = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        helper.assertTrue(structureReg.containsKey(id), "双面神殿 Jigsaw 世界生成结构未注册：" + id);
+
+        var template = server.getStructureManager().get(id).orElseThrow();
+        var saved = template.save(new net.minecraft.nbt.CompoundTag());
+        var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        boolean hasCreate = false;
+        boolean hasNorthstar = false;
+        boolean hasAddon = false;
+        var found = new java.util.HashSet<String>();
+        for (int i = 0; i < palette.size(); i++) {
+            String name = palette.getCompound(i).getString("Name");
+            if (name.startsWith("create:")) hasCreate = true;
+            if (name.startsWith("northstar:")) hasNorthstar = true;
+            if (name.startsWith("northstar_planet_addon:")) hasAddon = true;
+            found.add(name);
+        }
+        helper.assertTrue(hasCreate && hasNorthstar && hasAddon,
+                "双面神殿必须同时包含 Create、Northstar 与附属模组方块");
+        for (String req : new String[]{
+                "northstar_planet_addon:janus_altar",
+                "northstar_planet_addon:janus_temple_brick",
+                "create:waxed_copper_tiles",
+                "create:waxed_oxidized_copper_tiles",
+                "create:cut_ochrum_bricks",
+                "create:brass_block",
+                "create:metal_girder",
+                "create:flywheel",
+                "northstar:polished_mercury_stone",
+                "northstar:tungsten_plating",
+                "northstar:martian_steel_blue_lamp"}) {
+            helper.assertTrue(found.contains(req), "双面神殿缺少关键方块：" + req);
+        }
+    }
+
+    /** 校验晨昏线竞技场包含 Create / Northstar / 附属模组核心建筑方块且已注册世界生成结构。 */
+    private static void verifyMessengerArenaPalette(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "mercury_messenger_arena");
+        var structureReg = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        helper.assertTrue(structureReg.containsKey(id), "晨昏线竞技场 Jigsaw 世界生成结构未注册：" + id);
+
+        var template = server.getStructureManager().get(id).orElseThrow();
+        var saved = template.save(new net.minecraft.nbt.CompoundTag());
+        var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        boolean hasCreate = false;
+        boolean hasNorthstar = false;
+        boolean hasAddon = false;
+        var found = new java.util.HashSet<String>();
+        for (int i = 0; i < palette.size(); i++) {
+            String name = palette.getCompound(i).getString("Name");
+            if (name.startsWith("create:")) hasCreate = true;
+            if (name.startsWith("northstar:")) hasNorthstar = true;
+            if (name.startsWith("northstar_planet_addon:")) hasAddon = true;
+            found.add(name);
+        }
+        helper.assertTrue(hasCreate && hasNorthstar && hasAddon,
+                "晨昏线竞技场必须同时包含 Create、Northstar 与附属模组方块");
+        for (String req : new String[]{
+                "northstar_planet_addon:mercurius_altar",
+                "northstar_planet_addon:messenger_arena_tile",
+                "create:waxed_copper_tiles",
+                "create:waxed_oxidized_copper_tiles",
+                "create:copper_scaffolding",
+                "create:cut_deepslate_bricks",
+                "create:flywheel",
+                "northstar:polished_mercury_stone",
+                "northstar:tungsten_plating",
+                "northstar:glowstone_lamp"}) {
+            helper.assertTrue(found.contains(req), "晨昏线竞技场缺少关键方块：" + req);
+        }
     }
 
     /**
@@ -808,6 +889,255 @@ public final class NorthstarPlanetAddonGameTests {
         }
         helper.assertTrue(normalChests == 3 && calibratorChests == 1,
                 "高压观测塔战利品箱数量不对：normal=" + normalChests + " calibrator=" + calibratorChests);
+        helper.succeed();
+    }
+
+    /**
+     * 真菌苗圃机械温室结构（{@code data/northstar_planet_addon/structure/fungal_nursery.nbt}）加载回归测试。
+     *
+     * <p>校验 60×48×46 尺寸、Jigsaw 结构注册、调色板无退化 air（全部 Create / Northstar / 附属方块与属性均能被真实注册表解析）、
+     * 同时包含三大模组特色方块，且 4 只战利品箱全部绑定 {@code chests/fungal_nursery}。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void fungalNurseryStructureLoads(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "fungal_nursery");
+        var template = server.getStructureManager().get(id).orElse(null);
+        helper.assertTrue(template != null,
+                "真菌苗圃结构必须存在：data/" + NorthstarPlanetAddon.MODID + "/structure/fungal_nursery.nbt");
+        helper.assertTrue(template.getSize().equals(new net.minecraft.core.Vec3i(60, 48, 46)),
+                "真菌苗圃尺寸不对：期望=60x48x46 实际=" + template.getSize());
+
+        var structureReg = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        helper.assertTrue(structureReg.containsKey(id),
+                "真菌苗圃 Jigsaw 世界生成结构未注册：" + id);
+
+        var saved = template.save(new net.minecraft.nbt.CompoundTag());
+        var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        boolean hasCreate = false;
+        boolean hasNorthstar = false;
+        boolean hasAddon = false;
+        var found = new java.util.HashSet<String>();
+        var chestStates = new java.util.HashSet<Integer>();
+        for (int i = 0; i < palette.size(); i++) {
+            String paletteName = palette.getCompound(i).getString("Name");
+            helper.assertTrue(!paletteName.equals("minecraft:air"),
+                    "真菌苗圃结构里有无法解析的方块（id 拼错或属性非法）：palette=" + paletteName);
+            if (paletteName.startsWith("create:")) hasCreate = true;
+            if (paletteName.startsWith("northstar:")) hasNorthstar = true;
+            if (paletteName.startsWith("northstar_planet_addon:")) hasAddon = true;
+            found.add(paletteName);
+            if (paletteName.equals("minecraft:chest")) chestStates.add(i);
+        }
+        helper.assertTrue(hasCreate && hasNorthstar && hasAddon,
+                "真菌苗圃必须同时包含 Create、Northstar 与附属模组方块");
+        for (String req : new String[]{
+                "create:large_water_wheel",
+                "create:warped_window",
+                "create:cherry_window",
+                "create:rose_quartz_lamp",
+                "create:cut_deepslate_bricks",
+                "northstar:coiler_planks",
+                "northstar:glowstone_lantern",
+                "northstar:bloom_fungus",
+                "northstar_planet_addon:giant_fungus_crop",
+                "northstar_planet_addon:hot_spring",
+                "northstar_planet_addon:moondust_firefly_jar",
+                "northstar_planet_addon:titanium_centrifuge"}) {
+            helper.assertTrue(found.contains(req), "真菌苗圃缺少关键方块：" + req);
+        }
+
+        var blocks = saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        helper.assertTrue(blocks.size() >= 14000, "真菌苗圃方块数量异常：" + blocks.size());
+        int lootChests = 0;
+        for (int i = 0; i < blocks.size(); i++) {
+            var entry = blocks.getCompound(i);
+            if (chestStates.contains(entry.getInt("state"))) {
+                var nbt = entry.getCompound("nbt");
+                helper.assertTrue(
+                        "northstar_planet_addon:chests/fungal_nursery".equals(nbt.getString("LootTable")),
+                        "真菌苗圃箱子缺少战利品表：" + entry);
+                helper.assertTrue(!nbt.contains("Items"),
+                        "真菌苗圃箱子残留已打开的 Items 列表：" + entry);
+                lootChests++;
+            }
+        }
+        helper.assertTrue(lootChests == 4, "真菌苗圃战利品箱子数量不对：实际=" + lootChests);
+        helper.succeed();
+    }
+
+    /**
+     * 坠毁飞艇蒸汽朋克机械残骸结构（{@code data/northstar_planet_addon/structure/crashed_airship.nbt}）加载回归测试。
+     *
+     * <p>校验 108×70×55 尺寸、Jigsaw 结构注册、调色板无退化 air（全部 Create / Northstar / 附属方块与属性均能被真实注册表解析）、
+     * 同时包含三大模组特色方块，且 4 只战利品箱分别绑定 3× {@code chests/crashed_airship} 与 1× {@code chests/crashed_airship_core}。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void crashedAirshipStructureLoads(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "crashed_airship");
+        var template = server.getStructureManager().get(id).orElse(null);
+        helper.assertTrue(template != null,
+                "坠毁飞艇结构必须存在：data/" + NorthstarPlanetAddon.MODID + "/structure/crashed_airship.nbt");
+        helper.assertTrue(template.getSize().equals(new net.minecraft.core.Vec3i(108, 70, 55)),
+                "坠毁飞艇尺寸不对：期望=108x70x55 实际=" + template.getSize());
+
+        var structureReg = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        helper.assertTrue(structureReg.containsKey(id),
+                "坠毁飞艇 Jigsaw 世界生成结构未注册：" + id);
+
+        var saved = template.save(new net.minecraft.nbt.CompoundTag());
+        var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        boolean hasCreate = false;
+        boolean hasNorthstar = false;
+        boolean hasAddon = false;
+        var found = new java.util.HashSet<String>();
+        var chestStates = new java.util.HashSet<Integer>();
+        for (int i = 0; i < palette.size(); i++) {
+            String paletteName = palette.getCompound(i).getString("Name");
+            helper.assertTrue(!paletteName.equals("minecraft:air"),
+                    "坠毁飞艇结构里有无法解析的方块（id 拼错或属性非法）：palette=" + paletteName);
+            if (paletteName.startsWith("create:")) hasCreate = true;
+            if (paletteName.startsWith("northstar:")) hasNorthstar = true;
+            if (paletteName.startsWith("northstar_planet_addon:")) hasAddon = true;
+            found.add(paletteName);
+            if (paletteName.equals("minecraft:chest")) chestStates.add(i);
+        }
+        helper.assertTrue(hasCreate && hasNorthstar && hasAddon,
+                "坠毁飞艇必须同时包含 Create、Northstar 与附属模组方块");
+        for (String req : new String[]{
+                "create:cut_limestone",
+                "create:sail_frame",
+                "create:waxed_copper_tiles",
+                "create:waxed_oxidized_copper_tiles",
+                "create:large_water_wheel",
+                "create:steam_engine",
+                "northstar:tungsten_plating",
+                "northstar:rocket_controls",
+                "northstar:glowstone_lantern",
+                "northstar_planet_addon:cloud_stone",
+                "northstar_planet_addon:tungsten_heater_plate",
+                "northstar_planet_addon:shuttle_controller",
+                "northstar_planet_addon:sulfur_crystal_block"}) {
+            helper.assertTrue(found.contains(req), "坠毁飞艇缺少关键方块：" + req);
+        }
+
+        var blocks = saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        helper.assertTrue(blocks.size() >= 18000, "坠毁飞艇方块数量异常：" + blocks.size());
+        int normalChests = 0;
+        int coreChests = 0;
+        for (int i = 0; i < blocks.size(); i++) {
+            var entry = blocks.getCompound(i);
+            if (chestStates.contains(entry.getInt("state"))) {
+                var nbt = entry.getCompound("nbt");
+                String table = nbt.getString("LootTable");
+                helper.assertTrue(!nbt.contains("Items"),
+                        "坠毁飞艇箱子残留已打开的 Items 列表：" + entry);
+                if ("northstar_planet_addon:chests/crashed_airship".equals(table)) {
+                    normalChests++;
+                } else if ("northstar_planet_addon:chests/crashed_airship_core".equals(table)) {
+                    coreChests++;
+                } else {
+                    helper.assertTrue(false, "坠毁飞艇箱子战利品表异常：" + table);
+                }
+            }
+        }
+        helper.assertTrue(normalChests == 3 && coreChests == 1,
+                "坠毁飞艇战利品箱数量不对：normal=" + normalChests + " core=" + coreChests);
+        helper.succeed();
+    }
+
+    /**
+     * 熔管城市阿佛洛狄忒 Boss 竞技场要塞结构（{@code data/northstar_planet_addon/structure/lava_tube_city.nbt}）加载回归测试。
+     *
+     * <p>校验 68×60×68 尺寸、Jigsaw 结构注册、调色板无退化 air（全部 Create / Northstar / 附属方块与属性均能被真实注册表解析）、
+     * 完整覆盖阿佛洛狄忒紫绿硫金主题方块，且 12 只战利品箱分别绑定 8× {@code chests/lava_tube_city} 与 4× {@code chests/lava_tube_city_boss}。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void lavaTubeCityStructureLoads(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "lava_tube_city");
+        var template = server.getStructureManager().get(id).orElse(null);
+        helper.assertTrue(template != null,
+                "熔管城市结构必须存在：data/" + NorthstarPlanetAddon.MODID + "/structure/lava_tube_city.nbt");
+        helper.assertTrue(template.getSize().equals(new net.minecraft.core.Vec3i(68, 60, 68)),
+                "熔管城市尺寸不对：期望=68x60x68 实际=" + template.getSize());
+
+        var structureReg = server.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        helper.assertTrue(structureReg.containsKey(id),
+                "熔管城市 Jigsaw 世界生成结构未注册：" + id);
+
+        var saved = template.save(new net.minecraft.nbt.CompoundTag());
+        var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        boolean hasCreate = false;
+        boolean hasNorthstar = false;
+        boolean hasAddon = false;
+        var found = new java.util.HashSet<String>();
+        var chestStates = new java.util.HashSet<Integer>();
+        for (int i = 0; i < palette.size(); i++) {
+            String paletteName = palette.getCompound(i).getString("Name");
+            helper.assertTrue(!paletteName.equals("minecraft:air"),
+                    "熔管城市结构里有无法解析的方块（id 拼错或属性非法）：palette=" + paletteName);
+            if (paletteName.startsWith("create:")) hasCreate = true;
+            if (paletteName.startsWith("northstar:")) hasNorthstar = true;
+            if (paletteName.startsWith("northstar_planet_addon:")) hasAddon = true;
+            found.add(paletteName);
+            if (paletteName.equals("minecraft:chest")) chestStates.add(i);
+        }
+        helper.assertTrue(hasCreate && hasNorthstar && hasAddon,
+                "熔管城市必须同时包含 Create、Northstar 与附属模组方块");
+        for (String req : new String[]{
+                "create:shadow_steel_casing",
+                "create:waxed_oxidized_copper_tiles",
+                "create:veridium_pillar",
+                "create:polished_cut_veridium",
+                "create:experience_block",
+                "create:brass_block",
+                "create:brass_scaffolding",
+                "create:cut_deepslate_bricks",
+                "create:fluid_pipe",
+                "create:gantry_shaft",
+                "create:rope_pulley",
+                "northstar:sulfuric_acid",
+                "northstar:monolithite",
+                "northstar:lunar_sapphire_block",
+                "northstar:wilter_planks",
+                "northstar:insulated_vent",
+                "northstar:tungsten_plating",
+                "northstar:glowstone_lantern",
+                "northstar_planet_addon:sulfur_crystal_block",
+                "northstar_planet_addon:star_core",
+                "northstar_planet_addon:moon_soil",
+                "northstar_planet_addon:titanium_centrifuge",
+                "northstar_planet_addon:vacuum_pump"}) {
+            helper.assertTrue(found.contains(req), "熔管城市缺少关键阿佛洛狄忒主题方块：" + req);
+        }
+
+        var blocks = saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        helper.assertTrue(blocks.size() >= 30000, "熔管城市方块数量异常：" + blocks.size());
+        int normalChests = 0;
+        int bossChests = 0;
+        for (int i = 0; i < blocks.size(); i++) {
+            var entry = blocks.getCompound(i);
+            if (chestStates.contains(entry.getInt("state"))) {
+                var nbt = entry.getCompound("nbt");
+                String table = nbt.getString("LootTable");
+                helper.assertTrue(!nbt.contains("Items"),
+                        "熔管城市箱子残留已打开的 Items 列表：" + entry);
+                if ("northstar_planet_addon:chests/lava_tube_city".equals(table)) {
+                    normalChests++;
+                } else if ("northstar_planet_addon:chests/lava_tube_city_boss".equals(table)) {
+                    bossChests++;
+                } else {
+                    helper.assertTrue(false, "熔管城市箱子战利品表异常：" + table);
+                }
+            }
+        }
+        helper.assertTrue(normalChests == 8 && bossChests == 4,
+                "熔管城市战利品箱数量不对：normal=" + normalChests + " boss=" + bossChests);
         helper.succeed();
     }
 

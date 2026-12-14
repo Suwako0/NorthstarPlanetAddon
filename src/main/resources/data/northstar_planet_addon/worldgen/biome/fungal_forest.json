@@ -16,7 +16,7 @@
         [ "minecraft:brown_mushroom_normal" ],
         [ "minecraft:red_mushroom_normal" ],
         [],
-        [ "northstar_planet_addon:fungal_nursery" ],
+        [],
         []
     ],
     "has_precipitation":  false,

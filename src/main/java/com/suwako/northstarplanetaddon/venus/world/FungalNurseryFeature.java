@@ -12,10 +12,14 @@ import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 
 /**
- * 真菌苗圃（设计草案 10 章 #4：28×12×28，真菌森林，菌床 ×8）。
+ * 真菌苗圃旧版占位特征（保留注册 ID 以兼容旧存档）。
  *
- * <p>当前版本：11×11 云岩台 + 四角真菌柱 + 8 个菌床（苔藓 + 巨型蘑菇方块，
- * 也就是 {@code #northstar_planet_addon:fungus} 标签里的方块）+ 2 个战利品箱（含农业材料）。</p>
+ * <p>正式版真菌苗圃已升级为 60×48×46 的 Jigsaw 维多利亚机械温室结构模板
+ * {@code data/northstar_planet_addon/structure/fungal_nursery.nbt}
+ * （由 {@code tools/fungalnursery/gen.mjs} 生成，经
+ * {@code worldgen/structure/fungal_nursery.json} 在 {@code fungal_forest} 群系生成）。
+ * 建筑主体 98%+ 采用机械动力（Create）、北极星（Northstar）与本模组方块，内含 8 座菌床、
+ * 中央温泉巨菌中庭、东侧巨型水车双瀑联动灌溉与孢子提纯工坊，以及 4 只战利品箱。</p>
  */
 public class FungalNurseryFeature extends Feature<NoneFeatureConfiguration> {
 

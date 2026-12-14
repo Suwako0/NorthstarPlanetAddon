@@ -12,10 +12,15 @@ import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 
 /**
- * 鍧犳瘉椋炶墖锛堣璁¤崏妗?10 绔?#5锛?0脳18脳14锛屼簯娴?闆锋毚甯︼紝姘斿泭鏍稿績 75%锛夈€?
+ * 坠毁飞艇旧版占位特征（保留注册 ID 以兼容旧存档）。
  *
- * <p>褰撳墠鐗堟湰锛?5脳5 鐨勮埞浣擄紙浜戝博 + 閽ㄥ潡鑲嬮锛? 鍊炬枩鐨勬柇瑁傚熬閮?+ 涓変釜鎴樺埄鍝佺
- * 锛堝叾涓竴涓繚搴曟皵鍥婃牳蹇冿級銆?/p>
+ * <p>正式版坠毁飞艇已升级为 108×70×55 的 Jigsaw 蒸汽朋克机械残骸结构模板
+ * {@code data/northstar_planet_addon/structure/crashed_airship.nbt}
+ * （由 {@code tools/crashedairship/gen.mjs} 生成，经
+ * {@code worldgen/structure/crashed_airship.json} 在 {@code metal_frost_highlands} 与
+ * {@code cloud_archipelago} 群系生成）。全艇 99%+ 采用机械动力、机械动力：北极星与本模组方块搭建，
+ * 含坠毁岩峰底座、残破气囊与垂链缆绳、悬空天桥、两层观景舰桥、中甲板蒸汽齿轮核心、尾部拱顶动力舱与两侧 6 叶片旋翼，
+ * 内舱与舰桥共配置 4 只战利品箱（3× {@code chests/crashed_airship} + 1× 保底核心箱 {@code chests/crashed_airship_core}）。</p>
  */
 public class CrashedAirshipFeature extends Feature<NoneFeatureConfiguration> {
 
@@ -35,7 +40,7 @@ public class CrashedAirshipFeature extends Feature<NoneFeatureConfiguration> {
 
         RuinBuilder.clear(level, origin, 8, 6, 4);
 
-        // 涓昏埞浣擄細鑳跺泭鐘?
+        // 主船体：胶囊状
         for (int dx = -7; dx <= 7; dx++) {
             int halfWidth = (Math.abs(dx) > 5) ? 1 : 2;
             for (int dz = -halfWidth; dz <= halfWidth; dz++) {
@@ -52,7 +57,7 @@ public class CrashedAirshipFeature extends Feature<NoneFeatureConfiguration> {
             }
         }
 
-        // 鏂鐨勫熬閮紙鍊炬枩涓嬫矇锛?
+        // 断裂的尾部（倾斜下沉）
         for (int dx = 8; dx <= 11; dx++) {
             int drop = (dx - 7) / 2;
             for (int dz = -1; dz <= 1; dz++) {
@@ -61,7 +66,7 @@ public class CrashedAirshipFeature extends Feature<NoneFeatureConfiguration> {
             }
         }
 
-        // 鐮村彛
+        // 破口
         level.setBlock(origin.offset(2, 1, 2), air, 2);
         level.setBlock(origin.offset(2, 2, 2), air, 2);
 
@@ -73,4 +78,3 @@ public class CrashedAirshipFeature extends Feature<NoneFeatureConfiguration> {
         return true;
     }
 }
-

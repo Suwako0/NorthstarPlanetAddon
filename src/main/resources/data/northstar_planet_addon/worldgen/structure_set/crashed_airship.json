@@ -1,0 +1,14 @@
+{
+  "placement": {
+    "type": "minecraft:random_spread",
+    "salt": 1749283651,
+    "separation": 20,
+    "spacing": 48
+  },
+  "structures": [
+    {
+      "structure": "northstar_planet_addon:crashed_airship",
+      "weight": 1
+    }
+  ]
+}

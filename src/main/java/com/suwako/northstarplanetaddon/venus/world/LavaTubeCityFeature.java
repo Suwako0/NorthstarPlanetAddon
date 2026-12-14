@@ -13,17 +13,21 @@ import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
 import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
 
 /**
- * 熔管城市（设计草案 10 章 #6：120×80×120，12 个箱子，Boss 3 场地，三层）。
+ * 熔管城市旧版占位特征（保留注册 ID 以兼容旧存档）。
  *
- * <p>当前版本按 41×30×41 的三层环形平台实现（体量压到可在特征里生成）：</p>
- * <ul>
- *   <li>第一层半径 20：外环钨钢墙 + 12 个战利品箱分布在四个方向；</li>
- *   <li>第二层半径 14：硫晶柱环 + 酸池（硫晶块铺底）；</li>
- *   <li>第三层半径 8：中央祭台，顶层硫晶信标；</li>
- *   <li>四角立柱贯通三层。</li>
- * </ul>
+ * <p>正式版熔管城市已升级为 68×60×68 的 Jigsaw 阿佛洛狄忒·硫之女王 Boss 竞技场要塞结构模板
+ * {@code data/northstar_planet_addon/structure/lava_tube_city.nbt}
+ * （由 {@code tools/lavatubecity/gen.mjs} 生成，经
+ * {@code worldgen/structure/lava_tube_city.json} 在 {@code lava_tube_galleries} 群系生成）。
+ * 全建筑 99.9% 采用机械动力、机械动力：北极星与本模组方块搭建，配色贴合 Boss 阿佛洛狄忒的
+ * 「深渊黑曜暗紫 + 荧光硫酸酸绿 + 皇家紫晶 + 硫金黄铜」视觉体系：
+ * 含 33×33 无遮挡四象限黑曜暗紫 Boss 广场、荧光硫酸护城河与四向石桥、北/西双工业拱门与对称铁栅格机械舱、
+ * 四角黄黑警戒龙门架、西北内角通高硫酸瀑布与架空发光酸液管桥、西南/东北双动力主堡塔、
+ * 西北核心熔炉尖塔、双座相向高耸黄铜硫金塔式起重机与 7 座紫绿条纹烟囱；
+ * 建筑内外共配置 12 只战利品箱（8× {@code chests/lava_tube_city} + 4× 核心 Boss 箱 {@code chests/lava_tube_city_boss}）。</p>
  *
- * <p>阿佛洛狄忒不在此生成：按草案 4.4 节，它由玩家放置「硫心」召唤，这里只提供战场。</p>
+ * <p>阿佛洛狄忒不在此生成：按草案 4.4 节，它由玩家在中央 Boss 广场硫晶召唤核放置「硫心」召唤，
+ * 二层北/西城墙高台可在 P2 结茧酸位上升阶段供玩家登高避险。</p>
  */
 public class LavaTubeCityFeature extends Feature<NoneFeatureConfiguration> {
 
