@@ -6,6 +6,7 @@ import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
 import com.suwako.northstarplanetaddon.industry.registry.ModArmPoints;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlocks;
+import com.suwako.northstarplanetaddon.industry.registry.ModComponents;
 import com.suwako.northstarplanetaddon.industry.registry.ModFluidTypes;
 import com.suwako.northstarplanetaddon.industry.registry.ModFluids;
 import com.suwako.northstarplanetaddon.industry.registry.ModItems;
@@ -62,6 +63,7 @@ public final class IndustryModule {
         ModFluids.FLUIDS.register(modBus);
         ModBlocks.BLOCKS.register(modBus);
         ModAlloyMaterials.ARMOR_MATERIALS.register(modBus);
+        ModComponents.DATA_COMPONENTS.register(modBus);
         ModItems.ITEMS.register(modBus);
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modBus);
         ModMenus.MENUS.register(modBus);

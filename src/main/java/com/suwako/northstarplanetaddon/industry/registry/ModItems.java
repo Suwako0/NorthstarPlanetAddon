@@ -3,6 +3,7 @@ package com.suwako.northstarplanetaddon.industry.registry;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.alloy.ModAlloyMaterials;
 import com.suwako.northstarplanetaddon.industry.item.CosmicAlloyArmorItem;
+import com.suwako.northstarplanetaddon.industry.item.SoulItem;
 import com.suwako.northstarplanetaddon.industry.miner.DrillBitItem;
 import com.suwako.northstarplanetaddon.industry.miner.DrillPoolTier;
 import net.minecraft.world.item.ArmorItem;
@@ -11,6 +12,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.SwordItem;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -57,6 +59,32 @@ public final class ModItems {
     public static final DeferredItem<ArmorItem> COSMIC_ALLOY_BOOTS = armor("cosmic_alloy_boots",
             ArmorItem.Type.BOOTS, 800);
 
+    // ================================================================== 魂灵（每个 BOSS 一个，镶嵌进宇宙合金装备的魂灵插槽）
+    /** 梦眠月鹿 → 眠月魂灵。 */
+    public static final DeferredItem<SoulItem> SLEEPING_MOON_SOUL = soul("sleeping_moon_soul",
+            "entity.northstar_planet_addon.lunar_deer");
+    /** 墨丘利 → 信使魂灵。 */
+    public static final DeferredItem<SoulItem> MESSENGER_SOUL = soul("messenger_soul",
+            "entity.northstar_planet_addon.mercurius");
+    /** 雅努斯 → 双面魂灵。 */
+    public static final DeferredItem<SoulItem> DUALITY_SOUL = soul("duality_soul",
+            "entity.northstar_planet_addon.janus");
+    /** 灼阳鱼王 → 灼阳魂灵。 */
+    public static final DeferredItem<SoulItem> SCORCHING_SUN_SOUL = soul("scorching_sun_soul",
+            "entity.northstar_planet_addon.blazing_sunfish_king");
+    /** 熔核巨像·阿瑞斯 → 熔核魂灵。 */
+    public static final DeferredItem<SoulItem> MOLTEN_CORE_SOUL = soul("molten_core_soul",
+            "entity.northstar_planet_addon.ares");
+    /** 涅斐勒，云鲸 → 云鲸魂灵。 */
+    public static final DeferredItem<SoulItem> CLOUD_WHALE_SOUL = soul("cloud_whale_soul",
+            "entity.northstar_planet_addon.nephele");
+    /** 赫菲斯托斯巨像 → 炉心魂灵。 */
+    public static final DeferredItem<SoulItem> FORGE_HEART_SOUL = soul("forge_heart_soul",
+            "entity.northstar_planet_addon.hephaestus");
+    /** 阿佛洛狄忒，硫之女王 → 硫火魂灵。 */
+    public static final DeferredItem<SoulItem> SULFUR_FLAME_SOUL = soul("sulfur_flame_soul",
+            "entity.northstar_planet_addon.aphrodite");
+
     // ================================================================== 宇宙合金工具
     /** 剑：显示伤害 9（1 + 4 + 等级加成 4），攻速 1.6。 */
     public static final DeferredItem<SwordItem> COSMIC_ALLOY_SWORD = ITEMS.register("cosmic_alloy_sword",
@@ -94,5 +122,10 @@ public final class ModItems {
     private static DeferredItem<ArmorItem> armor(String name, ArmorItem.Type type, int durability) {
         return ITEMS.register(name, () -> new CosmicAlloyArmorItem(ModAlloyMaterials.COSMIC_ALLOY, type,
                 new Item.Properties().durability(durability)));
+    }
+
+    private static DeferredItem<SoulItem> soul(String name, String bossTranslationKey) {
+        return ITEMS.register(name, () -> new SoulItem(
+                new Item.Properties().stacksTo(1).rarity(Rarity.EPIC), bossTranslationKey));
     }
 }

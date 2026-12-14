@@ -2120,6 +2120,91 @@ public final class NorthstarPlanetAddonGameTests {
         }
     }
 
+    /**
+     * 魂灵物品 / 魂灵插槽交互的回归测试。
+     *
+     * <p>验证三件事：</p>
+     * <ol>
+     *   <li>八个魂灵都注册成了 {@code SoulItem}；</li>
+     *   <li>打开魂灵插槽菜单后，Shift 点击可以把魂灵从背包放进装备，再取回来；非魂灵放不进去；</li>
+     *   <li>装备的 tooltip 在镶嵌后能读到魂灵名称，取走后恢复为空 —— 这验证「不管装备在哪都看得到插槽信息」。</li>
+     * </ol>
+     *
+     * <p>魂灵的 BOSS 掉落 / 配方暂未接入（后续再加），因此这里不再断言掉落表内容。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void soulItemsAndSlotInteraction(GameTestHelper helper) {
+        Item[] souls = {
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.MESSENGER_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DUALITY_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.SCORCHING_SUN_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.MOLTEN_CORE_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.CLOUD_WHALE_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.FORGE_HEART_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.SULFUR_FLAME_SOUL.get()
+        };
+        for (Item soul : souls) {
+            helper.assertTrue(soul instanceof com.suwako.northstarplanetaddon.industry.item.SoulItem,
+                    "魂灵必须注册为 SoulItem：" + soul);
+        }
+
+        // 魂灵插槽菜单：插入 / 取出 / 非魂灵拒绝 / tooltip
+        // 用不入服的 mock 玩家：makeMockServerPlayerInLevel 会触发其它模组的登录同步包，
+        // 在无头 GameTest 服务器里没有客户端接收，会直接抛异常。
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.getInventory().clearContent();
+        player.getInventory().selected = 0;
+        var armorItem = com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_HELMET.get();
+        player.getInventory().setItem(0, new ItemStack(armorItem));
+        var menu = new com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu(1, player.getInventory(), 0);
+        helper.assertTrue(menu.stillValid(player), "装备还在背包里时魂灵插槽菜单必须有效");
+
+        var soulSlot = menu.getSlot(com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu.SLOT_SOUL);
+        var moonSoul = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get());
+        helper.assertTrue(soulSlot.mayPlace(moonSoul), "魂灵应能放进魂灵插槽");
+        helper.assertFalse(soulSlot.mayPlace(new ItemStack(armorItem)), "非魂灵物品不能放进魂灵插槽");
+
+        var slotTooltipEmpty = new ItemStack(armorItem).getTooltipLines(
+                net.minecraft.world.item.Item.TooltipContext.EMPTY, player, net.minecraft.world.item.TooltipFlag.NORMAL);
+        helper.assertFalse(slotTooltipEmpty.stream().anyMatch(line -> line.getString().contains(
+                        moonSoul.getHoverName().getString())),
+                "空魂灵插槽的装备不应显示魂灵名称");
+
+        // 把一个魂灵放在快捷栏第 2 格（背包下标 1 → 菜单槽位 29），Shift 点击放进插槽
+        player.getInventory().setItem(1, moonSoul.copy());
+        menu.quickMoveStack(player, com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu.PLAYER_INV_START + 27 + 1);
+        var stored = com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.soulOf(
+                player.getInventory().getItem(0));
+        helper.assertTrue(stored.is(
+                        com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get()),
+                "Shift 点击后装备的魂灵插槽里应存入眠月魂灵，实际=" + stored);
+        helper.assertFalse(player.getInventory().getItem(1).is(
+                        com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get()),
+                "放进插槽后快捷栏里的魂灵应被移走");
+
+        // tooltip：镶嵌后必须能在物品详情里读到魂灵名称
+        var slotTooltipFilled = player.getInventory().getItem(0).getTooltipLines(
+                net.minecraft.world.item.Item.TooltipContext.EMPTY, player, net.minecraft.world.item.TooltipFlag.NORMAL);
+        helper.assertTrue(slotTooltipFilled.stream().anyMatch(line -> line.getString().contains(
+                        moonSoul.getHoverName().getString())),
+                "镶嵌魂灵后的装备 tooltip 必须显示魂灵名称");
+
+        // Shift 点击魂灵槽把魂灵取回背包
+        menu.quickMoveStack(player, com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu.SLOT_SOUL);
+        var cleared = com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.soulOf(
+                player.getInventory().getItem(0));
+        helper.assertTrue(cleared.isEmpty(), "取回魂灵后装备上的魂灵组件应被清空");
+        helper.assertTrue(player.getInventory().contains(stack -> stack.is(
+                        com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get())),
+                "取回的魂灵应回到玩家背包");
+
+        // 装备被换成别的物品后菜单必须失效（不能继续对着旧装备镶嵌）
+        player.getInventory().setItem(0, new ItemStack(net.minecraft.world.item.Items.STONE));
+        helper.assertFalse(menu.stillValid(player), "装备被换走 / 不是宇宙合金时菜单必须失效");
+        helper.succeed();
+    }
+
     private NorthstarPlanetAddonGameTests() {
     }
 }

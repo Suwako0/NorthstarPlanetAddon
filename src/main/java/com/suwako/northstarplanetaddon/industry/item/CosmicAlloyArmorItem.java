@@ -1,14 +1,23 @@
 package com.suwako.northstarplanetaddon.industry.item;
 
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls;
+import com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.ArmorMaterial;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
 
 import java.util.List;
 import java.util.Locale;
@@ -30,6 +39,30 @@ public class CosmicAlloyArmorItem extends ArmorItem {
         super(material, type, properties);
     }
 
+    /**
+     * 普通右键：照常穿戴。潜行 + 右键：打开这件装备的魂灵插槽界面。
+     *
+     * <p>装备可能在主手（快捷栏选中格）或副手，所以把<b>背包下标</b>传给菜单：
+     * 主手 = {@code inventory.selected}，副手 = {@link Inventory#SLOT_OFFHAND}。</p>
+     */
+    @Override
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (player.isShiftKeyDown()) {
+            if (!level.isClientSide && player instanceof ServerPlayer serverPlayer) {
+                int inventoryIndex = hand == InteractionHand.MAIN_HAND
+                        ? player.getInventory().selected
+                        : Inventory.SLOT_OFFHAND;
+                serverPlayer.openMenu(new SimpleMenuProvider(
+                                (containerId, inventory, p) -> new SoulSlotMenu(containerId, inventory, inventoryIndex),
+                                Component.translatable("container.northstar_planet_addon.soul_slot")),
+                        buffer -> buffer.writeVarInt(inventoryIndex));
+            }
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        }
+        return super.use(level, player, hand);
+    }
+
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip,
                                 TooltipFlag flag) {
@@ -47,6 +80,20 @@ public class CosmicAlloyArmorItem extends ArmorItem {
         tooltip.add(Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.dodge",
                         IndustryConfig.fullSetDodgeChancePercent())
                 .withStyle(ChatFormatting.GRAY));
+
+        // 魂灵插槽：内容存在装备自己的数据组件上，因此在装备栏 / 背包 / 箱子里都能看到
+        ItemStack soul = CosmicAlloySouls.soulOf(stack);
+        if (!soul.isEmpty()) {
+            tooltip.add(Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.soul_slot",
+                            soul.getHoverName())
+                    .withStyle(ChatFormatting.GOLD));
+        } else {
+            tooltip.add(Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.soul_slot",
+                            Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.soul_slot.empty"))
+                    .withStyle(ChatFormatting.DARK_GRAY));
+        }
+        tooltip.add(Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.soul_slot.hint")
+                .withStyle(ChatFormatting.DARK_GRAY));
     }
 
     /**

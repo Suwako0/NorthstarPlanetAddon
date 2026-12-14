@@ -5,6 +5,7 @@ import com.suwako.northstarplanetaddon.industry.menu.PureMinerMenu;
 import com.suwako.northstarplanetaddon.industry.menu.RefuelingDockMenu;
 import com.suwako.northstarplanetaddon.industry.menu.RocketLoadingPlatformMenu;
 import com.suwako.northstarplanetaddon.industry.menu.ShuttleControllerMenu;
+import com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu;
 import com.suwako.northstarplanetaddon.industry.menu.TitaniumCentrifugeMenu;
 import com.suwako.northstarplanetaddon.industry.menu.VacuumPumpMenu;
 import net.minecraft.core.registries.Registries;
@@ -36,6 +37,10 @@ public final class ModMenus {
 
     public static final DeferredHolder<MenuType<?>, MenuType<PureMinerMenu>> PURE_MINER =
             MENUS.register("pure_miner", () -> IMenuTypeExtension.create(PureMinerMenu::new));
+
+    /** 宇宙合金装备的魂灵插槽界面。 */
+    public static final DeferredHolder<MenuType<?>, MenuType<SoulSlotMenu>> SOUL_SLOT =
+            MENUS.register("soul_slot", () -> IMenuTypeExtension.create(SoulSlotMenu::new));
 
     private ModMenus() {
     }

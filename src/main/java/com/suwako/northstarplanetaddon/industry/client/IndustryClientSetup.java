@@ -9,6 +9,7 @@ import com.suwako.northstarplanetaddon.industry.client.screen.PureMinerScreen;
 import com.suwako.northstarplanetaddon.industry.client.screen.RefuelingDockScreen;
 import com.suwako.northstarplanetaddon.industry.client.screen.RocketLoadingPlatformScreen;
 import com.suwako.northstarplanetaddon.industry.client.screen.ShuttleControllerScreen;
+import com.suwako.northstarplanetaddon.industry.client.screen.SoulSlotScreen;
 import com.suwako.northstarplanetaddon.industry.client.screen.TitaniumCentrifugeScreen;
 import com.suwako.northstarplanetaddon.industry.client.screen.VacuumPumpScreen;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
@@ -68,6 +69,7 @@ public final class IndustryClientSetup {
         event.register(ModMenus.VACUUM_PUMP.get(), VacuumPumpScreen::new);
         event.register(ModMenus.TITANIUM_CENTRIFUGE.get(), TitaniumCentrifugeScreen::new);
         event.register(ModMenus.PURE_MINER.get(), PureMinerScreen::new);
+        event.register(ModMenus.SOUL_SLOT.get(), SoulSlotScreen::new);
     }
 
     /** 月华萃取液的贴图（still + flowing 各一张）：不注册就会退化成水的外观。 */

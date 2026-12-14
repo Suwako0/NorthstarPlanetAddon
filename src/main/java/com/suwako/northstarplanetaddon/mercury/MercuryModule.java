@@ -115,6 +115,11 @@ public final class MercuryModule {
                 output.accept(MNAItems.MERCURIUS_SPAWN_EGG.get());
                 output.accept(MNAItems.JANUS_SPAWN_EGG.get());
                 output.accept(MNAItems.BLAZING_SUNFISH_KING_SPAWN_EGG.get());
+
+                // ------------------------------------------------ 水星 Boss 魂灵（当前仅可镶嵌，获取方式后续再接）
+                output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.MESSENGER_SOUL.get());
+                output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.DUALITY_SOUL.get());
+                output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.SCORCHING_SUN_SOUL.get());
             })
             .build());
 
