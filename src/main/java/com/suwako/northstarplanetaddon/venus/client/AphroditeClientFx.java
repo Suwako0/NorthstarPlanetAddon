@@ -79,7 +79,7 @@ public final class AphroditeClientFx {
             }
         }
         for (Entity entity : level.entitiesForRendering()) {
-            if (entity instanceof AphroditeEntity queen && queen.isAlive()) {
+        if (entity instanceof AphroditeEntity queen && queen.isAlive() && !queen.isDormant()) {
                 tickAphrodite(level, queen);
             }
         }

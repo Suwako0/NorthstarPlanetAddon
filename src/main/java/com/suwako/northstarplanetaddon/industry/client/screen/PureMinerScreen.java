@@ -97,6 +97,16 @@ public class PureMinerScreen extends AbstractContainerScreen<PureMinerMenu> {
         this.inventoryLabelY = this.imageHeight - 94;
     }
 
+    /**
+     * 1.21.1 的 {@code AbstractContainerScreen#render} 不再自动调用 {@code renderTooltip}，
+     * 原版界面都是在各自的 {@code render} 里手动补一次；漏掉这一步，槽位里的物品就永远不会弹悬浮信息。
+     */
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        this.renderTooltip(graphics, mouseX, mouseY);
+    }
+
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         int left = leftPos;

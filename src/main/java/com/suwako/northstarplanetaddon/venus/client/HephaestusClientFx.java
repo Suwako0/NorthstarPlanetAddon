@@ -94,7 +94,7 @@ public final class HephaestusClientFx {
         }
 
         for (Entity entity : level.entitiesForRendering()) {
-            if (entity instanceof HephaestusEntity boss && boss.isAlive()) {
+        if (entity instanceof HephaestusEntity boss && boss.isAlive() && !boss.isDormant()) {
                 tickHephaestus(level, boss);
             }
         }

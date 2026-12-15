@@ -88,6 +88,13 @@ public class RocketLoadingPlatformScreen extends AbstractContainerScreen<RocketL
         this.inventoryLabelY = this.imageHeight - 94;
     }
 
+    /** 1.21.1 的容器界面不会自动渲染悬浮信息，必须在 render 末尾自己调一次。 */
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        this.renderTooltip(graphics, mouseX, mouseY);
+    }
+
     @Override
     protected void init() {
         super.init();

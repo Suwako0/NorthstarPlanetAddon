@@ -8,6 +8,7 @@ import com.suwako.northstarplanetaddon.venus.fx.SkillFx;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -259,6 +260,17 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
     @Override
     public boolean usesOrbitalCycle() {
         return true;
+    }
+
+    /** 休眠在高压观测塔的赫菲斯托斯只认「压力阀」这一把唤醒物。 */
+    @Override
+    protected boolean isWakeKey(ItemStack stack) {
+        return stack.is(ModItems.PRESSURE_VALVE.get());
+    }
+
+    @Override
+    protected Component wakeHint() {
+        return Component.translatable("message.northstar_planet_addon.dormant.hephaestus_hint");
     }
 
     // ------------------------------------------------------------------ GeckoLib 接线

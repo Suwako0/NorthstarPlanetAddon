@@ -50,6 +50,12 @@ public final class MercuryArenaBuilder {
     private static final int JANUS_BASE_Y = 1;
     private static final int JANUS_CENTER_Z = 36;
 
+    /**
+     * 回退场地也必须带祭坛：正式结构模板里已经自带祭坛
+     * （晨昏线祭坛在竞技场正中央，双面祭坛在神殿中央高台）；回退路径以前漏掉了祭坛，
+     * 结果在没有结构模板时用指令搭出的场地无法召唤 Boss，下面两处 buildFallback 会在末尾补齐。
+     */
+
     /** 晨昏线竞技场半径（设计案 2.2：≥ 24，回退简易场地用）。 */
     public static final int MESSENGER_RADIUS = 24;
 
@@ -103,6 +109,8 @@ public final class MercuryArenaBuilder {
                 }
             }
         }
+        // 回退场地也必须带祭坛，位置与正式 NBT 的中央祭坛对应（center 处，即场地中心）。
+        level.setBlockAndUpdate(center, MNABlocks.MERCURIUS_ALTAR.get().defaultBlockState());
     }
 
     /**
@@ -184,5 +192,7 @@ public final class MercuryArenaBuilder {
                 }
             }
         }
+        // 回退场地没有正式神殿的中央高台：把双面祭坛放在下层大厅中央，走上地面即可开打。
+        level.setBlockAndUpdate(center, MNABlocks.JANUS_ALTAR.get().defaultBlockState());
     }
 }

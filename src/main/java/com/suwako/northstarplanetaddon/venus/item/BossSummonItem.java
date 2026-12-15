@@ -20,13 +20,14 @@ import net.minecraft.world.phys.AABB;
 import java.util.function.Supplier;
 
 /**
- * Boss 召唤物（设计草案 4.2–4.4 节的召唤条件）。
+ * 直接对任意方块右键的 Boss 召唤物（目前仅鲸骨号角使用）。
  *
  * <ul>
  *   <li>{@code whale_bone_horn} 鲸骨号角 → 涅斐勒（云港遗迹顶层）</li>
- *   <li>{@code pressure_valve} 压力阀 → 赫菲斯托斯（高压观测塔底层）</li>
- *   <li>{@code sulfur_heart} 硫心 → 阿佛洛狄忒（熔管城市核心层）</li>
  * </ul>
+ *
+ * <p>地表层的赫菲斯托斯与阿佛洛狄忒不再使用这个通用入口：它们改为建筑结构里预置的
+ * 休眠 Boss，由 {@link BossKeyItem}（压力阀 / 硫心）右键唤醒，出生点固定在建筑内。</p>
  *
  * <p>规则与草案一致：附近 64 格内已经有 Boss 时拒绝召唤，防止刷怪蛋式堆叠；
  * 召唤成功后消耗 1 个（创造模式不消耗）。</p>

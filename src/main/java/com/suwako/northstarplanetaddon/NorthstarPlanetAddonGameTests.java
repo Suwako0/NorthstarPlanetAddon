@@ -1702,7 +1702,7 @@ public final class NorthstarPlanetAddonGameTests {
      * <p>模型换成 29 骨骼 / 97 立方体、翼展 4.6 格之后，判定盒没变，所以准星余量必须补上，
      * 否则玩家照着翅膀打会一直打空。这里断言的就是这条以及原有的环境免疫。</p>
      */
-    @GameTest(template = "dreamsleep_alter", timeoutTicks = 80)
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 120)
     public static void demonMothSpawnsAndTicks(GameTestHelper helper) {
         var type = com.suwako.northstarplanetaddon.mars.registry.ModEntities.DEMON_MOTH.get();
         helper.assertTrue(type != null, "恶魔蛾实体类型必须注册");
@@ -1712,15 +1712,41 @@ public final class NorthstarPlanetAddonGameTests {
         // dreamsleep_alter 尺寸为 7×3×7，生成点留在结构 X/Z 范围内，避免落入邻格测试的清场框被误删。
         var moth = helper.spawn(type, new net.minecraft.world.phys.Vec3(3.5D, 4.0D, 3.5D));
         helper.assertTrue(moth != null, "恶魔蛾必须能生成");
-        moth.setPhantomSize(3);
+        double spawnY = moth.getY();
+        // 走一次真实的生成流程：幻翼的盘旋锚点、体型档位、以及「抬到巡航高度」都在这里面。
+        // 贴着地面刷出来会被幻翼的锚点逻辑永久钉在低空 —— 这就是玩家看到的「只贴着地面」。
+        moth.finalizeSpawn(helper.getLevel(),
+                helper.getLevel().getCurrentDifficultyAt(moth.blockPosition()),
+                net.minecraft.world.entity.MobSpawnType.SPAWN_EGG, null);
+        helper.assertTrue(moth.getPhantomSize() == 3,
+                "体型档位应为 3，实际=" + moth.getPhantomSize());
+        helper.assertTrue(moth.getY() > spawnY + 12.0D,
+                "生成后应被抬到巡航高度（原位置 +18），实际 Y=" + moth.getY());
         helper.assertTrue(moth.getPickRadius() >= 2.0F,
                 "准星余量应覆盖翼展，实际=" + moth.getPickRadius());
         helper.assertTrue(moth.isInvulnerableTo(moth.damageSources().inFire()), "火焰伤害应被免疫");
 
-        helper.runAfterDelay(40, () -> {
-            helper.assertTrue(moth.isAlive(), "恶魔蛾应能存活 40 tick");
+        double startX = moth.getX();
+        double startZ = moth.getZ();
+        boolean[] flew = {false};
+        for (int t = 10; t <= 50; t += 10) {
+            helper.runAfterDelay(t, () -> {
+                if (moth.isMoving()) {
+                    flew[0] = true;
+                }
+            });
+        }
+
+        helper.runAfterDelay(60, () -> {
+            helper.assertTrue(moth.isAlive(), "恶魔蛾应能存活 60 tick");
             helper.assertTrue(moth.getBoundingBox().getXsize() > 1.5D,
                     "体型档位 3 的判定箱应大于 1.5 格，实际=" + moth.getBoundingBox().getXsize());
+            helper.assertTrue(moth.getY() > spawnY + 6.0D,
+                    "60 tick 后仍应在空中巡航（不该掉回地面），实际 Y=" + moth.getY());
+            double moved = Math.hypot(moth.getX() - startX, moth.getZ() - startZ);
+            helper.assertTrue(moved > 0.5D, "60 tick 内应真的飞出一段距离，实际水平位移=" + moved);
+            helper.assertTrue(flew[0],
+                    "巡航时同步字段 isMoving 应至少有一个采样点=true（否则客户端只会播悬停、翅膀不扇）");
             moth.discard();
             helper.succeed();
         });
@@ -3266,6 +3292,152 @@ public final class NorthstarPlanetAddonGameTests {
         // 装备被换成别的物品后菜单必须失效（不能继续对着旧装备镶嵌）
         player.getInventory().setItem(0, new ItemStack(net.minecraft.world.item.Items.STONE));
         helper.assertFalse(menu.stillValid(player), "装备被换走 / 不是宇宙合金时菜单必须失效");
+        helper.succeed();
+    }
+
+    /**
+     * 地表金星的休眠 Boss 必须写进各自的建筑模板，而不是靠召唤物在任意位置生成。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void venusDormantBossStructures(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        verifyDormantBossTemplate(helper, "observation_tower",
+                "northstar_planet_addon:hephaestus",
+                new double[]{25.5D, 13.0D, 10.5D});
+        verifyDormantBossTemplate(helper, "lava_tube_city",
+                "northstar_planet_addon:aphrodite",
+                new double[]{40.5D, 8.0D, 40.5D});
+        helper.succeed();
+    }
+
+    private static void verifyDormantBossTemplate(GameTestHelper helper, String templateName,
+                                                  String expectedEntityId, double[] expectedPos) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, templateName);
+        var template = server.getStructureManager().get(id).orElse(null);
+        helper.assertTrue(template != null, "结构模板必须存在：" + templateName);
+        var saved = template.save(new net.minecraft.nbt.CompoundTag());
+        var entities = saved.getList("entities", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        helper.assertTrue(entities.size() == 1,
+                templateName + " 必须恰有 1 个休眠 Boss 实体，实际=" + entities.size());
+        var entry = entities.getCompound(0);
+        var nbt = entry.getCompound("nbt");
+        helper.assertTrue(expectedEntityId.equals(nbt.getString("id")),
+                templateName + " 的休眠实体 id 不对：" + nbt.getString("id"));
+        helper.assertTrue(nbt.getBoolean("Dormant"),
+                templateName + " 的 Boss 必须带 Dormant=1b 预置在建筑内");
+        helper.assertTrue(nbt.getBoolean("NoAI") && nbt.getBoolean("NoGravity"),
+                templateName + " 的休眠 Boss 必须关闭 AI 与重力");
+        var created = net.minecraft.world.entity.EntityType.create(nbt, helper.getLevel()).orElse(null);
+        helper.assertTrue(created instanceof com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity boss
+                        && boss.isDormant() && boss.isNoAi() && boss.isNoGravity(),
+                templateName + " 的实体 NBT 必须能读回为「休眠、无 AI、无重力」的 Boss，实际=" + created);
+        var pos = entry.getList("pos", net.minecraft.nbt.Tag.TAG_DOUBLE);
+        helper.assertTrue(pos.size() == 3
+                        && Math.abs(pos.getDouble(0) - expectedPos[0]) < 1.0E-6D
+                        && Math.abs(pos.getDouble(1) - expectedPos[1]) < 1.0E-6D
+                        && Math.abs(pos.getDouble(2) - expectedPos[2]) < 1.0E-6D,
+                templateName + " 的休眠 Boss 坐标必须固定在约定生点：" + pos);
+    }
+
+    /**
+     * 墨丘利 / 雅努斯的正式建筑模板必须已经把各自的召唤祭坛放在场地中心，
+     * 而不是只有空建筑、让玩家再把祭坛搬回来。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void mercuryBossBuildingsIncludeAltars(GameTestHelper helper) {
+        verifyAltarInTemplate(helper, "mercury_messenger_arena",
+                "northstar_planet_addon:mercurius_altar", 45, 4, 37);
+        verifyAltarInTemplate(helper, "mercury_janus_temple",
+                "northstar_planet_addon:janus_altar", 36, 28, 36);
+        helper.succeed();
+    }
+
+    private static void verifyAltarInTemplate(GameTestHelper helper, String templateName,
+                                              String altarBlockId, int x, int y, int z) {
+        var server = helper.getLevel().getServer();
+        var id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, templateName);
+        var template = server.getStructureManager().get(id).orElse(null);
+        helper.assertTrue(template != null, "结构模板必须存在：" + templateName);
+        var saved = template.save(new net.minecraft.nbt.CompoundTag());
+        var palette = saved.getList("palette", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        var blocks = saved.getList("blocks", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        int altarState = -1;
+        for (int i = 0; i < palette.size(); i++) {
+            if (altarBlockId.equals(palette.getCompound(i).getString("Name"))) {
+                altarState = i;
+                break;
+            }
+        }
+        helper.assertTrue(altarState >= 0, templateName + " 必须包含祭坛方块 " + altarBlockId);
+        int count = 0;
+        for (int i = 0; i < blocks.size(); i++) {
+            var block = blocks.getCompound(i);
+            if (block.getInt("state") != altarState) {
+                continue;
+            }
+            count++;
+            var pos = block.getList("pos", net.minecraft.nbt.Tag.TAG_INT);
+            helper.assertTrue(pos.getInt(0) == x && pos.getInt(1) == y && pos.getInt(2) == z,
+                    templateName + " 的祭坛坐标应为 (" + x + "," + y + "," + z + ")，实际=" + pos);
+        }
+        helper.assertTrue(count == 1, templateName + " 应恰有 1 座召唤祭坛，实际=" + count);
+    }
+
+    /**
+     * 休眠 Boss 的交互：错误物品不唤醒、休眠时无敌；正确的钥匙右键才唤醒并消耗 1 个。
+     * 赫菲斯托斯恢复重力，阿佛洛狄忒唤醒后仍是无重力飞行 Boss。
+     */
+    @GameTest(template = "hephaestus_arena", timeoutTicks = 80)
+    public static void dormantBossWakeInteraction(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.getInventory().clearContent();
+
+        var hephaestus = helper.spawn(
+                com.suwako.northstarplanetaddon.venus.registry.ModEntities.HEPHAESTUS.get(),
+                new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 8.5D));
+        hephaestus.setDormant(true);
+        helper.assertTrue(hephaestus.isDormant() && hephaestus.isNoAi() && hephaestus.isNoGravity(),
+                "赫菲斯托斯休眠时必须关闭 AI 与重力");
+        float hp = hephaestus.getHealth();
+        hephaestus.hurt(level.damageSources().playerAttack(player), 10.0F);
+        helper.assertTrue(Math.abs(hephaestus.getHealth() - hp) < 1.0E-4F,
+                "休眠的赫菲斯托斯不应受到伤害");
+
+        // 错误物品不能唤醒
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+                new ItemStack(net.minecraft.world.item.Items.STONE));
+        hephaestus.mobInteract(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+        helper.assertTrue(hephaestus.isDormant(), "错误物品不得唤醒休眠的赫菲斯托斯");
+
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+                new ItemStack(com.suwako.northstarplanetaddon.venus.registry.ModItems.PRESSURE_VALVE.get()));
+        var result = hephaestus.mobInteract(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+        helper.assertTrue(result.consumesAction(), "压力阀右键休眠赫菲斯托斯必须被接受");
+        helper.assertFalse(hephaestus.isDormant(), "压力阀右键后赫菲斯托斯必须醒来");
+        helper.assertFalse(hephaestus.isNoAi(), "醒来后赫菲斯托斯必须恢复 AI");
+        helper.assertFalse(hephaestus.isNoGravity(), "醒来后赫菲斯托斯必须恢复重力");
+        helper.assertTrue(player.getMainHandItem().isEmpty(), "生存模式唤醒应消耗 1 个压力阀");
+
+        var aphrodite = helper.spawn(
+                com.suwako.northstarplanetaddon.venus.registry.ModEntities.APHRODITE.get(),
+                new net.minecraft.world.phys.Vec3(14.5D, 3.2D, 8.5D));
+        aphrodite.setDormant(true);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+                new ItemStack(com.suwako.northstarplanetaddon.venus.registry.ModItems.SULFUR_HEART.get()));
+        var result2 = aphrodite.mobInteract(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+        helper.assertTrue(result2.consumesAction() && !aphrodite.isDormant(),
+                "硫心右键后阿佛洛狄忒必须醒来");
+        helper.assertTrue(aphrodite.isNoGravity(), "阿佛洛狄忒醒来后仍应是无重力飞行 Boss");
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+                new ItemStack(com.suwako.northstarplanetaddon.venus.registry.ModItems.SULFUR_HEART.get()));
+        hephaestus.mobInteract(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+        helper.assertTrue(player.getMainHandItem().is(
+                        com.suwako.northstarplanetaddon.venus.registry.ModItems.SULFUR_HEART.get()),
+                "已醒来的 Boss 不应再消耗钥匙");
         helper.succeed();
     }
 
