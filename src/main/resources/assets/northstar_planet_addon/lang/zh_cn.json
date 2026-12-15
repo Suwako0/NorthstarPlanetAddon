@@ -710,6 +710,8 @@
   "tooltip.northstar_planet_addon.soul.source": "魂灵来源：%s",
   "tooltip.northstar_planet_addon.soul.slot": "可镶嵌于宇宙合金装备的魂灵插槽",
   "tooltip.northstar_planet_addon.soul.dormant": "魂灵之力尚未觉醒……",
+  "tooltip.northstar_planet_addon.soul.effect.sleeping_moon": "穿着时：攻击造成伤害会召来月之雨，10 秒内至多触发一次",
+  "tooltip.northstar_planet_addon.soul.effect.molten_core": "穿着时：该部位护甲损失耐久有 30% 概率召唤友方恶魔蛾（最多 2 只，单只存在 12 秒）",
   "northstar_planet_addon.ponder.shuttle_dock.header": "火箭加注接口",
   "northstar_planet_addon.ponder.shuttle_platform.header": "火箭装卸平台",
   "northstar_planet_addon.ponder.shared.dock_1": "加注接口既是着陆平台也是停靠锚点：火箭会落在它正上方。",

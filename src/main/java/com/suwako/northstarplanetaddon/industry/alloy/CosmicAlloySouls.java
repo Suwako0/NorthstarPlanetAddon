@@ -4,6 +4,8 @@ import com.suwako.northstarplanetaddon.industry.item.SoulItem;
 import com.suwako.northstarplanetaddon.industry.registry.ModComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
@@ -15,6 +17,11 @@ import net.minecraft.world.item.ItemStack;
  * {@link #soulOf(ItemStack)} 读取当前镶嵌的魂灵即可，不需要再碰 NBT 或方块实体。</p>
  */
 public final class CosmicAlloySouls {
+
+    /** 有魂灵插槽的四个护甲槽。 */
+    public static final EquipmentSlot[] ARMOR_SLOTS = {
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET
+    };
 
     private CosmicAlloySouls() {
     }
@@ -35,6 +42,25 @@ public final class CosmicAlloySouls {
     /** 装备的魂灵插槽是否已有魂灵。 */
     public static boolean hasSoul(ItemStack armor) {
         return !soulOf(armor).isEmpty();
+    }
+
+    /** 装备的魂灵插槽里是不是指定的那个魂灵。 */
+    public static boolean hasSoul(ItemStack armor, Item soulItem) {
+        return soulOf(armor).is(soulItem);
+    }
+
+    /**
+     * 实体当前<b>实际穿着</b>的宇宙合金装备里，是否有任意一件镶嵌了指定魂灵。
+     *
+     * <p>魂灵效果只在装备真正穿在身上时生效：背包里有魂灵装备不算。</p>
+     */
+    public static boolean wearsSoul(LivingEntity entity, Item soulItem) {
+        for (EquipmentSlot slot : ARMOR_SLOTS) {
+            if (hasSoul(entity.getItemBySlot(slot), soulItem)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

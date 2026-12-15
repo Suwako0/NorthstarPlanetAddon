@@ -109,7 +109,8 @@ public final class ModItems {
     // ================================================================== 魂灵（每个 BOSS 一个，镶嵌进宇宙合金装备的魂灵插槽）
     /** 梦眠月鹿 → 眠月魂灵。 */
     public static final DeferredItem<SoulItem> SLEEPING_MOON_SOUL = soul("sleeping_moon_soul",
-            "entity.northstar_planet_addon.lunar_deer");
+            "entity.northstar_planet_addon.lunar_deer",
+            "tooltip.northstar_planet_addon.soul.effect.sleeping_moon");
     /** 墨丘利 → 信使魂灵。 */
     public static final DeferredItem<SoulItem> MESSENGER_SOUL = soul("messenger_soul",
             "entity.northstar_planet_addon.mercurius");
@@ -121,7 +122,8 @@ public final class ModItems {
             "entity.northstar_planet_addon.blazing_sunfish_king");
     /** 熔核巨像·阿瑞斯 → 熔核魂灵。 */
     public static final DeferredItem<SoulItem> MOLTEN_CORE_SOUL = soul("molten_core_soul",
-            "entity.northstar_planet_addon.ares");
+            "entity.northstar_planet_addon.ares",
+            "tooltip.northstar_planet_addon.soul.effect.molten_core");
     /** 涅斐勒，云鲸 → 云鲸魂灵。 */
     public static final DeferredItem<SoulItem> CLOUD_WHALE_SOUL = soul("cloud_whale_soul",
             "entity.northstar_planet_addon.nephele");
@@ -174,5 +176,12 @@ public final class ModItems {
     private static DeferredItem<SoulItem> soul(String name, String bossTranslationKey) {
         return ITEMS.register(name, () -> new SoulItem(
                 new Item.Properties().stacksTo(1).rarity(Rarity.EPIC), bossTranslationKey));
+    }
+
+    private static DeferredItem<SoulItem> soul(String name, String bossTranslationKey,
+                                               String effectTranslationKey) {
+        return ITEMS.register(name, () -> new SoulItem(
+                new Item.Properties().stacksTo(1).rarity(Rarity.EPIC), bossTranslationKey,
+                effectTranslationKey));
     }
 }

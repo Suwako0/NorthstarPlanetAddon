@@ -3269,6 +3269,200 @@ public final class NorthstarPlanetAddonGameTests {
         helper.succeed();
     }
 
+    /**
+     * 眠月魂灵：只有穿戴着带眠月魂灵的宇宙合金装备时，玩家造成伤害才会召来月之雨；
+     * 同一玩家 10 秒（200 tick）内至多触发一次，月之雨只结算一次 7 点伤害。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 80)
+    public static void sleepingMoonSoulWornMoonRain(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var sleepingMoon = com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get();
+        var moltenCore = com.suwako.northstarplanetaddon.industry.registry.ModItems.MOLTEN_CORE_SOUL.get();
+        com.suwako.northstarplanetaddon.industry.soul.SleepingMoonSoulEffect.resetCooldowns();
+
+        // 目标 1：会被月之雨打中的铁傀儡（100 血，非亡灵，不受日光影响）
+        var golem = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.IRON_GOLEM,
+                new net.minecraft.world.phys.Vec3(8.5D, 3.0D, 7.5D));
+        // 目标 2：放在远处，给「没有穿着魂灵装备的玩家」当假目标
+        var golemFar = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.IRON_GOLEM,
+                new net.minecraft.world.phys.Vec3(4.5D, 3.0D, 12.5D));
+
+        var owner = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        var sleepingHelmet = new ItemStack(
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_HELMET.get());
+        com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.setSoul(sleepingHelmet, new ItemStack(sleepingMoon));
+        // 只放在背包里不算
+        owner.getInventory().setItem(0, sleepingHelmet.copy());
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.wearsSoul(owner, sleepingMoon),
+                "魂灵装备放在背包里不应生效");
+        owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, sleepingHelmet.copy());
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.wearsSoul(owner, sleepingMoon),
+                "穿戴着带眠月魂灵的宇宙合金头盔时必须生效");
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.wearsSoul(owner, moltenCore),
+                "别的魂灵不应被当成眠月魂灵");
+
+        // 连续造成两次伤害：10 秒冷却内只应触发一次月之雨
+        for (int i = 0; i < 2; i++) {
+            var source = level.damageSources().playerAttack(owner);
+            var container = new net.neoforged.neoforge.common.damagesource.DamageContainer(source, 5.0F);
+            com.suwako.northstarplanetaddon.industry.soul.CosmicAlloySoulEvents.onLivingDamagePost(
+                    new net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post(golem, container));
+        }
+
+        // 没穿魂灵装备的玩家造成伤害：不应触发（假目标保持满血）
+        var barePlayer = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        barePlayer.getInventory().setItem(0, sleepingHelmet.copy());
+        var bareSource = level.damageSources().playerAttack(barePlayer);
+        com.suwako.northstarplanetaddon.industry.soul.CosmicAlloySoulEvents.onLivingDamagePost(
+                new net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post(golemFar,
+                        new net.neoforged.neoforge.common.damagesource.DamageContainer(bareSource, 5.0F)));
+
+        helper.runAfterDelay(40, () -> {
+            helper.assertTrue(golem.isAlive(), "月之雨只应结算一次 7 点伤害，100 血铁傀儡不应死亡");
+            helper.assertTrue(Math.abs(golem.getHealth() - 93.0F) < 0.01F,
+                    "月之雨应只结算一次 7 点伤害（100→93），实际血量=" + golem.getHealth());
+            helper.assertTrue(Math.abs(golemFar.getHealth() - 100.0F) < 0.01F,
+                    "没有实际穿着眠月魂灵装备时不应触发月之雨，实际血量=" + golemFar.getHealth());
+            helper.succeed();
+        });
+    }
+
+    /**
+     * 熔核魂灵：友方恶魔蛾最多同时 2 只、标识为主人友方、只攻击敌对目标、寿命 12 秒（240 tick）。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 40)
+    public static void moltenCoreSoulSummonsAllyMoths(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var owner = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        // mock 玩家默认在 (0,0,0)：挪到测试现场
+        owner.setPos(net.minecraft.world.phys.Vec3.atCenterOf(
+                helper.absolutePos(new net.minecraft.core.BlockPos(8, 3, 8))));
+        var moltenCore = com.suwako.northstarplanetaddon.industry.registry.ModItems.MOLTEN_CORE_SOUL.get();
+        var sleepingMoon = com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get();
+
+        // 魂灵必须在对应部位上：胸甲带熔核，头盔带眠月
+        var chest = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_CHESTPLATE.get());
+        com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.setSoul(chest,
+                new ItemStack(moltenCore));
+        owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, chest.copy());
+        var helmet = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_HELMET.get());
+        com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.setSoul(helmet, new ItemStack(sleepingMoon));
+        owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helmet.copy());
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.hasSoul(
+                owner.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.CHEST), moltenCore),
+                "胸甲的熔核魂灵必须被识别");
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.hasSoul(
+                owner.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD), moltenCore),
+                "头盔上是眠月魂灵，不应被当作熔核魂灵");
+
+        // 敌对目标：僵尸（用于验证友方恶魔蛾的 canAttack 判定）
+        var zombie = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE,
+                new net.minecraft.world.phys.Vec3(3.5D, 3.0D, 3.5D));
+
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.soul.MoltenCoreSoulEffect
+                .trySummonAllyMoth(level, owner), "第 1 只友方恶魔蛾应召唤成功");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.soul.MoltenCoreSoulEffect
+                .trySummonAllyMoth(level, owner), "第 2 只友方恶魔蛾应召唤成功");
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.soul.MoltenCoreSoulEffect
+                .trySummonAllyMoth(level, owner), "已有 2 只时不应再召唤第 3 只");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.soul.MoltenCoreSoulEffect
+                        .countAllyMoths(level.getServer(), owner.getUUID()) == 2,
+                "同一主人的友方恶魔蛾存活数量必须为 2");
+
+        var moths = level.getEntities(com.suwako.northstarplanetaddon.mars.registry.ModEntities.DEMON_MOTH.get(),
+                moth -> owner.getUUID().equals(moth.getAllyOwnerUuid()));
+        helper.assertTrue(moths.size() == 2, "应能在世界里找到 2 只友方恶魔蛾，实际=" + moths.size());
+        for (var moth : moths) {
+            helper.assertTrue(moth.isAllySummoned(), "恶魔蛾必须标记为友方个体");
+            helper.assertTrue(moth.isSummoned(), "友方恶魔蛾同样不掉落、不给经验");
+            helper.assertTrue(moth.getAllyLifeTicks()
+                            == com.suwako.northstarplanetaddon.mars.entity.DemonMothEntity.ALLY_LIFETIME_TICKS,
+                    "寿命应从 240 tick（12 秒）开始倒数，实际=" + moth.getAllyLifeTicks());
+            helper.assertFalse(moth.canAttack(owner), "友方恶魔蛾不应把主人当攻击目标");
+            helper.assertTrue(moth.canAttack(zombie),
+                    "友方恶魔蛾应把敌对生物（僵尸）视为可攻击目标");
+            helper.assertFalse(moth.canAttack(owner, net.minecraft.world.entity.ai.targeting.TargetingConditions.DEFAULT),
+                    "原版幻翼的「扑玩家」索敌对友方恶魔蛾必须失效");
+        }
+        var firstMoth = moths.get(0);
+        helper.assertTrue(firstMoth.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING),
+                "友方恶魔蛾必须带发光效果，方便与野生 / 阿瑞斯召唤物区分");
+        float healthBefore = firstMoth.getHealth();
+        helper.assertFalse(firstMoth.hurt(level.damageSources().playerAttack(owner), 7.0F),
+                "友方恶魔蛾不应对玩家来源的伤害生效");
+        helper.assertTrue(Math.abs(firstMoth.getHealth() - healthBefore) < 1.0E-4F,
+                "玩家来源的伤害结算后友方恶魔蛾血量不应变化");
+        helper.assertTrue(firstMoth.hurt(level.damageSources().mobAttack(zombie), 2.0F),
+                "非玩家来源（其它生物）的伤害应正常生效");
+        helper.assertTrue(firstMoth.getHealth() < healthBefore,
+                "非玩家来源伤害后友方恶魔蛾应掉血");
+        // 手动驱动友方恶魔蛾的 tick：不依赖 GameTest 区块的实体 tick 是否开启（实机里自然每 tick 执行）
+        int lifeBeforeTick = firstMoth.getAllyLifeTicks();
+        firstMoth.tick();
+        helper.assertTrue(firstMoth.getAllyLifeTicks() == lifeBeforeTick - 1,
+                "友方恶魔蛾的 12 秒寿命应在服务端逐 tick 倒数，实际=" + firstMoth.getAllyLifeTicks());
+        // 没有主人被攻击时，自动索敌最近的敌对生物（僵尸）
+        for (int i = 0; i < 3 && firstMoth.getTarget() != zombie; i++) {
+            firstMoth.tick();
+        }
+        helper.assertTrue(firstMoth.getTarget() == zombie,
+                "没有主人被攻击时，友方恶魔蛾应正常索敌附近的敌对生物（僵尸），实际=" + firstMoth.getTarget());
+
+        // 模拟 PvP：一个不是敌对生物的其他玩家正在攻击主人（写入主人的 lastHurtByMob）
+        var pvpAttacker = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        pvpAttacker.setPos(owner.getX() + 1.0D, owner.getY(), owner.getZ() + 1.0D);
+        owner.setLastHurtByMob(pvpAttacker);
+        for (int i = 0; i < 5; i++) {
+            firstMoth.tick();
+        }
+        helper.assertTrue(firstMoth.getTarget() == pvpAttacker,
+                "主人被攻击时应优先转火攻击主人的玩家，而不是远处的敌对生物；实际=" + firstMoth.getTarget());
+        helper.assertTrue(firstMoth.canAttack(pvpAttacker),
+                "正在攻击主人的玩家必须成为友方恶魔蛾的合法目标");
+
+        // 不只是锁定：目标切换后必须真的俯冲攻击（验证原版幻翼的俯冲状态机已围绕新目标重启）
+        float pvpHealthBefore = pvpAttacker.getHealth();
+        for (int i = 0; i < 100 && pvpAttacker.getHealth() >= pvpHealthBefore; i++) {
+            firstMoth.tick();
+        }
+        helper.assertTrue(pvpAttacker.getHealth() < pvpHealthBefore,
+                "友方恶魔蛾应实际俯冲攻击正在攻击主人的玩家，而不是只把目标记在 getTarget() 上");
+
+        // 该玩家不再攻击主人：优先目标作废，友方恶魔蛾恢复索敌其它敌对目标（它本身始终是友方生物）
+        owner.setLastHurtByMob(null);
+        for (int i = 0; i < 5; i++) {
+            firstMoth.tick();
+        }
+        helper.assertTrue(firstMoth.getTarget() == zombie,
+                "优先目标作废后应恢复索敌其它敌对目标，实际=" + firstMoth.getTarget());
+
+        // 回归实际场景：本模组「雷羽雏鸟」——不是 Enemy、没有 setTarget，靠自定义连锁电击打玩家。
+        // 它的电击伤害源必须归因到雏鸟自身，否则玩家 getLastHurtByMob() 为空，友方恶魔蛾永远发现不了它。
+        var chick = helper.spawn(com.suwako.northstarplanetaddon.venus.registry.ModEntities.THUNDER_CHICK.get(),
+                new net.minecraft.world.phys.Vec3(6.5D, 3.5D, 6.5D));
+        helper.assertTrue(owner.hurt(chick.zapDamageSource(), 1.0F),
+                "测试前提：雷羽雏鸟的电击应能对主人造成伤害");
+        helper.assertTrue(owner.getLastHurtByMob() == chick,
+                "雷羽雏鸟的电击伤害必须归因到雏鸟本身，实际=" + owner.getLastHurtByMob());
+        for (int i = 0; i < 5; i++) {
+            firstMoth.tick();
+        }
+        helper.assertTrue(firstMoth.getTarget() == chick,
+                "雷羽雏鸟攻击主人时，友方恶魔蛾必须优先攻击它（而不是远处的敌对生物），实际="
+                        + firstMoth.getTarget());
+        helper.assertTrue(firstMoth.canAttack(chick),
+                "正在攻击主人的非敌对生物（雷羽雏鸟）必须是友方恶魔蛾的合法攻击目标");
+
+        // 雏鸟不再攻击主人：它不算敌对生物，优先目标作废后恢复索敌普通敌对目标
+        owner.setLastHurtByMob(null);
+        for (int i = 0; i < 5; i++) {
+            firstMoth.tick();
+        }
+        helper.assertTrue(firstMoth.getTarget() == zombie,
+                "雷羽雏鸟不再是优先目标后，友方恶魔蛾应恢复索敌其它敌对目标，实际=" + firstMoth.getTarget());
+        helper.succeed();
+    }
+
     private NorthstarPlanetAddonGameTests() {
     }
 }

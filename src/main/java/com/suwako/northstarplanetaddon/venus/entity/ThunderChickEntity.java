@@ -14,6 +14,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -579,11 +580,23 @@ public class ThunderChickEntity extends Mob implements GeoEntity {
             if (hit >= CHAIN_TARGETS) {
                 break;
             }
-            target.hurt(this.damageSources().lightningBolt(), ZAP_DAMAGE);
+            target.hurt(this.zapDamageSource(), ZAP_DAMAGE);
             target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, ZAP_SLOW_TICKS, ZAP_SLOW_AMPLIFIER));
             this.spawnChainSpark(level, target);
             hit++;
         }
+    }
+
+    /**
+     * 连锁电击的伤害源。
+     *
+     * <p>伤害类型仍然是 {@code LIGHTNING_BOLT}（云行者套装的雷击减伤按类型标签判定，必须保留），
+     * 但把<b>造成者归因到雏鸟本身</b>：原版 {@code damageSources().lightningBolt()} 不带任何实体，
+     * 受害者（玩家）的 {@code getLastHurtByMob()} 会是空的 —— 这样击杀归属、仇恨记忆，以及
+     * 魂灵召唤的友方恶魔蛾「优先攻击正在打主人的实体」都会找不到这只鸟。</p>
+     */
+    public DamageSource zapDamageSource() {
+        return this.damageSources().source(DamageTypes.LIGHTNING_BOLT, this);
     }
 
     /** 从自己身上到目标之间撒一串电火花：让「连锁」在自己的位置上读得出来。 */
