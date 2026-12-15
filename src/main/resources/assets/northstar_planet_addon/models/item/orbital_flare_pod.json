@@ -1,0 +1,189 @@
+{
+  "credit": "Northstar Planet Addon - orbital_flare_pod",
+  "texture_size": [16, 16],
+  "textures": {
+    "canopy": "northstar_planet_addon:item/orbital_flare_pod",
+    "particle": "northstar_planet_addon:item/orbital_flare_pod"
+  },
+  "elements": [
+    {
+      "name": "canopy_top",
+      "from": [2, 14, 2],
+      "to": [14, 16, 14],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 4], "texture": "#canopy" },
+        "east": { "uv": [0, 0, 4, 4], "texture": "#canopy" },
+        "south": { "uv": [0, 0, 4, 4], "texture": "#canopy" },
+        "west": { "uv": [0, 0, 4, 4], "texture": "#canopy" },
+        "up": { "uv": [0, 0, 4, 4], "texture": "#canopy" },
+        "down": { "uv": [4, 0, 8, 4], "texture": "#canopy" }
+      }
+    },
+    {
+      "name": "canopy_mid",
+      "from": [3.5, 12.5, 3.5],
+      "to": [12.5, 14, 12.5],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 4], "texture": "#canopy" },
+        "east": { "uv": [0, 0, 4, 4], "texture": "#canopy" },
+        "south": { "uv": [0, 0, 4, 4], "texture": "#canopy" },
+        "west": { "uv": [0, 0, 4, 4], "texture": "#canopy" },
+        "up": { "uv": [0, 0, 4, 4], "texture": "#canopy" },
+        "down": { "uv": [4, 0, 8, 4], "texture": "#canopy" }
+      }
+    },
+    {
+      "name": "canopy_rim",
+      "from": [5, 11.5, 5],
+      "to": [11, 12.5, 11],
+      "faces": {
+        "north": { "uv": [8, 0, 12, 4], "texture": "#canopy" },
+        "east": { "uv": [8, 0, 12, 4], "texture": "#canopy" },
+        "south": { "uv": [8, 0, 12, 4], "texture": "#canopy" },
+        "west": { "uv": [8, 0, 12, 4], "texture": "#canopy" },
+        "up": { "uv": [8, 0, 12, 4], "texture": "#canopy" },
+        "down": { "uv": [8, 4, 12, 8], "texture": "#canopy" }
+      }
+    },
+    {
+      "name": "cord_nw",
+      "from": [2.5, 8, 2.5],
+      "to": [3.5, 11.5, 3.5],
+      "faces": {
+        "north": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "east": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "south": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "west": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "up": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "down": { "uv": [12, 0, 16, 4], "texture": "#canopy" }
+      }
+    },
+    {
+      "name": "cord_ne",
+      "from": [12.5, 8, 2.5],
+      "to": [13.5, 11.5, 3.5],
+      "faces": {
+        "north": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "east": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "south": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "west": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "up": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "down": { "uv": [12, 0, 16, 4], "texture": "#canopy" }
+      }
+    },
+    {
+      "name": "cord_sw",
+      "from": [2.5, 8, 12.5],
+      "to": [3.5, 11.5, 13.5],
+      "faces": {
+        "north": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "east": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "south": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "west": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "up": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "down": { "uv": [12, 0, 16, 4], "texture": "#canopy" }
+      }
+    },
+    {
+      "name": "cord_se",
+      "from": [12.5, 8, 12.5],
+      "to": [13.5, 11.5, 13.5],
+      "faces": {
+        "north": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "east": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "south": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "west": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "up": { "uv": [12, 0, 16, 4], "texture": "#canopy" },
+        "down": { "uv": [12, 0, 16, 4], "texture": "#canopy" }
+      }
+    },
+    {
+      "name": "lantern_rim_top",
+      "from": [4.5, 8, 4.5],
+      "to": [11.5, 9, 11.5],
+      "faces": {
+        "north": { "uv": [8, 0, 12, 4], "texture": "#canopy" },
+        "east": { "uv": [8, 0, 12, 4], "texture": "#canopy" },
+        "south": { "uv": [8, 0, 12, 4], "texture": "#canopy" },
+        "west": { "uv": [8, 0, 12, 4], "texture": "#canopy" },
+        "up": { "uv": [8, 0, 12, 4], "texture": "#canopy" },
+        "down": { "uv": [8, 4, 12, 8], "texture": "#canopy" }
+      }
+    },
+    {
+      "name": "lantern_body",
+      "from": [5, 4, 5],
+      "to": [11, 8, 11],
+      "faces": {
+        "north": { "uv": [0, 4, 4, 8], "texture": "#canopy" },
+        "east": { "uv": [0, 4, 4, 8], "texture": "#canopy" },
+        "south": { "uv": [0, 4, 4, 8], "texture": "#canopy" },
+        "west": { "uv": [0, 4, 4, 8], "texture": "#canopy" },
+        "up": { "uv": [4, 4, 8, 8], "texture": "#canopy" },
+        "down": { "uv": [4, 4, 8, 8], "texture": "#canopy" }
+      }
+    },
+    {
+      "name": "lantern_rim_bottom",
+      "from": [4.5, 3, 4.5],
+      "to": [11.5, 4, 11.5],
+      "faces": {
+        "north": { "uv": [8, 4, 12, 8], "texture": "#canopy" },
+        "east": { "uv": [8, 4, 12, 8], "texture": "#canopy" },
+        "south": { "uv": [8, 4, 12, 8], "texture": "#canopy" },
+        "west": { "uv": [8, 4, 12, 8], "texture": "#canopy" },
+        "up": { "uv": [8, 4, 12, 8], "texture": "#canopy" },
+        "down": { "uv": [8, 4, 12, 8], "texture": "#canopy" }
+      }
+    },
+    {
+      "name": "tassel",
+      "from": [7, 1, 7],
+      "to": [9, 3, 9],
+      "faces": {
+        "north": { "uv": [12, 4, 16, 8], "texture": "#canopy" },
+        "east": { "uv": [12, 4, 16, 8], "texture": "#canopy" },
+        "south": { "uv": [12, 4, 16, 8], "texture": "#canopy" },
+        "west": { "uv": [12, 4, 16, 8], "texture": "#canopy" },
+        "up": { "uv": [12, 4, 16, 8], "texture": "#canopy" },
+        "down": { "uv": [12, 4, 16, 8], "texture": "#canopy" }
+      }
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [75, 45, 0],
+      "translation": [0, 2.5, 0],
+      "scale": [0.375, 0.375, 0.375]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [75, 45, 0],
+      "translation": [0, 2.5, 0],
+      "scale": [0.375, 0.375, 0.375]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, 45, 0],
+      "translation": [0, 0, 0],
+      "scale": [0.4, 0.4, 0.4]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, 225, 0],
+      "translation": [0, 0, 0],
+      "scale": [0.4, 0.4, 0.4]
+    },
+    "ground": {
+      "translation": [0, 2, 0],
+      "scale": [0.25, 0.25, 0.25]
+    },
+    "gui": {
+      "rotation": [30, 225, 0],
+      "translation": [0, 0, 0],
+      "scale": [0.625, 0.625, 0.625]
+    },
+    "fixed": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 0, 0],
+      "scale": [0.5, 0.5, 0.5]
+    }
+  }
+}

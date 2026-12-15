@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "key": {
+    "R": {
+      "item": "minecraft:redstone_torch"
+    },
+    "S": {
+      "item": "northstar_planet_addon:sulfur_crystal"
+    },
+    "G": {
+      "item": "minecraft:spyglass"
+    },
+    "P": {
+      "item": "northstar_planet_addon:pre_civilization_alloy"
+    },
+    "M": {
+      "item": "create:precision_mechanism"
+    }
+  },
+  "pattern": [
+    " R ",
+    "SGS",
+    "PMP"
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:orbital_designator"
+  }
+}

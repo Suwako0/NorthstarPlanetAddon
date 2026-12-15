@@ -17,6 +17,7 @@
       "id": "tacz:bullet_void_ignore_armor",
       "required": false
     },
-    "#minecraft:is_projectile"
+    "#minecraft:is_projectile",
+    "northstar_planet_addon:orbital_sentry_bullet"
   ]
 }

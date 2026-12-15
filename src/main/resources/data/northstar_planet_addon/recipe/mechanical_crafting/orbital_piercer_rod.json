@@ -1,0 +1,40 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "C": {
+      "item": "northstar_planet_addon:cosmic_alloy_ingot"
+    },
+    "W": {
+      "item": "northstar:tungsten_sheet"
+    },
+    "A": {
+      "item": "northstar_planet_addon:acid_proof_alloy_plate"
+    },
+    "M": {
+      "item": "create:precision_mechanism"
+    },
+    "L": {
+      "item": "northstar_planet_addon:lunar_silicate_residue"
+    },
+    "K": {
+      "tag": "northstar_planet_addon:orbital_rod_cores"
+    },
+    "T": {
+      "item": "northstar:titanium_ingot"
+    }
+  },
+  "pattern": [
+    " C ",
+    "WCW",
+    "AMA",
+    "LKL",
+    "T T"
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:orbital_piercer_rod"
+  },
+  "show_notification": false
+}

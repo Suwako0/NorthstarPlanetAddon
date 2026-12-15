@@ -8,6 +8,7 @@ import com.suwako.northstarplanetaddon.venus.registry.ModEffects;
 import com.suwako.northstarplanetaddon.venus.world.AcidMonsoonManager;
 import com.suwako.northstarplanetaddon.venus.world.VenusSafeLanding;
 import com.suwako.northstarplanetaddon.venus.world.VenusWorldState;
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -457,6 +458,10 @@ public final class PlayerEvents {
     private static boolean isAcidExposed(Player player) {
         Level level = player.level();
         if (!AcidMonsoonManager.isAcidRaining(level)) {
+            return false;
+        }
+        // 轨道应急庇护舱的庇护场：挡下酸雨腐蚀与酸蚀伤害
+        if (OrbitalShelterField.protects(player, OrbitalShelterField.Protection.ACID_RAIN)) {
             return false;
         }
         return level.canSeeSky(player.blockPosition());

@@ -98,6 +98,39 @@ public final class AcidMonsoonManager {
         return PhosphorosConfig.ENABLE_ACID_RAIN.get() && isActive(level);
     }
 
+    /**
+     * 立刻结束一场进行中的硫酸季风（轨道气象干预弹等外部干预用）。
+     *
+     * <p>与自然结束走同一口径：清空 {@code monsoonEnd}、把自然掷骰的最早时间推到
+     * 「现在 + 强制冷却 + 配置的间隔天数」，并广播「无季风」状态、通知玩家。</p>
+     *
+     * @return 是否确实终止了一场进行中的季风；不在金星维度或当前没有季风时返回 {@code false}
+     */
+    public static boolean stop(ServerLevel level) {
+        if (!isVenusDimension(level)) {
+            return false;
+        }
+        MinecraftServer server = level.getServer();
+        ServerLevel surface = surfaceLevel(server);
+        ServerLevel clouds = cloudsLevel(server);
+        ServerLevel reference = surface != null ? surface : clouds;
+        if (reference == null) {
+            return false;
+        }
+        VenusWorldState state = VenusWorldState.get(reference);
+        long now = reference.getGameTime();
+        if (state.monsoonEndGameTime() <= now) {
+            return false;
+        }
+        state.setMonsoonEndGameTime(0L);
+        long configured = Math.max(1, PhosphorosConfig.MONSOON_INTERVAL_DAYS.get()) * TICKS_PER_DAY;
+        state.setNextMonsoonRollGameTime(now + COOLDOWN_TICKS + configured);
+        broadcast(surface, clouds, false, 0);
+        announce(surface, clouds, false);
+        VenusModule.LOGGER.info("[venus] 硫酸季风被提前终止（外部干预）");
+        return true;
+    }
+
     @Nullable
     public static ServerLevel surfaceLevel(MinecraftServer server) {
         return server.getLevel(VENUS_SURFACE_KEY);

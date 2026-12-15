@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": { "item": "minecraft:packed_ice" },
+    "C": { "item": "minecraft:copper_ingot" },
+    "R": { "item": "minecraft:redstone" },
+    "T": { "item": "northstar:titanium_ingot" }
+  },
+  "pattern": [
+    "ICI",
+    "RCR",
+    "TIT"
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:orbital_weather_rod"
+  }
+}

@@ -37,6 +37,19 @@ public final class ModTabs {
                         output.accept(ModItems.TITANIUM_CENTRIFUGE.get());
                         output.accept(ModItems.PURE_MINER.get());
 
+                        // 轨道发射系统
+                        output.accept(ModItems.ORBITAL_SILO.get());
+                        output.accept(ModItems.ORBITAL_SILO_WALL.get());
+                        output.accept(ModItems.ORBITAL_PIERCER_ROD.get());
+                        output.accept(ModItems.ORBITAL_FLARE_POD.get());
+                        output.accept(ModItems.ORBITAL_CLUSTER_MISSILE.get());
+                        output.accept(ModItems.ORBITAL_SHELTER_POD.get());
+                        output.accept(ModItems.ORBITAL_SUPPLY_POD.get());
+                        output.accept(ModItems.ORBITAL_WEATHER_ROD.get());
+        output.accept(ModItems.ORBITAL_SCANNER_POD.get());
+        output.accept(ModItems.ORBITAL_SENTRY_GUN.get());
+        output.accept(ModItems.ORBITAL_DESIGNATOR.get());
+
                         // 材料
                         output.accept(ModItems.COSMIC_ALLOY_BLOCK.get());
                         output.accept(ModItems.COSMIC_ALLOY_INGOT.get());

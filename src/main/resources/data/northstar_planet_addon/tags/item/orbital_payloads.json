@@ -1,0 +1,12 @@
+{
+  "values": [
+    "northstar_planet_addon:orbital_piercer_rod",
+    "northstar_planet_addon:orbital_flare_pod",
+    "northstar_planet_addon:orbital_cluster_missile",
+    "northstar_planet_addon:orbital_shelter_pod",
+    "northstar_planet_addon:orbital_supply_pod",
+    "northstar_planet_addon:orbital_weather_rod",
+    "northstar_planet_addon:orbital_scanner_pod",
+    "northstar_planet_addon:orbital_sentry_gun"
+  ]
+}

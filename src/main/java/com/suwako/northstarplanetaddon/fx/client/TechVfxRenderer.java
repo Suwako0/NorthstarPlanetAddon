@@ -93,6 +93,12 @@ public final class TechVfxRenderer {
                 case ACID_WAVE_ARC -> renderAcidWaveArc(poseStack, vc, inst, progress);
                 case ACID_NEEDLE_RAY -> renderAcidNeedleRay(poseStack, vc, inst, progress);
                 case ACID_BURST -> renderAcidBurst(poseStack, vc, inst, progress);
+                case PHOSPHOROS_CONE_TELEGRAPH -> renderPhosphorosConeTelegraph(poseStack, vc, inst, progress);
+                case PHOSPHOROS_BEAM_TELEGRAPH -> renderPhosphorosBeamTelegraph(poseStack, vc, inst, progress);
+                case PHOSPHOROS_STAR_LANCE -> renderPhosphorosStarLance(poseStack, vc, inst, progress);
+                case PHOSPHOROS_ACID_POOL -> renderPhosphorosAcidPool(poseStack, vc, inst, progress);
+                case PHOSPHOROS_ASTROLABE_DOMAIN -> renderPhosphorosAstrolabeDomain(poseStack, vc, inst, progress);
+                case PHOSPHOROS_NOVA_FLARE -> renderPhosphorosNovaFlare(poseStack, vc, inst, progress);
             }
             poseStack.popPose();
         }
@@ -1947,6 +1953,598 @@ public final class TechVfxRenderer {
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------ 28. 启明星圣骸 · 精准扇形/多向通道预警星幕
+
+    /**
+     * paramA = 中心朝向 Yaw（度，0 朝 +Z）, paramB = 精确伤害半径, paramC = 扇形张角（度）
+     */
+    private static void renderPhosphorosConeTelegraph(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float yawDeg = inst.paramA;
+        float radius = Math.max(1.5F, inst.paramB);
+        float arcDeg = Mth.clamp(inst.paramC > 5.0F ? inst.paramC : 90.0F, 12.0F, 350.0F);
+        float fadeIn = Mth.clamp(t * 5.0F, 0.0F, 1.0F);
+        float urgency = t > 0.72F ? (0.85F + 0.15F * Mth.sin(t * Mth.TWO_PI * 10.0F)) : (0.78F + 0.22F * Mth.sin(t * Mth.TWO_PI * 4.0F));
+        float alpha = fadeIn * urgency;
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        float halfRad = (float) Math.toRadians(arcDeg * 0.5F);
+        int segs = Mth.clamp((int) (arcDeg / 4.5F), 10, 44);
+
+        ps.pushPose();
+        ps.mulPose(Axis.YP.rotationDegrees(-yawDeg));
+        Matrix4f m = ps.last().pose();
+
+        // 1. 静态外轮廓精确伤害范围底面（清晰半透明警戒区）
+        float fillAlpha = fadeIn * (0.14F + 0.18F * t);
+        for (int i = 0; i < segs; i++) {
+            float a0 = Mth.lerp(i / (float) segs, -halfRad, halfRad);
+            float a1 = Mth.lerp((i + 1) / (float) segs, -halfRad, halfRad);
+            putQuad(m, vc,
+                    0.0F, 0.05F, 0.0F,
+                    Mth.sin(a0) * radius, 0.05F, Mth.cos(a0) * radius,
+                    Mth.sin(a1) * radius, 0.05F, Mth.cos(a1) * radius,
+                    0.0F, 0.05F, 0.0F,
+                    primary, fillAlpha);
+        }
+
+        // 2. 随前摇进度 0→1 从圆心推进到外缘的充能波浪填充（直观读取出手瞬间）
+        float fillR = radius * Mth.clamp(t * 1.04F, 0.05F, 1.0F);
+        float waveBand = Math.max(0.55F, radius * 0.12F);
+        float waveIn = Math.max(0.08F, fillR - waveBand);
+        for (int i = 0; i < segs; i++) {
+            float a0 = Mth.lerp(i / (float) segs, -halfRad, halfRad);
+            float a1 = Mth.lerp((i + 1) / (float) segs, -halfRad, halfRad);
+            float s0 = Mth.sin(a0), c0 = Mth.cos(a0);
+            float s1 = Mth.sin(a1), c1 = Mth.cos(a1);
+            // 已充能高亮底面
+            putQuad(m, vc,
+                    0.0F, 0.07F, 0.0F,
+                    s0 * fillR, 0.07F, c0 * fillR,
+                    s1 * fillR, 0.07F, c1 * fillR,
+                    0.0F, 0.07F, 0.0F,
+                    accent, fadeIn * (0.16F + 0.22F * t));
+            // 推进前缘炽白亮弧
+            putQuad(m, vc,
+                    s0 * waveIn, 0.11F, c0 * waveIn,
+                    s0 * fillR, 0.11F, c0 * fillR,
+                    s1 * fillR, 0.11F, c1 * fillR,
+                    s1 * waveIn, 0.11F, c1 * waveIn,
+                    0xF8FFFF, alpha * 0.90F);
+        }
+
+        // 3. 外缘精确伤害边界双光带 + 立体透明边界光幕（起伏地形也能一眼看清）
+        float borderW = Mth.clamp(radius * 0.042F, 0.18F, 0.45F);
+        float wallH = Mth.clamp(radius * 0.08F, 0.55F, 1.15F) * (0.65F + 0.35F * t);
+        for (int i = 0; i < segs; i++) {
+            float a0 = Mth.lerp(i / (float) segs, -halfRad, halfRad);
+            float a1 = Mth.lerp((i + 1) / (float) segs, -halfRad, halfRad);
+            float s0 = Mth.sin(a0), c0 = Mth.cos(a0);
+            float s1 = Mth.sin(a1), c1 = Mth.cos(a1);
+            putQuad(m, vc,
+                    s0 * (radius - borderW), 0.13F, c0 * (radius - borderW),
+                    s0 * (radius + 0.05F), 0.13F, c0 * (radius + 0.05F),
+                    s1 * (radius + 0.05F), 0.13F, c1 * (radius + 0.05F),
+                    s1 * (radius - borderW), 0.13F, c1 * (radius - borderW),
+                    accent, alpha * 0.96F);
+            // 竖直半透明边界幕
+            int pr = (primary >> 16) & 0xFF, pg = (primary >> 8) & 0xFF, pb = primary & 0xFF;
+            int aBot = Mth.clamp(Math.round(alpha * 0.48F * 255.0F), 0, 255);
+            vc.addVertex(m, s0 * radius, 0.08F, c0 * radius).setColor(pr, pg, pb, aBot);
+            vc.addVertex(m, s1 * radius, 0.08F, c1 * radius).setColor(pr, pg, pb, aBot);
+            vc.addVertex(m, s1 * radius, 0.08F + wallH, c1 * radius).setColor(pr, pg, pb, 0);
+            vc.addVertex(m, s0 * radius, 0.08F + wallH, c0 * radius).setColor(pr, pg, pb, 0);
+        }
+
+        // 4. 双侧精确夹角激光边界轨 + 端角菱形标柱
+        float railHalfW = Mth.clamp(radius * 0.016F, 0.09F, 0.22F);
+        for (int side = -1; side <= 1; side += 2) {
+            float ang = side * halfRad;
+            float ex = Mth.sin(ang) * radius;
+            float ez = Mth.cos(ang) * radius;
+            drawLineBarXZ(m, vc, 0.14F, 0.0F, 0.0F, ex, ez, railHalfW, accent, alpha * 0.95F);
+            drawLineBarXZ(m, vc, 0.16F, 0.0F, 0.0F, ex, ez, railHalfW * 0.42F, 0xF8FFFF, alpha * 0.92F);
+            drawDiamondPrism3D(m, vc, ex, 0.55F, ez, 0.24F, 0.65F, accent, 0xF8FFFF, alpha * 0.90F);
+        }
+
+        // 5. 沿中心轴向前流动的 3 道圣殿推进箭头（>>>）
+        float chevHalfW = Math.min(radius * 0.16F, 1.35F);
+        for (int k = 0; k < 3; k++) {
+            float f = ((k / 3.0F) + t * 1.15F) % 1.0F;
+            float dist = Mth.lerp(f, radius * 0.16F, radius * 0.92F);
+            float back = Math.max(0.45F, dist - chevHalfW * 0.85F);
+            float chevAlpha = alpha * Mth.sin(f * Mth.PI) * 0.88F;
+            drawLineBarXZ(m, vc, 0.15F, -chevHalfW, back, 0.0F, dist, 0.09F, primary, chevAlpha);
+            drawLineBarXZ(m, vc, 0.15F, chevHalfW, back, 0.0F, dist, 0.09F, primary, chevAlpha);
+        }
+
+        ps.popPose();
+    }
+
+    // ------------------------------------------------------------------ 29. 启明星圣骸 · 3D 射线精准通道预警
+
+    /**
+     * paramA = dx, paramB = dy, paramC = dz（起点至终点向量）
+     */
+    private static void renderPhosphorosBeamTelegraph(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float dx = inst.paramA, dy = inst.paramB, dz = inst.paramC;
+        float len = Mth.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 0.1F) {
+            return;
+        }
+        float fadeIn = Mth.clamp(t * 5.0F, 0.0F, 1.0F);
+        float flash = t > 0.72F ? (0.85F + 0.15F * Mth.sin(t * Mth.TWO_PI * 12.0F)) : 0.85F;
+        float alpha = fadeIn * flash;
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+
+        float nx = dx / len, ny = dy / len, nz = dz / len;
+        ps.pushPose();
+        Quaternionf rot = ny < -0.9995F
+                ? new Quaternionf().rotationX(Mth.PI)
+                : new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), new Vector3f(nx, ny, nz));
+        ps.mulPose(rot);
+        Matrix4f m = ps.last().pose();
+
+        // 射线命中半宽视觉通道（宽 26 格激光按 1.35 格半宽，较短酸晶针按 0.55 格）
+        float laneHalfW = len > 18.0F ? 1.35F : 0.55F;
+
+        // 1. 中心锁定瞄准光束（随蓄力由宽淡收紧为炽亮准星线）
+        float coreR = Mth.lerp(t, laneHalfW * 0.26F, 0.085F);
+        drawCylinder(m, vc, 0.0F, len, coreR * 1.9F, 8, primary, alpha * (0.28F + 0.42F * t), alpha * (0.24F + 0.36F * t));
+        drawCylinder(m, vc, 0.0F, len, coreR, 6, 0xF8FFFF, alpha * (0.45F + 0.50F * t), alpha * (0.40F + 0.45F * t));
+
+        // 2. 双侧精确命中宽度边界光轨 + 十字警戒带
+        float railR = 0.055F;
+        for (int side = -1; side <= 1; side += 2) {
+            float ox = side * laneHalfW;
+            putQuad(m, vc,
+                    ox - railR, 0.0F, 0.0F,
+                    ox + railR, 0.0F, 0.0F,
+                    ox + railR, len, 0.0F,
+                    ox - railR, len, 0.0F,
+                    accent, alpha * 0.86F);
+            putQuad(m, vc,
+                    0.0F, 0.0F, ox - railR,
+                    0.0F, 0.0F, ox + railR,
+                    0.0F, len, ox + railR,
+                    0.0F, len, ox - railR,
+                    accent, alpha * 0.55F);
+        }
+        // 半透明通道填充片
+        putQuad(m, vc,
+                -laneHalfW, 0.0F, 0.0F,
+                laneHalfW, 0.0F, 0.0F,
+                laneHalfW, len, 0.0F,
+                -laneHalfW, len, 0.0F,
+                primary, alpha * (0.09F + 0.12F * t));
+
+        // 3. 沿程旋转菱形锁定门（随前摇向中心收紧）
+        int gates = Mth.clamp((int) (len / 4.2F), 3, 7);
+        for (int i = 0; i < gates; i++) {
+            float gy = ((i + 0.5F) / gates) * len;
+            float gateR = Mth.lerp(t, laneHalfW * 1.12F, laneHalfW * 0.58F);
+            float spin = (i % 2 == 0 ? 1.0F : -1.0F) * t * Mth.TWO_PI * 0.85F + i * 0.6F;
+            drawPolygonFrame(m, vc, gy, gateR, 0.085F, 4, spin, (i % 2 == 0) ? accent : primary, alpha * 0.82F);
+        }
+
+        // 4. 发射端星盘准星
+        drawPhosphorosStarXZ(m, vc, 0.15F, laneHalfW * (1.25F - 0.35F * t), t * 4.5F, accent, 0xF8FFFF, alpha * 0.92F);
+        ps.popPose();
+    }
+
+    // ------------------------------------------------------------------ 30. 启明星圣骸 · P3 启明星环圣枪光束
+
+    /**
+     * paramA = dx, paramB = dy, paramC = dz（起点至终点向量）
+     */
+    private static void renderPhosphorosStarLance(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float dx = inst.paramA, dy = inst.paramB, dz = inst.paramC;
+        float len = Mth.sqrt(dx * dx + dy * dy + dz * dz);
+        if (len < 0.1F) {
+            return;
+        }
+        // 爆发瞬亮 + 强劲持续 + 干脆收束
+        float env = t < 0.12F ? (0.45F + 0.55F * (t / 0.12F)) : (1.0F - (t - 0.12F) / 0.88F);
+        float alpha = Mth.clamp(env * (1.15F - 0.25F * t), 0.0F, 1.0F);
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int coreCol = inst.primaryColor;
+        int goldCol = inst.secondaryColor;
+        float nx = dx / len, ny = dy / len, nz = dz / len;
+        ps.pushPose();
+        Quaternionf rot = ny < -0.9995F
+                ? new Quaternionf().rotationX(Mth.PI)
+                : new Quaternionf().rotationTo(new Vector3f(0.0F, 1.0F, 0.0F), new Vector3f(nx, ny, nz));
+        ps.mulPose(rot);
+        Matrix4f m = ps.last().pose();
+
+        // 1. 三层圣枪棱晶光束（外层耀金护鞘 + 中层青白高能棱柱 + 内核炽白星芯）
+        float swell = 1.0F + 0.28F * Mth.sin(Mth.clamp(t * 2.5F, 0.0F, 1.0F) * Mth.PI);
+        float shrink = 1.0F - 0.42F * t;
+        drawCylinder(m, vc, 0.0F, len, 0.72F * swell * shrink, 8, goldCol, alpha * 0.34F, alpha * 0.42F);
+        drawCylinder(m, vc, 0.0F, len, 0.40F * swell * shrink, 8, coreCol, alpha * 0.86F, alpha * 0.90F);
+        drawCylinder(m, vc, 0.0F, len, 0.18F * swell * shrink, 6, 0xF8FFFF, alpha * 0.98F, alpha * 0.98F);
+
+        // 2. 双螺旋耀金流光缎带
+        int segs = Mth.clamp((int) (len * 1.3F), 10, 24);
+        float helixR = (0.68F + 0.35F * t) * shrink;
+        float ribW = 0.12F * shrink;
+        for (int s = 0; s < 2; s++) {
+            int col = (s == 0) ? goldCol : coreCol;
+            float phase = s * Mth.PI + t * 11.0F;
+            for (int i = 0; i < segs; i++) {
+                float u0 = i / (float) segs, u1 = (i + 1) / (float) segs;
+                float y0 = u0 * len, y1 = u1 * len;
+                float a0 = phase + u0 * Mth.TWO_PI * 2.6F;
+                float a1 = phase + u1 * Mth.TWO_PI * 2.6F;
+                putQuad(m, vc,
+                        Mth.cos(a0) * (helixR - ribW), y0, Mth.sin(a0) * (helixR - ribW),
+                        Mth.cos(a0) * (helixR + ribW), y0, Mth.sin(a0) * (helixR + ribW),
+                        Mth.cos(a1) * (helixR + ribW), y1, Mth.sin(a1) * (helixR + ribW),
+                        Mth.cos(a1) * (helixR - ribW), y1, Mth.sin(a1) * (helixR - ribW),
+                        col, alpha * 0.84F);
+            }
+        }
+
+        // 3. 沿枪身高速膨胀的 5 枚八芒启明星环
+        for (int i = 0; i < 5; i++) {
+            float frac = 0.10F + i * 0.20F;
+            float ry = frac * len;
+            float rr = (0.85F + 1.15F * t) * (1.05F - 0.08F * i);
+            float spin = (i % 2 == 0 ? 1.0F : -1.0F) * (t * 6.5F + i);
+            drawPhosphorosStarXZ(m, vc, ry, rr, spin, (i % 2 == 0) ? goldCol : coreCol, 0xF8FFFF, alpha * 0.88F);
+            drawRing(m, vc, ry, Math.max(0.05F, rr * 0.86F - 0.10F), rr * 0.86F, 24, goldCol, alpha * 0.72F);
+        }
+
+        // 4. 发射口与命中终点双圣殿星爆
+        float burstR = (1.15F + 1.45F * t) * alpha;
+        drawStar3D(m, vc, 0.0F, 0.15F, 0.0F, burstR * 1.15F, burstR * 0.26F, goldCol, alpha * 0.96F);
+        drawStar3D(m, vc, 0.0F, 0.15F, 0.0F, burstR * 0.72F, burstR * 0.18F, 0xF8FFFF, alpha * 0.98F);
+        drawStar3D(m, vc, 0.0F, len, 0.0F, burstR * 1.45F, burstR * 0.30F, coreCol, alpha * 0.96F);
+        drawStar3D(m, vc, 0.0F, len, 0.0F, burstR * 0.85F, burstR * 0.22F, 0xF8FFFF, alpha * 0.98F);
+
+        ps.popPose();
+    }
+
+    // ------------------------------------------------------------------ 31. 启明星圣骸 · P2 沸腾炼金反应酸池
+
+    /**
+     * paramA = 精确酸池半径（3.5）, paramB = 模式（<0.5 预警倒计时；>=0.5 沸腾激活期）, paramC = 雾幕高度
+     */
+    private static void renderPhosphorosAcidPool(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float radius = Math.max(1.0F, inst.paramA);
+        boolean active = inst.paramB >= 0.5F;
+        float height = inst.paramC > 0.1F ? inst.paramC : 1.6F;
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f m = ps.last().pose();
+
+        if (!active) {
+            // 预警模式：清晰八角古铜酸液边界 + 收缩倒计时环 + 警戒柱
+            float fadeIn = Mth.clamp(t * 4.5F, 0.0F, 1.0F);
+            float pulse = 0.76F + 0.24F * Mth.sin(t * Mth.TWO_PI * 6.0F);
+            float alpha = fadeIn * pulse;
+            // 外边界精确八角炼金框 + 圆形警戒边界
+            drawRing(m, vc, 0.08F, Math.max(0.05F, radius - 0.22F), radius, 32, primary, alpha * 0.96F);
+            drawPolygonFrame(m, vc, 0.11F, radius * 1.03F, 0.14F, 8, t * 0.8F, accent, alpha * 0.92F);
+            // 随前摇填充的底盘警戒区
+            drawRing(m, vc, 0.05F, 0.0F, radius * 0.96F, 28, primary, fadeIn * (0.14F + 0.26F * t * t));
+            // 向圆心收缩的倒计时亮环
+            float shrinkR = Mth.lerp(t, radius * 0.96F, 0.18F);
+            drawRing(m, vc, 0.13F, Math.max(0.02F, shrinkR - 0.16F), shrinkR, 28, 0xF4FFD6, fadeIn * 0.92F);
+            // 四方位警戒竖柱与星标
+            for (int i = 0; i < 4; i++) {
+                float ang = i * Mth.HALF_PI + t * 0.6F;
+                float px = Mth.cos(ang) * radius;
+                float pz = Mth.sin(ang) * radius;
+                drawDiamondPrism3D(m, vc, px, 0.65F + 0.25F * t, pz, 0.18F, 0.55F, accent, 0xF4FFD6, alpha * 0.90F);
+            }
+            return;
+        }
+
+        // 沸腾激活模式：持续 5 秒明确展示 3.5 格危险边界 + 沸腾酸液池 + 上升酸泡
+        float fadeIn = Mth.clamp(t * 10.0F, 0.0F, 1.0F);
+        float fadeOut = t > 0.88F ? Mth.clamp((1.0F - t) / 0.12F, 0.0F, 1.0F) : 1.0F;
+        float alpha = fadeIn * fadeOut;
+        if (alpha <= 0.015F) {
+            return;
+        }
+        float phase = t * Mth.TWO_PI * 7.5F;
+
+        // 1. 精确 3.5 格伤害外边界：外侧古铜机械警戒圈 + 内侧起伏腐蚀酸环
+        drawRing(m, vc, 0.10F, Math.max(0.05F, radius - 0.18F), radius + 0.04F, 36, accent, alpha * 0.95F);
+        drawAcidCausticRingXZ(m, vc, 0.12F, radius - 0.16F, 0.14F, 10, 0.24F, phase, primary, alpha * 0.92F);
+
+        // 2. 沸腾酸液半透明底池 + 缓慢旋转的炼金六芒反应符文
+        drawRing(m, vc, 0.06F, 0.0F, radius * 0.95F, 32, primary, alpha * (0.24F + 0.06F * Mth.sin(phase)));
+        drawPolygonFrame(m, vc, 0.09F, radius * 0.68F, 0.11F, 6, phase * 0.12F, accent, alpha * 0.72F);
+        drawPolygonFrame(m, vc, 0.09F, radius * 0.68F, 0.11F, 6, -phase * 0.12F + Mth.PI / 6.0F, 0xF4FFD6, alpha * 0.60F);
+
+        // 3. 周边升腾半透明酸雾围栏（0.8 格高，明确标识池边）
+        drawCylinder(m, vc, 0.06F, height * 0.52F, radius, 24, primary, alpha * 0.34F, 0.0F);
+
+        // 4. 池内循环上浮破裂的 6 枚 3D 沸腾酸泡
+        for (int i = 0; i < 6; i++) {
+            float cycle = (t * 4.5F + i / 6.0F) % 1.0F;
+            float ang = i * (Mth.TWO_PI / 6.0F) + (float) Math.floor(t * 4.5F + i / 6.0F) * 1.1F;
+            float dist = radius * (0.22F + 0.56F * ((i * 37 % 10) / 10.0F));
+            float by = 0.15F + cycle * height * 0.85F;
+            float br = (0.18F + 0.24F * Mth.sin(cycle * Mth.PI));
+            drawAcidBubble3D(m, vc, Mth.cos(ang) * dist, by, Mth.sin(ang) * dist,
+                    br, primary, 0xF4FFD6, alpha * (1.0F - cycle * 0.65F) * 0.88F);
+        }
+    }
+
+    // ------------------------------------------------------------------ 32. 启明星圣骸 · 圣殿星盘领域与全向大招范围预警
+
+    /**
+     * paramA = 精确伤害/领域半径, paramB = 中央圣殿光柱高度, paramC = 风格（0=蚀金星盘, 1=启明圣环, 2=NOVA_CAST全向大招精准边界）
+     */
+    private static void renderPhosphorosAstrolabeDomain(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float radius = Math.max(1.5F, inst.paramA);
+        float columnH = inst.paramB;
+        boolean isNova = inst.paramC >= 1.5F;
+        float fadeIn = Mth.clamp(t * 5.0F, 0.0F, 1.0F);
+        float fadeOut = isNova ? 1.0F : (t > 0.82F ? Mth.clamp((1.0F - t) / 0.18F, 0.0F, 1.0F) : 1.0F);
+        float alpha = fadeIn * fadeOut;
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        float spin = t * Mth.TWO_PI * (isNova ? 1.4F : 0.75F);
+        Matrix4f m = ps.last().pose();
+
+        // 1. 精确外边界双光环 + 16 刻度星盘标尺 + 外边界半透明光幕（NOVA_CAST 让 36 格内玩家清晰看见危险边界）
+        float outerBand = Mth.clamp(radius * 0.032F, 0.18F, 0.85F);
+        float outerPulse = isNova ? (0.80F + 0.20F * Mth.sin(t * Mth.TWO_PI * 10.0F)) : 0.90F;
+        drawRing(m, vc, 0.10F, Math.max(0.05F, radius - outerBand), radius, 56, accent, alpha * 0.94F * outerPulse);
+        drawSegmentedRing(m, vc, 0.14F, Math.max(0.05F, radius - outerBand * 1.9F), radius - outerBand * 1.15F,
+                16, 0.62F, spin * 0.4F, primary, alpha * 0.88F);
+        for (int i = 0; i < 16; i++) {
+            float ang = spin * 0.25F + i * (Mth.TWO_PI / 16.0F);
+            boolean major = (i % 2 == 0);
+            drawRadialBar(m, vc, 0.13F, radius * (major ? 0.88F : 0.93F), radius * 1.03F,
+                    major ? 0.12F : 0.07F, ang, major ? 0xF8FFFF : accent, alpha * 0.86F);
+        }
+        if (isNova) {
+            // 外边界垂直透明警戒光墙（高 2.8 格，让远处一眼识别是否在大招覆盖区）
+            drawCylinder(m, vc, 0.06F, 2.8F * (0.55F + 0.45F * t), radius, 48, primary,
+                    alpha * (0.22F + 0.22F * t), 0.0F);
+            // 随 3s 蓄力进度 0→1 从中心向外扩散至精确外边界的倒计时毁灭环！
+            float progR = Mth.lerp(t, 1.2F, radius);
+            float progBand = Math.max(0.55F, radius * 0.045F);
+            drawRing(m, vc, 0.16F, Math.max(0.05F, progR - progBand), progR, 48, 0xF8FFFF, alpha * 0.92F);
+            drawRing(m, vc, 0.06F, 0.0F, progR, 40, primary, alpha * (0.07F + 0.11F * t));
+        }
+
+        // 2. Boss 脚下中心八芒启明星星盘（即使大招半径 36 格，中心星盘也保持 5.5~8.5 格的精致圣殿比例）
+        float coreAstrolabeR = Math.min(radius * 0.86F, isNova ? 8.8F : radius * 0.86F);
+        drawPhosphorosStarXZ(m, vc, 0.15F, coreAstrolabeR, spin, accent, 0xF8FFFF, alpha * 0.94F);
+        drawPhosphorosStarXZ(m, vc, 0.12F, coreAstrolabeR * 0.72F, -spin * 1.35F + Mth.PI / 8.0F, primary, accent, alpha * 0.82F);
+        drawPolygonFrame(m, vc, 0.13F, coreAstrolabeR * 0.96F, 0.16F, 8, -spin * 0.7F, accent, alpha * 0.88F);
+
+        // 3. 三轴立体旋转浑天仪光环（环绕 Boss 蓄力）
+        float armillaryR = Math.min(radius * 0.58F, isNova ? 6.2F : radius * 0.65F);
+        for (int i = 0; i < 2; i++) {
+            ps.pushPose();
+            ps.translate(0.0F, 2.8F + (isNova ? t * 1.6F : 0.35F * Mth.sin(spin)), 0.0F);
+            ps.mulPose(Axis.YP.rotationDegrees((i == 0 ? 1.0F : -1.0F) * t * (isNova ? 260.0F : 110.0F)));
+            ps.mulPose(Axis.XP.rotationDegrees(i == 0 ? 34.0F : -34.0F));
+            drawRing(ps.last().pose(), vc, 0.0F, armillaryR - 0.16F, armillaryR, 32,
+                    (i == 0) ? accent : primary, alpha * 0.78F);
+            ps.popPose();
+        }
+
+        // 4. 中央圣殿光柱与 8 枚升腾棱晶碎片
+        if (columnH > 0.2F) {
+            float colR = Mth.clamp(coreAstrolabeR * 0.22F, 0.55F, 2.2F) * (isNova ? (0.65F + 0.55F * t) : 1.0F);
+            drawCylinder(m, vc, 0.05F, columnH, colR * 1.45F, 12, primary, alpha * (isNova ? (0.24F + 0.32F * t) : 0.26F), 0.02F);
+            drawCylinder(m, vc, 0.05F, columnH * 1.08F, colR * 0.58F, 8, 0xF8FFFF, alpha * (isNova ? (0.36F + 0.45F * t) : 0.34F), 0.04F);
+            for (int i = 0; i < 8; i++) {
+                float cycle = (t * 1.6F + i / 8.0F) % 1.0F;
+                float ang = i * (Mth.TWO_PI / 8.0F) + spin * 0.6F;
+                float pr = coreAstrolabeR * (0.85F - 0.35F * cycle);
+                float py = 0.4F + cycle * Math.min(columnH * 0.75F, 7.5F);
+                drawDiamondPrism3D(m, vc, Mth.cos(ang) * pr, py, Mth.sin(ang) * pr,
+                        0.20F, 0.62F, (i % 2 == 0) ? accent : primary, 0xF8FFFF, alpha * Mth.sin(cycle * Mth.PI) * 0.90F);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ 33. 启明星圣骸 · 全向终极耀斑绽放
+
+    /**
+     * paramA = 最大冲击波半径（大招 36.0）, paramB = 贯天圣殿光柱高度, paramC = 阶段（1/2/3）
+     */
+    private static void renderPhosphorosNovaFlare(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float maxR = Math.max(4.0F, inst.paramA);
+        float pillarH = inst.paramB > 0.5F ? inst.paramB : 24.0F;
+        float ease = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+        float curR = Mth.lerp(ease, 1.4F, maxR);
+        float alpha = (1.0F - t) * (1.0F - t * 0.22F);
+        if (alpha <= 0.015F) {
+            return;
+        }
+
+        int primary = inst.primaryColor;
+        int accent = inst.secondaryColor;
+        Matrix4f baseM = ps.last().pose();
+
+        // 1. 高速扫过精确最大半径的双层耀斑冲击墙
+        float bandW = Math.max(0.85F, maxR * 0.095F * (1.0F - t * 0.45F));
+        float wallH = Mth.clamp(maxR * 0.14F, 1.6F, 4.8F) * (1.0F - t * 0.45F);
+        drawRing(baseM, vc, 0.12F, Math.max(0.08F, curR - bandW), curR, 56, primary, alpha * 0.88F);
+        drawRing(baseM, vc, 0.18F, Math.max(0.08F, curR - bandW * 0.32F), curR + 0.12F, 56, 0xF8FFFF, alpha * 0.96F);
+        drawCylinder(baseM, vc, 0.08F, wallH, curR, 44, accent, alpha * 0.52F, 0.0F);
+        drawCylinder(baseM, vc, 0.08F, wallH * 0.62F, curR * 0.84F, 36, primary, alpha * 0.40F, 0.0F);
+
+        // 2. 地面八芒启明圣殿大星芒（沿冲击波一同扩张旋转）
+        drawPhosphorosStarXZ(baseM, vc, 0.20F, curR * 0.88F, t * 1.6F, accent, 0xF8FFFF, alpha * 0.92F);
+        drawPhosphorosStarXZ(baseM, vc, 0.16F, curR * 0.62F, -t * 2.2F + Mth.PI / 8.0F, primary, accent, alpha * 0.84F);
+
+        // 3. 三轴立体浑天仪爆裂光环（极具辨识度的圣骸标志！）
+        float armR = Math.min(curR * 0.65F, 16.0F);
+        float[][] tilts = {{28.0F, 0.0F}, {-32.0F, 45.0F}, {62.0F, -35.0F}};
+        for (int i = 0; i < 3; i++) {
+            ps.pushPose();
+            ps.translate(0.0F, 2.6F + ease * 2.8F, 0.0F);
+            ps.mulPose(Axis.YP.rotationDegrees((i % 2 == 0 ? 1.0F : -1.0F) * t * 180.0F + i * 55.0F));
+            ps.mulPose(Axis.XP.rotationDegrees(tilts[i][0]));
+            ps.mulPose(Axis.ZP.rotationDegrees(tilts[i][1]));
+            float rRing = armR * (1.0F - i * 0.16F);
+            drawRing(ps.last().pose(), vc, 0.0F, Math.max(0.1F, rRing - 0.34F), rRing, 36,
+                    (i == 0) ? 0xF8FFFF : ((i == 1) ? accent : primary), alpha * 0.82F);
+            ps.popPose();
+        }
+
+        // 4. 贯天圣殿光柱 + 双螺旋耀金光带
+        float env = t < 0.15F ? (t / 0.15F) : (1.0F - (t - 0.15F) / 0.85F);
+        float easeEnv = env * env;
+        float colR = Mth.clamp(maxR * 0.10F, 0.9F, 3.4F) * (0.75F + 0.55F * ease) * (1.0F - 0.45F * t);
+        float curH = pillarH * (0.45F + 0.55F * ease);
+        drawCylinder(baseM, vc, 0.0F, curH, colR * 1.45F, 16, primary, 0.44F * easeEnv, 0.04F * easeEnv);
+        drawCylinder(baseM, vc, 0.0F, curH * 1.06F, colR * 0.78F, 12, accent, 0.80F * easeEnv, 0.14F * easeEnv);
+        drawCylinder(baseM, vc, 0.0F, curH * 1.10F, colR * 0.36F, 8, 0xF8FFFF, 0.96F * easeEnv, 0.16F * easeEnv);
+
+        int helixSegs = 14;
+        float ribW = Math.max(0.16F, colR * 0.24F);
+        for (int s = 0; s < 2; s++) {
+            int col = (s == 0) ? accent : primary;
+            float phase = s * Mth.PI + t * Mth.TWO_PI * 2.2F;
+            for (int i = 0; i < helixSegs; i++) {
+                float u0 = i / (float) helixSegs, u1 = (i + 1) / (float) helixSegs;
+                float y0 = u0 * curH, y1 = u1 * curH;
+                float hr0 = colR * (1.65F - 0.45F * u0);
+                float hr1 = colR * (1.65F - 0.45F * u1);
+                float a0 = phase + u0 * Mth.TWO_PI * 1.8F;
+                float a1 = phase + u1 * Mth.TWO_PI * 1.8F;
+                putQuad(baseM, vc,
+                        Mth.cos(a0) * hr0, y0 - ribW, Mth.sin(a0) * hr0,
+                        Mth.cos(a0) * hr0, y0 + ribW, Mth.sin(a0) * hr0,
+                        Mth.cos(a1) * hr1, y1 + ribW, Mth.sin(a1) * hr1,
+                        Mth.cos(a1) * hr1, y1 - ribW, Mth.sin(a1) * hr1,
+                        col, 0.76F * easeEnv * (1.0F - u0 * 0.65F));
+            }
+        }
+
+        // 5. 12 枚向外上方疾飞的 3D 圣瓷棱晶
+        for (int i = 0; i < 12; i++) {
+            float ang = i * (Mth.TWO_PI / 12.0F) + t * 0.55F;
+            float dist = curR * (0.42F + 0.44F * ((i % 3) / 2.0F));
+            float py = 0.8F + ease * (2.6F + (i % 4) * 1.6F);
+            drawDiamondPrism3D(baseM, vc, Mth.cos(ang) * dist, py, Mth.sin(ang) * dist,
+                    0.34F * (1.0F - t * 0.35F), 1.15F * (1.0F - t * 0.30F),
+                    (i % 2 == 0) ? primary : accent, 0xF8FFFF, alpha * 0.90F);
+        }
+    }
+
+    // ------------------------------------------------------------------ 公共启明星圣盘与菱晶原语（供阿佛洛狄忒渲染层复用）
+
+    /**
+     * 在水平 XZ 平面绘制一枚锐利的八芒启明星盘（4 主长芒 + 4 副短芒 + 镂空核心环）。
+     */
+    public static void drawPhosphorosStarXZ(Matrix4f m, VertexConsumer vc, float y,
+                                            float outerR, float rotOffset,
+                                            int primaryRgb, int coreRgb, float alpha) {
+        if (alpha <= 0.01F || outerR <= 0.04F) {
+            return;
+        }
+        float innerR = outerR * 0.28F;
+        drawRing(m, vc, y, innerR * 0.72F, innerR, 20, primaryRgb, alpha * 0.90F);
+        for (int i = 0; i < 8; i++) {
+            boolean major = (i % 2 == 0);
+            float ang = rotOffset + i * (Mth.TWO_PI / 8.0F);
+            float tipR = major ? outerR : outerR * 0.66F;
+            float halfW = outerR * (major ? 0.085F : 0.062F);
+            float dx = Mth.cos(ang), dz = Mth.sin(ang);
+            float px = -dz * halfW, pz = dx * halfW;
+            float midR = innerR * 1.12F;
+            putQuad(m, vc,
+                    dx * (innerR * 0.85F), y, dz * (innerR * 0.85F),
+                    dx * midR + px, y, dz * midR + pz,
+                    dx * tipR, y, dz * tipR,
+                    dx * midR - px, y, dz * midR - pz,
+                    primaryRgb, alpha * (major ? 0.92F : 0.76F));
+            if (major) {
+                float cHalf = halfW * 0.45F;
+                float cpx = -dz * cHalf, cpz = dx * cHalf;
+                putQuad(m, vc,
+                        dx * (innerR * 0.90F), y + 0.015F, dz * (innerR * 0.90F),
+                        dx * midR + cpx, y + 0.015F, dz * midR + cpz,
+                        dx * (tipR * 0.82F), y + 0.015F, dz * (tipR * 0.82F),
+                        dx * midR - cpx, y + 0.015F, dz * midR - cpz,
+                        coreRgb, alpha * 0.95F);
+            }
+        }
+    }
+
+    /**
+     * 在垂直 XY 平面绘制一枚锐利的八芒启明星盘（适用于阿佛洛狄忒冠冕、胸核、掌心施法阵与背部星环）。
+     */
+    public static void drawPhosphorosStarXY(Matrix4f m, VertexConsumer vc,
+                                            float cx, float cy, float cz,
+                                            float outerR, float rotZ,
+                                            int primaryRgb, int coreRgb, float alpha) {
+        if (alpha <= 0.01F || outerR <= 0.04F) {
+            return;
+        }
+        float innerR = outerR * 0.28F;
+        drawRingXY(m, vc, cx, cy, cz, innerR * 0.72F, innerR, 20, primaryRgb, alpha * 0.90F);
+        for (int i = 0; i < 8; i++) {
+            boolean major = (i % 2 == 0);
+            float ang = rotZ + i * (Mth.TWO_PI / 8.0F);
+            float tipR = major ? outerR : outerR * 0.66F;
+            float halfW = outerR * (major ? 0.088F : 0.064F);
+            float dx = Mth.cos(ang), dy = Mth.sin(ang);
+            float px = -dy * halfW, py = dx * halfW;
+            float midR = innerR * 1.12F;
+            putQuad(m, vc,
+                    cx + dx * (innerR * 0.85F), cy + dy * (innerR * 0.85F), cz,
+                    cx + dx * midR + px, cy + dy * midR + py, cz,
+                    cx + dx * tipR, cy + dy * tipR, cz,
+                    cx + dx * midR - px, cy + dy * midR - py, cz,
+                    primaryRgb, alpha * (major ? 0.92F : 0.76F));
+            if (major) {
+                float cHalf = halfW * 0.45F;
+                float cpx = -dy * cHalf, cpy = dx * cHalf;
+                putQuad(m, vc,
+                        cx + dx * (innerR * 0.90F), cy + dy * (innerR * 0.90F), cz - 0.01F,
+                        cx + dx * midR + cpx, cy + dy * midR + cpy, cz - 0.01F,
+                        cx + dx * (tipR * 0.82F), cy + dy * (tipR * 0.82F), cz - 0.01F,
+                        cx + dx * midR - cpx, cy + dy * midR - cpy, cz - 0.01F,
+                        coreRgb, alpha * 0.96F);
+            }
+        }
+    }
+
+    /**
+     * 在局部空间绘制一枚立体 3D 菱形圣瓷棱晶（上下双尖四棱锥 + 内核亮芯，任意视角均锐利发光）。
+     */
+    public static void drawDiamondPrism3D(Matrix4f m, VertexConsumer vc,
+                                          float cx, float cy, float cz,
+                                          float halfW, float halfH,
+                                          int outerRgb, int coreRgb, float alpha) {
+        if (alpha <= 0.01F || halfW <= 0.01F || halfH <= 0.02F) {
+            return;
+        }
+        // XY 菱形
+        putQuad(m, vc, cx, cy + halfH, cz, cx + halfW, cy, cz, cx, cy - halfH, cz, cx - halfW, cy, cz, outerRgb, alpha * 0.88F);
+        // ZY 菱形
+        putQuad(m, vc, cx, cy + halfH, cz, cx, cy, cz + halfW, cx, cy - halfH, cz, cx, cy, cz - halfW, outerRgb, alpha * 0.88F);
+        // 内核白亮芯
+        float cw = halfW * 0.48F, ch = halfH * 0.56F;
+        putQuad(m, vc, cx, cy + ch, cz, cx + cw, cy, cz, cx, cy - ch, cz, cx - cw, cy, cz, coreRgb, alpha * 0.96F);
+        putQuad(m, vc, cx, cy + ch, cz, cx, cy, cz + cw, cx, cy - ch, cz, cx, cy, cz - cw, coreRgb, alpha * 0.96F);
     }
 
     // ------------------------------------------------------------------ 公共紫绿酸液几何绘制原语（可供阿佛洛狄忒渲染层复用）

@@ -44,6 +44,23 @@ public final class PhosphorosConfig {
     public static final ModConfigSpec.IntValue OVERLOAD_WINDOW_TICKS;
     public static final ModConfigSpec.DoubleValue OVERLOAD_PLATE_BONUS;
 
+    // ------------------------------------------------------------------ orbital cycle (Venus bosses)
+    public static final ModConfigSpec.IntValue ORBITAL_COMBAT_MIN_TICKS;
+    public static final ModConfigSpec.IntValue ORBITAL_COMBAT_MAX_TICKS;
+    public static final ModConfigSpec.IntValue ORBITAL_RECOVER_MAX_TICKS;
+    public static final ModConfigSpec.DoubleValue ORBITAL_RECOVER_HEAL_RATIO_PER_SECOND;
+    public static final ModConfigSpec.DoubleValue ORBITAL_FALLBACK_INTERRUPT_HP_RATIO;
+    public static final ModConfigSpec.IntValue ORBITAL_VULNERABLE_TICKS;
+    public static final ModConfigSpec.IntValue ORBITAL_VULNERABLE_STUN_TICKS;
+    public static final ModConfigSpec.IntValue ORBITAL_FALLBACK_VULNERABLE_TICKS;
+    public static final ModConfigSpec.IntValue ORBITAL_NOVA_WINDUP_TICKS;
+    public static final ModConfigSpec.DoubleValue ORBITAL_COMBAT_DAMAGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue ORBITAL_RECOVERING_DAMAGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue ORBITAL_VULNERABLE_DAMAGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue ORBITAL_NOVA_CAST_DAMAGE_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue ORBITAL_DEFAULT_NOVA_DAMAGE;
+    public static final ModConfigSpec.DoubleValue ORBITAL_APHRODITE_P3_NOVA_DAMAGE;
+
     // ------------------------------------------------------------------ world
     public static final ModConfigSpec.BooleanValue ENABLE_ACID_RAIN;
     public static final ModConfigSpec.IntValue CLOUD_VOID_Y;
@@ -115,6 +132,39 @@ public final class PhosphorosConfig {
                 .defineInRange("overloadWindowTicks", 80, 0, 2400);
         OVERLOAD_PLATE_BONUS = b.comment("过载期间护甲板受伤加成")
                 .defineInRange("overloadPlateBonus", 1.5D, 1.0D, 10.0D);
+        b.pop();
+
+        b.comment("金星 Boss 轨道四态循环（COMBAT / RECOVERING / VULNERABLE / NOVA_CAST）").push("orbital");
+        ORBITAL_COMBAT_MIN_TICKS = b.comment("COMBAT 态最短持续时长（tick，默认 22s）")
+                .defineInRange("combatMinTicks", 440, 40, 2400);
+        ORBITAL_COMBAT_MAX_TICKS = b.comment("COMBAT 态最长持续时长（tick，默认 28s）")
+                .defineInRange("combatMaxTicks", 560, 40, 3600);
+        ORBITAL_RECOVER_MAX_TICKS = b.comment("RECOVERING 落地回血最长持续时长（tick，默认 10s）")
+                .defineInRange("recoverMaxTicks", 200, 40, 1200);
+        ORBITAL_RECOVER_HEAL_RATIO_PER_SECOND = b.comment("RECOVERING 态每 20 tick 回复最大生命值的比例（默认 1.5%）")
+                .defineInRange("recoverHealRatioPerSecond", 0.015D, 0.0D, 0.25D);
+        ORBITAL_FALLBACK_INTERRUPT_HP_RATIO = b.comment("无弹头硬打兜底打断所需累计折算伤害占最大生命值比例（默认 8%）")
+                .defineInRange("fallbackInterruptHpRatio", 0.08D, 0.01D, 0.50D);
+        ORBITAL_VULNERABLE_TICKS = b.comment("轨道弹头打断后的 VULNERABLE 输出窗口总时长（tick，默认 8s）")
+                .defineInRange("vulnerableTicks", 160, 20, 600);
+        ORBITAL_VULNERABLE_STUN_TICKS = b.comment("轨道弹头打断后的前期硬直时长（tick，默认 2.5s）")
+                .defineInRange("vulnerableStunTicks", 50, 0, 300);
+        ORBITAL_FALLBACK_VULNERABLE_TICKS = b.comment("无弹头硬打打断后的减半 VULNERABLE 窗口时长（tick，默认 4s）")
+                .defineInRange("fallbackVulnerableTicks", 80, 20, 400);
+        ORBITAL_NOVA_WINDUP_TICKS = b.comment("NOVA_CAST 全向大招蓄力前摇（tick，默认 3s）")
+                .defineInRange("novaWindupTicks", 60, 20, 200);
+        ORBITAL_COMBAT_DAMAGE_MULTIPLIER = b.comment("COMBAT 态受伤倍率（默认 0.30 = 70% 减伤）")
+                .defineInRange("combatDamageMultiplier", 0.30D, 0.05D, 2.0D);
+        ORBITAL_RECOVERING_DAMAGE_MULTIPLIER = b.comment("RECOVERING 态受伤倍率（默认 0.20 = 80% 减伤）")
+                .defineInRange("recoveringDamageMultiplier", 0.20D, 0.05D, 2.0D);
+        ORBITAL_VULNERABLE_DAMAGE_MULTIPLIER = b.comment("VULNERABLE 破防输出窗口受伤倍率（默认 1.50）")
+                .defineInRange("vulnerableDamageMultiplier", 1.50D, 0.50D, 5.0D);
+        ORBITAL_NOVA_CAST_DAMAGE_MULTIPLIER = b.comment("NOVA_CAST 蓄力期受伤倍率（默认 0.50）")
+                .defineInRange("novaCastDamageMultiplier", 0.50D, 0.05D, 2.0D);
+        ORBITAL_DEFAULT_NOVA_DAMAGE = b.comment("金星 Boss 全向大招默认穿透伤害（默认 24.0）")
+                .defineInRange("defaultNovaDamage", 24.0D, 4.0D, 200.0D);
+        ORBITAL_APHRODITE_P3_NOVA_DAMAGE = b.comment("阿佛洛狄忒 P3《启明耀斑》穿透伤害（默认 30.0）")
+                .defineInRange("aphroditeP3NovaDamage", 30.0D, 4.0D, 200.0D);
         b.pop();
 
         b.comment("第 9 章 云海维度与硫酸季风").push("world");

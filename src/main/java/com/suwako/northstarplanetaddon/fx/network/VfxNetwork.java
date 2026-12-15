@@ -265,6 +265,58 @@ public final class VfxNetwork {
                 x, y, z, radius, pillarHeight, 0.0F, duration, primaryColor, accentColor, shakeIntensity, shakeRadius));
     }
 
+    /** 启明星圣骸 · 精准扇形/射线通道预警（外边界弧 + 双侧激光边界轨 + 随前摇推进的扇形充能填色 + 前进箭头刻度）。 */
+    public static void phosphorosConeTelegraph(ServerLevel level, double x, double y, double z,
+                                               float yawDeg, float radius, float arcDeg, int duration,
+                                               int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_PHOSPHOROS_CONE_TELEGRAPH,
+                x, y, z, yawDeg, radius, arcDeg, duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 启明星圣骸 · 3D 激光射线精准通道预警（双侧命中边界轨 + 沿程菱形瞄准门 + 随前摇收紧的炽白中心准线）。 */
+    public static void phosphorosBeamTelegraph(ServerLevel level, double startX, double startY, double startZ,
+                                               double endX, double endY, double endZ, int duration,
+                                               int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_PHOSPHOROS_BEAM_TELEGRAPH,
+                startX, startY, startZ,
+                (float) (endX - startX), (float) (endY - startY), (float) (endZ - startZ),
+                duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 启明星圣骸 · P3 启明星环圣枪光束（白青星核枪体 + 沿程旋转八芒星环 + 双螺旋耀金流光带 + 首尾星芒绽放）。 */
+    public static void phosphorosStarLance(ServerLevel level, double startX, double startY, double startZ,
+                                           double endX, double endY, double endZ, int duration,
+                                           int coreColor, int goldColor, float shakeIntensity) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_PHOSPHOROS_STAR_LANCE,
+                startX, startY, startZ,
+                (float) (endX - startX), (float) (endY - startY), (float) (endZ - startZ),
+                duration, coreColor, goldColor, shakeIntensity, 30.0F));
+    }
+
+    /** 启明星圣骸 · P2 沸腾炼金酸池（mode=0 预警倒计时收圈；mode=1 持续 5s 明确半径边界与沸腾酸液光池）。 */
+    public static void phosphorosAcidPool(ServerLevel level, double x, double y, double z,
+                                          float radius, float mode, float height, int duration,
+                                          int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_PHOSPHOROS_ACID_POOL,
+                x, y, z, radius, mode, height, duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 启明星圣骸 · 圣殿星盘领域/全向大招精准范围预警（精确伤害半径边界光幕 + 倒计时收扩进度环 + 八芒星盘与三轴浑天仪）。 */
+    public static void phosphorosAstrolabeDomain(ServerLevel level, double x, double y, double z,
+                                                 float radius, float columnHeight, float style, int duration,
+                                                 int primaryColor, int accentColor) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_PHOSPHOROS_ASTROLABE_DOMAIN,
+                x, y, z, radius, columnHeight, style, duration, primaryColor, accentColor, 0.0F, 0.0F));
+    }
+
+    /** 启明星圣骸 · 全向大招/转阶段终极耀斑（贯天圣殿光柱 + 三轴浑天仪爆环 + 八芒星瓣冲击墙 + 12 枚升腾棱晶）。 */
+    public static void phosphorosNovaFlare(ServerLevel level, double x, double y, double z,
+                                           float maxRadius, float pillarHeight, float phase, int duration,
+                                           int primaryColor, int accentColor, float shakeIntensity, float shakeRadius) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_PHOSPHOROS_NOVA_FLARE,
+                x, y, z, maxRadius, pillarHeight, phase, duration, primaryColor, accentColor, shakeIntensity, shakeRadius));
+    }
+
     /** force 通道远距粒子分发（避免 32 格 Boss 战粒子被原版裁剪）。 */
     public static void forceParticles(ServerLevel level, ParticleOptions option,
                                       double x, double y, double z,

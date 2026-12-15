@@ -7,6 +7,7 @@ import com.suwako.northstarplanetaddon.mars.registry.ModEffects;
 import com.suwako.northstarplanetaddon.mars.registry.ModItems;
 import com.suwako.northstarplanetaddon.mars.registry.ModTags;
 import com.suwako.northstarplanetaddon.mars.world.Sandstorm;
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
@@ -67,6 +68,10 @@ public final class PlayerEvents {
             return;
         }
         if (ArmorEvents.wearsFullSet(player)) {
+            return;
+        }
+        // 轨道应急庇护舱的庇护场：挡下沙尘暴的装备磨损
+        if (OrbitalShelterField.protects(player, OrbitalShelterField.Protection.SANDSTORM)) {
             return;
         }
         if (!player.level().canSeeSky(player.blockPosition())) {

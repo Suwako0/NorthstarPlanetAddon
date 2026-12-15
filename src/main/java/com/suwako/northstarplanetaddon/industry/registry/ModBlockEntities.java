@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.industry.registry;
 
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
+import com.suwako.northstarplanetaddon.industry.blockentity.OrbitalSiloBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.PureMinerBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.RocketLoadingPlatformBlockEntity;
@@ -58,6 +59,13 @@ public final class ModBlockEntities {
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PureMinerBlockEntity>> PURE_MINER =
             BLOCK_ENTITY_TYPES.register("pure_miner", () -> BlockEntityType.Builder
                     .of(PureMinerBlockEntity::new, ModBlocks.PURE_MINER.get())
+                    .build(null));
+
+    // ================================================================== 轨道发射线
+
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<OrbitalSiloBlockEntity>> ORBITAL_SILO =
+            BLOCK_ENTITY_TYPES.register("orbital_silo", () -> BlockEntityType.Builder
+                    .of(OrbitalSiloBlockEntity::new, ModBlocks.ORBITAL_SILO.get())
                     .build(null));
 
     private ModBlockEntities() {

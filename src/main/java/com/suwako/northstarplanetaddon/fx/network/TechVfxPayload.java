@@ -52,6 +52,12 @@ public record TechVfxPayload(
     public static final byte KIND_ACID_WAVE_ARC = 25;
     public static final byte KIND_ACID_NEEDLE_RAY = 26;
     public static final byte KIND_ACID_BURST = 27;
+    public static final byte KIND_PHOSPHOROS_CONE_TELEGRAPH = 28;
+    public static final byte KIND_PHOSPHOROS_BEAM_TELEGRAPH = 29;
+    public static final byte KIND_PHOSPHOROS_STAR_LANCE = 30;
+    public static final byte KIND_PHOSPHOROS_ACID_POOL = 31;
+    public static final byte KIND_PHOSPHOROS_ASTROLABE_DOMAIN = 32;
+    public static final byte KIND_PHOSPHOROS_NOVA_FLARE = 33;
 
     public static final CustomPacketPayload.Type<TechVfxPayload> TYPE =
             new CustomPacketPayload.Type<>(

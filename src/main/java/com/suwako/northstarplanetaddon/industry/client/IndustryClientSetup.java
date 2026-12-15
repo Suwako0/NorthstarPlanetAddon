@@ -2,6 +2,8 @@ package com.suwako.northstarplanetaddon.industry.client;
 
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
 import com.suwako.northstarplanetaddon.industry.client.ponder.IndustryPonderPlugin;
+import com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalPiercerRenderer;
+import com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalSiloRenderer;
 import com.suwako.northstarplanetaddon.industry.client.renderer.PureMinerRenderer;
 import com.suwako.northstarplanetaddon.industry.client.renderer.TitaniumCentrifugeRenderer;
 import com.suwako.northstarplanetaddon.industry.client.renderer.VacuumPumpRenderer;
@@ -9,9 +11,11 @@ import com.suwako.northstarplanetaddon.industry.client.screen.PureMinerScreen;
 import com.suwako.northstarplanetaddon.industry.client.screen.RefuelingDockScreen;
 import com.suwako.northstarplanetaddon.industry.client.screen.RocketLoadingPlatformScreen;
 import com.suwako.northstarplanetaddon.industry.client.screen.ShuttleControllerScreen;
+import com.suwako.northstarplanetaddon.industry.client.screen.SoulSlotScreen;
 import com.suwako.northstarplanetaddon.industry.client.screen.TitaniumCentrifugeScreen;
 import com.suwako.northstarplanetaddon.industry.client.screen.VacuumPumpScreen;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
+import com.suwako.northstarplanetaddon.industry.registry.ModEntities;
 import com.suwako.northstarplanetaddon.industry.registry.ModMenus;
 import net.createmod.ponder.foundation.PonderIndex;
 import net.neoforged.api.distmarker.Dist;
@@ -58,6 +62,7 @@ public final class IndustryClientSetup {
         event.register(PureMinerRenderer.DRILL_MODEL);
         event.register(VacuumPumpRenderer.ROTOR_MODEL);
         event.register(TitaniumCentrifugeRenderer.ROTOR_MODEL);
+        event.register(OrbitalSiloRenderer.ROTOR_MODEL);
     }
 
     @SubscribeEvent
@@ -68,6 +73,7 @@ public final class IndustryClientSetup {
         event.register(ModMenus.VACUUM_PUMP.get(), VacuumPumpScreen::new);
         event.register(ModMenus.TITANIUM_CENTRIFUGE.get(), TitaniumCentrifugeScreen::new);
         event.register(ModMenus.PURE_MINER.get(), PureMinerScreen::new);
+        event.register(ModMenus.SOUL_SLOT.get(), SoulSlotScreen::new);
     }
 
     /** 月华萃取液的贴图（still + flowing 各一张）：不注册就会退化成水的外观。 */
@@ -96,5 +102,20 @@ public final class IndustryClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.VACUUM_PUMP.get(), VacuumPumpRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.TITANIUM_CENTRIFUGE.get(), TitaniumCentrifugeRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.PURE_MINER.get(), PureMinerRenderer::new);
+        event.registerBlockEntityRenderer(ModBlockEntities.ORBITAL_SILO.get(), OrbitalSiloRenderer::new);
+        event.registerEntityRenderer(ModEntities.ORBITAL_PIERCER.get(), OrbitalPiercerRenderer::new);
+        event.registerEntityRenderer(ModEntities.ORBITAL_FLARE.get(), com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalFlareRenderer::new);
+        event.registerEntityRenderer(ModEntities.ORBITAL_CLUSTER_MISSILE.get(),
+                com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalPayloadDropRenderer::new);
+        event.registerEntityRenderer(ModEntities.ORBITAL_SHELTER_POD.get(),
+                com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalPayloadDropRenderer::new);
+        event.registerEntityRenderer(ModEntities.ORBITAL_SUPPLY_POD.get(),
+                com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalPayloadDropRenderer::new);
+        event.registerEntityRenderer(ModEntities.ORBITAL_WEATHER_ROD.get(),
+                com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalPayloadDropRenderer::new);
+        event.registerEntityRenderer(ModEntities.ORBITAL_SCANNER_POD.get(),
+                com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalPayloadDropRenderer::new);
+        event.registerEntityRenderer(ModEntities.ORBITAL_SENTRY_GUN.get(),
+                com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalSentryGunRenderer::new);
     }
 }

@@ -2,11 +2,13 @@ package com.suwako.northstarplanetaddon.venus.entity.boss;
 
 import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
 import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
-import com.suwako.northstarplanetaddon.venus.combat.WeakPoint;
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity;
+import com.suwako.northstarplanetaddon.venus.config.PhosphorosConfig;
 import com.suwako.northstarplanetaddon.venus.fx.SkillFx;
 import com.suwako.northstarplanetaddon.venus.registry.ModEntities;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
 import com.suwako.northstarplanetaddon.venus.world.VenusWorldState;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -169,14 +171,14 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
     private static final int MAX_SUMMONS = 4;
 
     public NepheleEntity(EntityType<? extends NepheleEntity> type, Level level) {
-        super(type, level, 4, 120.0F, BossEvent.BossBarColor.PURPLE);
+        super(type, level, 0, 0.0F, BossEvent.BossBarColor.PURPLE);
         this.setNoGravity(true);
         this.moveControl = new FlyingMoveControl(this, 20, true);
-        // 尾部散热口常驻暴露；背部两个气囊只在 P3 暴露
-        // 尾巴静止姿态已抬到躯干中线（y≈1.9 格），弱点跟着上移，否则判定球会飘在尾巴下方
-        this.addWeakPoint("tail_vent", new Vec3(0.0D, 1.9D, 4.2D), 1.2D, WeakPoint.ALWAYS);
-        this.addWeakPoint("air_sac_left", new Vec3(-1.6D, 2.2D, -0.4D), 1.2D, WeakPoint.PHASE_3);
-        this.addWeakPoint("air_sac_right", new Vec3(1.6D, 2.2D, -0.4D), 1.2D, WeakPoint.PHASE_3);
+    }
+
+    @Override
+    public boolean usesOrbitalCycle() {
+        return true;
     }
 
     @Override
@@ -389,6 +391,125 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+    }
+
+    // ================================================================== 轨道四态循环（规格书 §3.2）
+    @Override
+    protected void onEnterRecoveringState() {
+        this.diveActiveTicks = 0;
+        this.entityData.set(DATA_DIVING, false);
+        this.windupTicks = 0;
+        this.entityData.set(DATA_WINDUP, false);
+        if (this.level() instanceof ServerLevel serverLevel) {
+            VfxNetwork.cloudSigil(serverLevel, this.getX(), this.getY() + 0.2D, this.getZ(),
+                    6.0F, 5.5F, 60, COLOR_SKY_MIST, COLOR_AZURE_HALO);
+            serverLevel.playSound(null, this.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
+                    SoundSource.HOSTILE, 2.4F, 0.85F);
+        }
+    }
+
+    @Override
+    protected void tickRecoveringState() {
+        this.getNavigation().stop();
+        // 主动降落至目标上方 1~2 格高度悬停吸云回血（规格书 §3.2）
+        LivingEntity target = this.getTarget();
+        double desiredY;
+        if (target != null && target.isAlive()) {
+            desiredY = target.getY() + 1.5D;
+        } else {
+            desiredY = this.findSurfaceY(this.getX(), this.getY(), this.getZ()) + 1.5D;
+        }
+        double dy = desiredY - this.getY();
+        double vy = Math.abs(dy) > 0.15D ? Mth.clamp(dy * 0.22D, -0.42D, 0.42D) : 0.0D;
+        this.setDeltaMovement(0.0D, vy, 0.0D);
+
+        if (this.level() instanceof ServerLevel serverLevel && this.tickCount % 12 == 0) {
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.cloud(COLOR_CLOUD_WHITE, COLOR_AZURE_HALO, 0.72F, 1.55F, 22, -0.014F),
+                    this.getX(), this.getY() + 1.8D, this.getZ(), 14, 2.8D, 1.2D, 2.8D, 0.06D);
+        }
+    }
+
+    @Override
+    protected void tickVulnerableState() {
+        this.getNavigation().stop();
+        this.setDeltaMovement(this.getDeltaMovement().scale(0.8D));
+    }
+
+    @Override
+    protected void onOrbitalInterrupted(@javax.annotation.Nullable OrbitalPiercerEntity piercer, boolean byOrbitalPiercer) {
+        this.diveActiveTicks = 0;
+        this.entityData.set(DATA_DIVING, false);
+        this.windupTicks = 0;
+        this.entityData.set(DATA_WINDUP, false);
+        this.playAction(ACTION_PHASE, 26);
+    }
+
+    @Override
+    protected void onEnterNovaCastState() {
+        this.diveActiveTicks = 0;
+        this.entityData.set(DATA_DIVING, false);
+        this.windupTicks = 0;
+        this.entityData.set(DATA_WINDUP, false);
+        int windup = PhosphorosConfig.ORBITAL_NOVA_WINDUP_TICKS.get();
+        this.playAction(ACTION_PHASE, windup);
+        if (this.level() instanceof ServerLevel serverLevel) {
+            // 《雷云音爆》3s 蓄力预警
+            VfxNetwork.cloudSigil(serverLevel, this.getX(), this.getY() + 0.12D, this.getZ(),
+                    18.0F, 10.0F, windup, COLOR_STORM_INDIGO, COLOR_STORM_ARC);
+            serverLevel.playSound(null, this.blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER,
+                    SoundSource.HOSTILE, 3.0F, 0.85F);
+            serverLevel.playSound(null, this.blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE,
+                    SoundSource.HOSTILE, 2.6F, 0.90F);
+        }
+    }
+
+    @Override
+    protected void tickNovaCastState() {
+        this.getNavigation().stop();
+        this.setDeltaMovement(Vec3.ZERO);
+        if (this.level() instanceof ServerLevel serverLevel && this.tickCount % 6 == 0) {
+            SkillFx.ring(serverLevel,
+                    TechParticleOptions.arc(COLOR_STORM_ARC, COLOR_STORM_INDIGO, 1.10F, 8),
+                    this.getX(), this.getY() + 1.6D, this.getZ(), 12.0D, 20, 0.03D);
+        }
+    }
+
+    @Override
+    protected float getOrbitalNovaDamage() {
+        return 22.0F;
+    }
+
+    @Override
+    protected void onOrbitalNovaDetonate(ServerLevel serverLevel) {
+        double cx = this.getX();
+        double cy = this.getY() + 1.8D;
+        double cz = this.getZ();
+        // 《雷云音爆》全向紫蓝雷暴气浪
+        VfxNetwork.cloudBurst(serverLevel, cx, cy, cz,
+                22.0F, 14.0F, 40, COLOR_STORM_INDIGO, COLOR_STORM_ARC, 1.05F, 56.0F);
+        VfxNetwork.shockwave(serverLevel, cx, this.getY() + 0.2D, cz,
+                1.5F, (float) NOVA_DAMAGE_RADIUS, 3.0F, 26,
+                COLOR_STORM_INDIGO, COLOR_CLOUD_WHITE, 0.0F, 0.0F);
+        VfxNetwork.forceParticles(serverLevel,
+                TechParticleOptions.arc(COLOR_STORM_ARC, COLOR_AURORA_LAVENDER, 1.35F, 10),
+                cx, cy, cz, 36, 8.0D, 3.0D, 8.0D, 0.06D);
+        serverLevel.playSound(null, this.blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER,
+                SoundSource.HOSTILE, 4.0F, 0.72F);
+        serverLevel.playSound(null, this.blockPosition(), SoundEvents.WARDEN_SONIC_BOOM,
+                SoundSource.HOSTILE, 3.4F, 0.85F);
+    }
+
+    private double findSurfaceY(double x, double startY, double z) {
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(Mth.floor(x), Mth.floor(startY), Mth.floor(z));
+        int minY = this.level().getMinBuildHeight();
+        for (int dy = 0; dy < 24 && cursor.getY() > minY; dy++) {
+            if (!this.level().getBlockState(cursor).getCollisionShape(this.level(), cursor).isEmpty()) {
+                return cursor.getY() + 1.0D;
+            }
+            cursor.move(0, -1, 0);
+        }
+        return Math.max(minY + 4.0D, startY - 4.0D);
     }
 
     @Override

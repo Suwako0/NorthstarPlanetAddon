@@ -1,5 +1,7 @@
 package com.suwako.northstarplanetaddon.venus.combat;
 
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity;
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalSentryGunEntity;
 import com.suwako.northstarplanetaddon.venus.config.PhosphorosConfig;
 import com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity;
 import com.suwako.northstarplanetaddon.venus.item.BallisticCalibratorItem;
@@ -67,11 +69,25 @@ public final class BossDamagePipeline {
             return 0.0F;
         }
 
+        // ------------------------------------------------ 1.5 轨道穿甲柱撞击伤（绕过减伤与 R3/R4，规格书 §2.2）
+        if (source.getDirectEntity() instanceof OrbitalPiercerEntity) {
+            float impact = Math.max(0.0F, amount);
+            boss.setLastTrace(new DamageTrace(kind, amount, 0.0F, impact, "orbitalPiercer"));
+            return impact;
+        }
+
         // ------------------------------------------------ 2. 环境伤害完全免疫
         if (kind == DamageKind.ENVIRONMENT) {
             boss.setLastTrace(DamageTrace.blocked(kind, amount, "environment"));
             return 0.0F;
         }
+
+        // ------------------------------------------------ 分支 B：金星三 Boss 统一轨道四态循环
+        if (boss.usesOrbitalCycle()) {
+            return processOrbitalCycle(boss, source, amount, kind, player);
+        }
+
+        // ------------------------------------------------ 分支 A：水星三 Boss（保持现有代码 100% 不变）
 
         // ------------------------------------------------ 3. 乘数
         // 破防（水星 Boss 机制，设计案 2.3 节）：护甲板整体失效，全身伤害一致、本体 ×1.5。
@@ -161,6 +177,56 @@ public final class BossDamagePipeline {
 
         boss.setLastTrace(new DamageTrace(kind, amount, absorbed, coreDamage, note));
         return Math.max(0.0F, coreDamage);
+    }
+
+    /**
+     * 分支 B：金星 Boss 轨道四态循环伤害结算（规格书 §2.2）。
+     *
+     * <p>彻底废除护甲板、5% 关窗刮痧与旧弱点过载；伤害倍率直接由 {@link AbstractBossEntity.OrbitalCycleState}
+     * 决定，并保留 R3 单次上限与 R4 每人 DPS 滑动窗口以防止枪械模组瞬秒。</p>
+     */
+    private static float processOrbitalCycle(AbstractBossEntity boss, DamageSource source, float amount,
+                                             DamageKind kind, @Nullable Player player) {
+        AbstractBossEntity.OrbitalCycleState state = boss.getOrbitalCycleState();
+        float stateMultiplier = switch (state) {
+            case COMBAT -> (float) (double) PhosphorosConfig.ORBITAL_COMBAT_DAMAGE_MULTIPLIER.get();
+            case RECOVERING -> (float) (double) PhosphorosConfig.ORBITAL_RECOVERING_DAMAGE_MULTIPLIER.get();
+            case VULNERABLE -> (float) (double) PhosphorosConfig.ORBITAL_VULNERABLE_DAMAGE_MULTIPLIER.get();
+            case NOVA_CAST -> (float) (double) PhosphorosConfig.ORBITAL_NOVA_CAST_DAMAGE_MULTIPLIER.get();
+        };
+
+        float coreDamage = amount * stateMultiplier;
+
+        // R3 单次上限：VULNERABLE 窗口期按 1.5x 放宽单次上限，避免重击吃满倍率时被截断
+        float cap = kind.hitCap();
+        if (state == AbstractBossEntity.OrbitalCycleState.VULNERABLE) {
+            cap *= 1.5F;
+        }
+        coreDamage = Math.min(coreDamage, cap);
+
+        // R4 每人滑动窗口
+        String note = "orbital:" + state.name().toLowerCase(java.util.Locale.ROOT);
+        if (player != null) {
+            float allowed = boss.consumeDpsBudget(player.getUUID(), kind, coreDamage);
+            if (allowed < coreDamage && coreDamage > 1.0E-4F) {
+                coreDamage = allowed;
+                note += "+dpsCapped";
+            }
+        } else if (kind.perPlayerDpsCap() <= 0.0F) {
+            boss.setLastTrace(DamageTrace.blocked(kind, amount, "noSource"));
+            return 0.0F;
+        }
+
+        coreDamage = Math.max(0.0F, coreDamage);
+
+        // RECOVERING 态累计折算伤害（达到 8% MaxHP 触发无弹头兜底打断）
+        if (state == AbstractBossEntity.OrbitalCycleState.RECOVERING && coreDamage > 0.0F
+                && !(source.getDirectEntity() instanceof OrbitalSentryGunEntity)) {
+            boss.recordRecoveryDamage(coreDamage);
+        }
+
+        boss.setLastTrace(new DamageTrace(kind, amount, 0.0F, coreDamage, note));
+        return coreDamage;
     }
 
     /**

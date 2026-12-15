@@ -6,6 +6,7 @@ import com.mojang.math.Axis;
 import com.suwako.northstarplanetaddon.fx.client.TechVfxRenderer;
 import com.suwako.northstarplanetaddon.venus.client.AphroditeClientFx;
 import com.suwako.northstarplanetaddon.venus.client.model.AphroditeModel;
+import com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity;
 import com.suwako.northstarplanetaddon.venus.entity.boss.AphroditeEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
@@ -18,7 +19,6 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
-import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.renderer.GeoRenderer;
@@ -29,78 +29,33 @@ import javax.annotation.Nullable;
 import java.util.Set;
 
 /**
- * 阿佛洛狄忒 · 硫之女王渲染器（GeckoLib + 紫绿酸液特效层）。
+ * 启明星圣骸 · 阿佛洛狄忒渲染器（GeckoLib + 三阶段星环/反应釜/启明耀斑特效层）。
  *
- * <p>模型本身已是原生比例（总高约 5.9 格、裙底直径约 4.1 格）；P3 女王形态的「体型 ×2」由
- * {@link #preRender} 的矩阵缩放与实体尺寸（8×12）协同驱动，全部特效层自动跟随缩放。</p>
- *
- * <h2>特效渲染层</h2>
- * <ul>
- *   <li>{@link #preRender}：按同步护甲板掩码隐藏已打碎的 {@code plate_1..plate_4}，并在 P3 放大 ×2；</li>
- *   <li>{@link AutoGlowingGeoLayer}：读取 {@code aphrodite_glowmask.png} 点亮面甲、硫晶核、裙摆内胆与酸囊；</li>
- *   <li>{@link BoneTrackerLayer}：每帧捕获皇冠、硫晶核、双酸囊、双手、裙摆与发梢的实时世界坐标，
- *       驱动 {@link AphroditeClientFx} 精确发射紫绿酸液液滴、沸腾酸泡与毒雾；</li>
- *   <li>{@link AcidGlowLayer}：按阶段、施法蓄力、开窗/过载与狂暴状态动态调制关键骨骼自发光脉动；</li>
- *   <li>{@link AcidAuraLayer}：在皇冠、硫晶核、暴露酸囊、施法双手与酸液裙摆处叠加 3D 波浪酸蚀环、
- *       悬浮沸腾酸泡与女王毒冠光环；</li>
- *   <li>{@link AphroditeCocoonLayer}：P2 结茧半透明变色茧壳 + 滚动紫绿腐蚀能量膜 + 3D 拘束酸环。</li>
- * </ul>
+ * <p>严格遵守规格书 §3.1：不再在 P3 粗暴放大 ×2，也不再隐藏旧护甲板或渲染 P2 结茧壳；
+ * 三阶段保持统一 6 格级神像体量，通过冠冕/星环/发光配色区分 P1 蚀金星冕、P2 反应釜涨潮与
+ * P3 启明羽化星环，并随四态循环（COMBAT / RECOVERING / VULNERABLE / NOVA_CAST）动态反馈。</p>
  */
 public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
 
-    /** 判定箱 4×6，投影半径取裙底半径略小。 */
-    private static final float SHADOW_RADIUS = 1.7F;
-
-    /** 4 块护甲板骨骼名，顺序与 {@link AphroditeEntity#getPlateMask()} 位掩码一致。 */
-    private static final String[] PLATES = {
-            "plate_1", "plate_2", "plate_3", "plate_4"
-    };
+    private static final float SHADOW_RADIUS = 1.55F;
 
     public AphroditeRenderer(EntityRendererProvider.Context context) {
         super(context, new AphroditeModel());
         this.shadowRadius = SHADOW_RADIUS;
-        // 自发光：AutoGlowingGeoLayer 自动查找 textures/entity/aphrodite_glowmask.png
         this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
-        // 骨骼世界坐标追踪：驱动 AphroditeClientFx
         this.addRenderLayer(new BoneTrackerLayer(this));
-        // 动态紫绿酸液自发光呼吸层
-        this.addRenderLayer(new AcidGlowLayer(this));
-        // 3D 紫绿酸蚀光环 / 悬浮酸泡 / 女王皇冠与施法掌环层
-        this.addRenderLayer(new AcidAuraLayer(this));
-        // 结茧（P2）：独立半透明壳层 + 滚动酸脉能量膜 + 3D 拘束环
-        this.addRenderLayer(new AphroditeCocoonLayer(this));
+        this.addRenderLayer(new SovereignGlowLayer(this));
+        this.addRenderLayer(new SovereignHaloLayer(this));
     }
 
     @Override
     public RenderType getRenderType(AphroditeEntity animatable, ResourceLocation texture,
                                     @Nullable MultiBufferSource bufferSource,
                                     float partialTick) {
-        // 贴图里有透明像素（UV 空白区），必须 cutout，否则会渲染出黑边方块
         return RenderType.entityCutoutNoCull(texture);
     }
 
-    /**
-     * 隐藏已打碎的护甲板骨骼（在本体与全部发光层之前统一生效），并在 P3「女王降临」时同步放大 2 倍。
-     */
-    @Override
-    public void preRender(PoseStack poseStack, AphroditeEntity animatable, BakedGeoModel model,
-                          MultiBufferSource bufferSource, VertexConsumer buffer, boolean isReRender,
-                          float partialTick, int packedLight, int packedOverlay, int colour) {
-        int mask = animatable.getPlateMask();
-        for (int i = 0; i < PLATES.length; i++) {
-            boolean broken = (mask & (1 << i)) != 0;
-            model.getBone(PLATES[i]).ifPresent(b -> b.setHidden(broken));
-        }
-        super.preRender(poseStack, animatable, model, bufferSource, buffer, isReRender,
-                partialTick, packedLight, packedOverlay, colour);
-        if (!isReRender && animatable.getPhase() >= 3) {
-            poseStack.scale(2.0F, 2.0F, 2.0F);
-        }
-    }
-
-    /**
-     * 骨骼实时世界坐标追踪层：捕获硫之女王关键部位的世界坐标交给 {@link AphroditeClientFx}。
-     */
+    /** 骨骼实时世界坐标追踪层：驱动 {@link AphroditeClientFx}。 */
     private static final class BoneTrackerLayer extends GeoRenderLayer<AphroditeEntity> {
 
         private static final Set<String> TRACKED = Set.of(
@@ -141,18 +96,15 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
         }
     }
 
-    /**
-     * 紫绿酸液动态自发光脉动层：
-     * 按阶段（P1 酸绿微光 → P3 女王紫绿狂燃）、招式施法（双手亮起）与开窗/过载（白绿闪烁）调制关键骨骼发光。
-     */
-    private static final class AcidGlowLayer extends GeoRenderLayer<AphroditeEntity> {
+    /** 三阶段 + 四态循环动态自发光脉动层。 */
+    private static final class SovereignGlowLayer extends GeoRenderLayer<AphroditeEntity> {
 
         private static final Set<String> GLOW_BONES = Set.of(
                 "sulfur_core", "sac_left", "sac_right",
                 "crown", "visor", "hand_left", "hand_right", "skirt_3"
         );
 
-        AcidGlowLayer(GeoRenderer<AphroditeEntity> renderer) {
+        SovereignGlowLayer(GeoRenderer<AphroditeEntity> renderer) {
             super(renderer);
         }
 
@@ -160,7 +112,7 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
         public void renderForBone(PoseStack poseStack, AphroditeEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   float partialTick, int packedLight, int packedOverlay) {
-            if (!animatable.isAlive() || animatable.isCocooned()) {
+            if (!animatable.isAlive()) {
                 return;
             }
             String name = bone.getName();
@@ -170,62 +122,56 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
 
             float time = animatable.tickCount + partialTick;
             int phase = animatable.getPhase();
-            int action = animatable.getAction();
-            boolean vulnerable = animatable.isWindowOpen() || animatable.isOverloaded();
-            boolean casting = action == AphroditeEntity.ACTION_WAVE
-                    || action == AphroditeEntity.ACTION_NEEDLE
-                    || action == AphroditeEntity.ACTION_RING
-                    || action == AphroditeEntity.ACTION_SHOCK
-                    || action == AphroditeEntity.ACTION_SUMMON;
+            AbstractBossEntity.OrbitalCycleState orbital = animatable.getOrbitalCycleState();
+            boolean vulnerable = orbital == AbstractBossEntity.OrbitalCycleState.VULNERABLE;
+            boolean recovering = orbital == AbstractBossEntity.OrbitalCycleState.RECOVERING;
+            boolean nova = orbital == AbstractBossEntity.OrbitalCycleState.NOVA_CAST;
+            boolean casting = animatable.getAction() != AphroditeEntity.ACTION_NONE;
             boolean isCore = "sulfur_core".equals(name);
-            boolean isSac = "sac_left".equals(name) || "sac_right".equals(name);
             boolean isHand = "hand_left".equals(name) || "hand_right".equals(name);
             boolean isCrown = "crown".equals(name) || "visor".equals(name);
 
-            // 双手平时不额外加亮，只在施法或 P3 狂暴时亮起；双酸囊在 P1 非开窗期保持低调
-            if (isHand && !casting && phase < 3) {
-                return;
-            }
-            if (isSac && phase < 3 && !vulnerable && !casting) {
+            if (isHand && !casting && !nova && phase < 3) {
                 return;
             }
 
             int r, g, b, alpha;
             if (vulnerable) {
-                // 开窗 / 过载：亮白硫绿高频闪烁，强提示弱点输出窗口
-                float shimmer = 0.42F + 0.58F * Math.abs(Mth.sin(time * 0.50F));
-                r = 0xE6;
+                float shimmer = 0.45F + 0.55F * Math.abs(Mth.sin(time * 0.52F));
+                r = 0xF4;
                 g = 0xFF;
-                b = 0x9E;
-                int baseAlpha = (isCore || isSac) ? 185 : (isCrown ? 130 : 88);
-                alpha = Math.round(baseAlpha * shimmer);
-            } else if (casting) {
-                // 施法期间：荧光酸绿与剧毒紫罗兰交错脉冲
-                float pulse = 0.65F + 0.35F * Mth.sin(time * 0.48F);
-                boolean violetMove = (action == AphroditeEntity.ACTION_SHOCK || action == AphroditeEntity.ACTION_SUMMON);
-                r = violetMove ? 0xC6 : 0xA8;
-                g = violetMove ? 0x6E : 0xFF;
-                b = violetMove ? 0xFF : 0x42;
-                int baseAlpha = isHand ? 155 : (isCore ? 165 : (isCrown ? 135 : 90));
-                alpha = Math.round(baseAlpha * pulse);
+                b = 0xD6;
+                alpha = Math.round((isCore ? 200 : (isCrown ? 150 : 100)) * shimmer);
+            } else if (nova) {
+                float pulse = 0.65F + 0.35F * Mth.sin(time * 0.65F);
+                r = phase >= 3 ? 0x9A : 0xFF;
+                g = phase >= 3 ? 0xFB : 0xDE;
+                b = phase >= 3 ? 0xFF : 0x5A;
+                alpha = Math.round((isCore || isCrown ? 185 : 120) * pulse);
+            } else if (recovering) {
+                float pulse = 0.55F + 0.45F * Mth.sin(time * 0.28F);
+                r = phase >= 3 ? 0x7D : 0xD8;
+                g = phase >= 3 ? 0xF9 : 0xFF;
+                b = phase >= 3 ? 0xFF : 0x4A;
+                alpha = Math.round((isCore || isCrown ? 165 : 95) * pulse);
             } else if (phase >= 3) {
-                // P3 女王形态：剧毒紫与荧光酸绿强呼吸脉动，背部双酸囊清晰发亮
-                float speed = animatable.isEnrageCriticalSynced() ? 0.52F : 0.24F;
-                float pulse = 0.60F + 0.40F * Mth.sin(time * speed);
-                boolean greenPart = isCore || isSac;
-                r = greenPart ? 0xB8 : 0xBC;
-                g = greenPart ? 0xFF : 0x62;
-                b = greenPart ? 0x3A : 0xFF;
-                int baseAlpha = (isCore || isSac) ? 165 : (isCrown ? 135 : 75);
-                alpha = Math.round(baseAlpha * pulse);
+                float pulse = 0.62F + 0.38F * Mth.sin(time * 0.24F);
+                r = isCrown ? 0xFF : 0x7D;
+                g = isCrown ? 0xE5 : 0xF9;
+                b = isCrown ? 0x80 : 0xFF;
+                alpha = Math.round((isCore || isCrown ? 165 : 85) * pulse);
+            } else if (phase == 2) {
+                float pulse = 0.60F + 0.40F * Mth.sin(time * 0.22F);
+                r = 0xC8;
+                g = 0xFF;
+                b = 0x3E;
+                alpha = Math.round((isCore ? 155 : (isCrown ? 115 : 82)) * pulse);
             } else {
-                // P1 酸潮常态：优雅呼吸的荧光酸绿与淡紫微光
                 float pulse = 0.56F + 0.44F * Mth.sin(time * 0.14F);
-                r = isCrown ? 0xB8 : 0x9C;
-                g = isCrown ? 0x66 : 0xFF;
-                b = isCrown ? 0xFF : 0x38;
-                int baseAlpha = isCore ? 115 : (isCrown ? 95 : 58);
-                alpha = Math.round(baseAlpha * pulse);
+                r = isCrown ? 0xE0 : 0x9C;
+                g = isCrown ? 0xB8 : 0xFF;
+                b = isCrown ? 0x52 : 0x38;
+                alpha = Math.round((isCore ? 120 : (isCrown ? 105 : 60)) * pulse);
             }
 
             if (alpha <= 6) {
@@ -239,19 +185,10 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
         }
     }
 
-    /**
-     * 3D 紫绿酸蚀光环与悬浮酸泡层：
-     * <ol>
-     *   <li>皇冠（{@code crown}）：悬浮旋转的紫绿毒冠光环 + 环绕立体沸腾酸泡（P3 绽放双层女王毒冠）；</li>
-     *   <li>胸口硫晶核（{@code sulfur_core}）：正面流动的波浪酸蚀核心环 + 亮硫星芒（常驻弱点视觉引导）；</li>
-     *   <li>背部双酸囊（{@code sac_left} / {@code sac_right}）：P3 或开窗暴露时显现紫绿酸蚀光环与上浮酸泡；</li>
-     *   <li>双手（{@code hand_left} / {@code hand_right}）：招式蓄力/施法时掌心显现旋转酸液涡环；</li>
-     *   <li>酸液裙摆（{@code skirt_3}）：裙底轻旋的腐蚀波浪光环。</li>
-     * </ol>
-     */
-    private static final class AcidAuraLayer extends GeoRenderLayer<AphroditeEntity> {
+    /** 3D 启明星环、反应釜核心与裙摆光环渲染层。 */
+    private static final class SovereignHaloLayer extends GeoRenderLayer<AphroditeEntity> {
 
-        AcidAuraLayer(GeoRenderer<AphroditeEntity> renderer) {
+        SovereignHaloLayer(GeoRenderer<AphroditeEntity> renderer) {
             super(renderer);
         }
 
@@ -259,180 +196,158 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
         public void renderForBone(PoseStack poseStack, AphroditeEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   float partialTick, int packedLight, int packedOverlay) {
-            if (!animatable.isAlive() || animatable.isCocooned()) {
+            if (!animatable.isAlive()) {
                 return;
             }
             String name = bone.getName();
             float time = animatable.tickCount + partialTick;
             int phase = animatable.getPhase();
-            int action = animatable.getAction();
-            boolean windingUp = animatable.isWindingUp();
-            boolean vulnerable = animatable.isWindowOpen() || animatable.isOverloaded();
-            boolean casting = action == AphroditeEntity.ACTION_WAVE
-                    || action == AphroditeEntity.ACTION_NEEDLE
-                    || action == AphroditeEntity.ACTION_RING
-                    || action == AphroditeEntity.ACTION_SHOCK
-                    || action == AphroditeEntity.ACTION_SUMMON;
+            AbstractBossEntity.OrbitalCycleState orbital = animatable.getOrbitalCycleState();
+            boolean vulnerable = orbital == AbstractBossEntity.OrbitalCycleState.VULNERABLE;
+            boolean nova = orbital == AbstractBossEntity.OrbitalCycleState.NOVA_CAST;
+            boolean casting = animatable.getAction() != AphroditeEntity.ACTION_NONE || nova;
 
             if ("crown".equals(name)) {
-                renderCrownAcidHalo(poseStack, bufferSource, time, phase, casting, vulnerable,
-                        animatable.isEnrageCriticalSynced());
-                return;
-            }
-            if ("sulfur_core".equals(name)) {
-                renderSulfurCoreSigil(poseStack, bufferSource, time, phase, casting, vulnerable);
-                return;
-            }
-            if (("sac_left".equals(name) || "sac_right".equals(name)) && (phase >= 3 || vulnerable)) {
-                renderAcidSacAura(poseStack, bufferSource, time, "sac_left".equals(name), vulnerable);
-                return;
-            }
-            if (casting && ("hand_left".equals(name) || "hand_right".equals(name))) {
-                renderCastingHandVortex(poseStack, bufferSource, time, "hand_left".equals(name), action, windingUp);
-                return;
-            }
-            if ("skirt_3".equals(name)) {
-                renderSkirtAcidRing(poseStack, bufferSource, time, phase, casting, vulnerable);
+                renderCrownHalo(poseStack, bufferSource, time, phase, casting, vulnerable, nova);
+            } else if ("sulfur_core".equals(name)) {
+                renderCoreSigil(poseStack, bufferSource, time, phase, casting, vulnerable, nova);
+            } else if ("hand_left".equals(name) || "hand_right".equals(name)) {
+                if (casting || nova || phase >= 3) {
+                    renderPalmSigil(poseStack, bufferSource, time, phase, casting, vulnerable, nova, "hand_left".equals(name));
+                }
+            } else if ("skirt_3".equals(name)) {
+                renderSkirtRing(poseStack, bufferSource, time, phase, casting, vulnerable);
             }
         }
 
-        private static void renderCrownAcidHalo(PoseStack poseStack, MultiBufferSource bufferSource,
-                                                float time, int phase, boolean casting,
-                                                boolean vulnerable, boolean enrageCritical) {
+        private static void renderCrownHalo(PoseStack poseStack, MultiBufferSource bufferSource,
+                                            float time, int phase, boolean casting,
+                                            boolean vulnerable, boolean nova) {
             VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
             poseStack.pushPose();
-            // 浮于皇冠尖刺上方 (0, +13.5/16, 0)
             poseStack.translate(0.0F, 13.5F / 16.0F, 0.0F);
             Matrix4f m = poseStack.last().pose();
 
-            float speed = enrageCritical ? 2.6F : (casting ? 1.9F : (phase >= 3 ? 1.4F : 0.85F));
-            float phaseAngle = time * 0.065F * speed;
-            float pulse = 0.82F + 0.18F * Mth.sin(time * (casting ? 0.36F : 0.15F));
-            float alpha = (casting || phase >= 3 ? 0.78F : 0.56F) * pulse;
-            float scale = casting ? 1.15F : (phase >= 3 ? 1.08F : 1.0F);
+            float speed = nova ? 2.8F : (casting ? 1.9F : (phase >= 3 ? 1.4F : 0.9F));
+            float phaseAngle = time * 0.055F * speed;
+            float pulse = 0.84F + 0.16F * Mth.sin(time * (casting ? 0.36F : 0.16F));
+            float alpha = (nova || phase >= 3 ? 0.88F : 0.68F) * pulse;
+            float scale = nova ? 1.32F : (phase >= 3 ? 1.18F : 1.02F);
 
-            int primary = vulnerable ? AphroditeEntity.COLOR_SULFUR_WHITE : AphroditeEntity.COLOR_VENOM_VIOLET;
-            int accent = vulnerable ? AphroditeEntity.COLOR_SULFUR_CHARTREUSE : AphroditeEntity.COLOR_ACID_LIME;
+            int primary = vulnerable ? AphroditeEntity.COLOR_STAR_WHITE
+                    : (phase >= 3 ? AphroditeEntity.COLOR_PHOSPHOROS_GOLD : AphroditeEntity.COLOR_TARNISHED_GOLD);
+            int accent = vulnerable ? AphroditeEntity.COLOR_PHOSPHOROS_CYAN
+                    : (phase >= 3 ? AphroditeEntity.COLOR_PHOSPHOROS_CYAN : AphroditeEntity.COLOR_ACID_LIME);
 
-            // 1. 双层交错波动的紫绿毒冠酸环
-            TechVfxRenderer.drawAcidCausticRingXZ(m, vc, 0.0F,
-                    0.82F * scale, 0.08F * scale, 6, 0.09F * scale, phaseAngle, primary, alpha * 0.82F);
-            TechVfxRenderer.drawAcidCausticRingXZ(m, vc, 0.03F,
-                    0.66F * scale, 0.06F * scale, 6, 0.06F * scale, -phaseAngle * 1.35F, accent, alpha * 0.76F);
-
-            // 2. 6 枚沿皇冠环绕起伏的立体 3D 酸泡与酸液滴
-            for (int i = 0; i < 6; i++) {
-                float ang = phaseAngle * 0.55F + i * (Mth.TWO_PI / 6.0F);
-                float r = 0.96F * scale;
-                float bob = 0.11F * Mth.sin(time * 0.18F + i * 1.05F);
-                if (i % 2 == 0) {
-                    TechVfxRenderer.drawAcidBubble3D(m, vc,
-                            Mth.cos(ang) * r, bob + 0.06F, Mth.sin(ang) * r,
-                            0.11F * scale, accent, AphroditeEntity.COLOR_SULFUR_WHITE, alpha * 0.84F);
-                } else {
-                    TechVfxRenderer.drawAcidDroplet3D(m, vc,
-                            Mth.cos(ang) * r, bob, Mth.sin(ang) * r,
-                            0.065F * scale, 0.17F * scale, primary, accent, alpha * 0.82F);
-                }
+            // 冠顶专属八芒启明星盘 + 4 枚环绕悬浮圣瓷棱晶
+            TechVfxRenderer.drawPhosphorosStarXZ(m, vc, 0.02F, 0.96F * scale, phaseAngle, primary, AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.88F);
+            TechVfxRenderer.drawAcidCausticRingXZ(m, vc, 0.0F, 0.78F * scale, 0.05F * scale, 8, 0.065F * scale, -phaseAngle * 1.25F, accent, alpha * 0.78F);
+            for (int i = 0; i < 4; i++) {
+                float a = -phaseAngle * 0.8F + i * Mth.HALF_PI;
+                float r = 1.05F * scale;
+                TechVfxRenderer.drawDiamondPrism3D(m, vc, Mth.cos(a) * r, 0.08F + 0.06F * Mth.sin(time * 0.2F + i), Mth.sin(a) * r,
+                        0.08F * scale, 0.22F * scale, accent, AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.85F);
             }
 
-            // 3. P3 女王 / 施法期间：叠加一轮高耸倾斜的亮紫晶光冠
-            if (phase >= 3 || casting) {
+            // P3 启明羽化星环：贴合 3D 金环外侧的圣辉星盘光轮与八芒星芒
+            if (phase >= 3) {
                 poseStack.pushPose();
-                poseStack.translate(0.0F, 0.20F * scale, 0.0F);
-                poseStack.mulPose(Axis.XP.rotationDegrees(18.0F));
-                poseStack.mulPose(Axis.ZP.rotationDegrees(12.0F * Mth.sin(time * 0.09F)));
-                TechVfxRenderer.drawAcidCausticRingXZ(poseStack.last().pose(), vc, 0.0F,
-                        1.08F * scale, 0.09F * scale, 8, 0.08F * scale, -phaseAngle * 1.15F,
-                        AphroditeEntity.COLOR_ROYAL_AMETHYST, alpha * 0.68F);
+                poseStack.translate(0.0F, -1.12F, 0.66F);
+                Matrix4f haloM = poseStack.last().pose();
+                float haloScale = nova ? 1.18F : (casting ? 1.08F : 1.0F);
+                TechVfxRenderer.drawRingXY(haloM, vc, 0.0F, 0.0F, 0.0F,
+                        1.82F * haloScale, 1.98F * haloScale, 32, AphroditeEntity.COLOR_PHOSPHOROS_GOLD, alpha * 0.84F);
+                TechVfxRenderer.drawRingXY(haloM, vc, 0.0F, 0.0F, -0.02F,
+                        2.04F * haloScale, 2.12F * haloScale, 32, AphroditeEntity.COLOR_PHOSPHOROS_CYAN, alpha * 0.72F);
+                TechVfxRenderer.drawPhosphorosStarXY(haloM, vc, 0.0F, 0.0F, -0.03F,
+                        2.32F * haloScale, phaseAngle * 0.55F, AphroditeEntity.COLOR_PHOSPHOROS_CYAN, AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.64F);
                 poseStack.popPose();
             }
 
             poseStack.popPose();
         }
 
-        private static void renderSulfurCoreSigil(PoseStack poseStack, MultiBufferSource bufferSource,
-                                                  float time, int phase, boolean casting, boolean vulnerable) {
+        private static void renderCoreSigil(PoseStack poseStack, MultiBufferSource bufferSource,
+                                            float time, int phase, boolean casting, boolean vulnerable, boolean nova) {
             VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
             poseStack.pushPose();
-            // 位于胸口硫晶核外缘前方 (0, 0, -3.6/16)，避开宝石本体防止穿插
             poseStack.translate(0.0F, 0.0F, -3.6F / 16.0F);
             Matrix4f m = poseStack.last().pose();
 
-            float spin = time * (vulnerable ? 0.16F : (casting ? 0.14F : 0.06F));
-            float pulse = 0.78F + 0.22F * Mth.sin(time * (vulnerable ? 0.45F : 0.18F));
-            float alpha = (vulnerable ? 0.90F : (casting ? 0.82F : (phase >= 3 ? 0.72F : 0.56F))) * pulse;
+            float spin = time * (nova ? 0.24F : (vulnerable ? 0.20F : (casting ? 0.14F : 0.065F)));
+            float pulse = 0.80F + 0.20F * Mth.sin(time * (vulnerable || nova ? 0.48F : 0.18F));
+            float alpha = (vulnerable || nova ? 0.94F : (phase >= 3 ? 0.86F : 0.70F)) * pulse;
+            float scale = nova ? 1.38F : (casting ? 1.15F : 1.0F);
 
-            int outerCol = vulnerable ? AphroditeEntity.COLOR_SULFUR_WHITE : AphroditeEntity.COLOR_VENOM_VIOLET;
-            int innerCol = vulnerable ? AphroditeEntity.COLOR_ACID_LIME : AphroditeEntity.COLOR_SULFUR_CHARTREUSE;
+            int outerCol = phase >= 3 ? AphroditeEntity.COLOR_PHOSPHOROS_GOLD : AphroditeEntity.COLOR_TARNISHED_GOLD;
+            int innerCol = phase >= 3 ? AphroditeEntity.COLOR_PHOSPHOROS_CYAN : AphroditeEntity.COLOR_SULFUR_CHARTREUSE;
 
-            TechVfxRenderer.drawAcidCausticRingXY(m, vc, 0.0F, 0.0F, 0.0F,
-                    0.54F, 0.06F, 6, 0.075F, spin, outerCol, alpha * 0.80F);
-            TechVfxRenderer.drawAcidCausticRingXY(m, vc, 0.0F, 0.0F, -0.02F,
-                    0.34F, 0.04F, 5, 0.055F, -spin * 1.4F, innerCol, alpha * 0.88F);
-            if (vulnerable || casting) {
-                TechVfxRenderer.drawStar3D(m, vc, 0.0F, 0.0F, -0.03F,
-                        0.32F * pulse, 0.08F * pulse, AphroditeEntity.COLOR_SULFUR_WHITE, alpha * 0.92F);
-            }
+            // 胸口启明星盘八芒印记 + 炽白核心星芒
+            TechVfxRenderer.drawPhosphorosStarXY(m, vc, 0.0F, 0.0F, 0.0F,
+                    0.58F * scale, spin, outerCol, AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.88F);
+            TechVfxRenderer.drawRingXY(m, vc, 0.0F, 0.0F, -0.015F,
+                    0.34F * scale, 0.40F * scale, 20, innerCol, alpha * 0.86F);
+            TechVfxRenderer.drawStar3D(m, vc, 0.0F, 0.0F, -0.03F,
+                    (vulnerable || nova ? 0.42F : 0.30F) * pulse * scale, 0.09F * pulse,
+                    AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.96F);
             poseStack.popPose();
         }
 
-        private static void renderAcidSacAura(PoseStack poseStack, MultiBufferSource bufferSource,
-                                              float time, boolean left, boolean vulnerable) {
+        private static void renderPalmSigil(PoseStack poseStack, MultiBufferSource bufferSource,
+                                            float time, int phase, boolean casting, boolean vulnerable, boolean nova,
+                                            boolean left) {
             VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
             poseStack.pushPose();
-            // 背部酸囊外侧上方
-            poseStack.translate(0.0F, 7.5F / 16.0F, 4.5F / 16.0F);
+            poseStack.translate(0.0F, -8.5F / 16.0F, -2.0F / 16.0F);
             Matrix4f m = poseStack.last().pose();
 
-            float pulse = 0.76F + 0.24F * Mth.sin(time * 0.26F + (left ? 0.0F : Mth.PI));
-            float alpha = (vulnerable ? 0.88F : 0.70F) * pulse;
-            int ringCol = vulnerable ? AphroditeEntity.COLOR_SULFUR_WHITE : AphroditeEntity.COLOR_ACID_LIME;
-            int bubbleCol = vulnerable ? AphroditeEntity.COLOR_ACID_LIME : AphroditeEntity.COLOR_ROYAL_AMETHYST;
-            float spin = time * 0.08F * (left ? 1.0F : -1.0F);
+            float dir = left ? 1.0F : -1.0F;
+            float spin = dir * time * (nova ? 0.28F : 0.16F);
+            float pulse = 0.80F + 0.20F * Mth.sin(time * 0.32F + (left ? 0.0F : 1.5F));
+            float scale = nova ? 1.35F : (casting ? 1.05F : 0.58F);
+            float alpha = (nova ? 0.92F : (casting ? 0.84F : 0.48F)) * pulse;
 
-            TechVfxRenderer.drawAcidCausticRingXZ(m, vc, 0.0F, 0.52F, 0.07F, 6, 0.08F, spin, ringCol, alpha * 0.82F);
-            TechVfxRenderer.drawAcidBubble3D(m, vc, 0.0F, 0.16F + 0.08F * pulse, 0.0F,
-                    0.20F * pulse, bubbleCol, AphroditeEntity.COLOR_SULFUR_WHITE, alpha * 0.90F);
+            int primary = phase >= 3 ? AphroditeEntity.COLOR_PHOSPHOROS_CYAN : AphroditeEntity.COLOR_SULFUR_CHARTREUSE;
+            int accent = phase >= 3 ? AphroditeEntity.COLOR_PHOSPHOROS_GOLD : AphroditeEntity.COLOR_TARNISHED_GOLD;
+
+            TechVfxRenderer.drawPhosphorosStarXY(m, vc, 0.0F, 0.0F, 0.0F,
+                    0.44F * scale, spin, accent, AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.88F);
+            TechVfxRenderer.drawRingXY(m, vc, 0.0F, 0.0F, -0.015F,
+                    0.26F * scale, 0.31F * scale, 18, primary, alpha * 0.82F);
+            TechVfxRenderer.drawStar3D(m, vc, 0.0F, 0.0F, -0.025F,
+                    0.22F * scale, 0.065F * scale, AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.95F);
             poseStack.popPose();
         }
 
-        private static void renderCastingHandVortex(PoseStack poseStack, MultiBufferSource bufferSource,
-                                                    float time, boolean left, int action, boolean windingUp) {
+        private static void renderSkirtRing(PoseStack poseStack, MultiBufferSource bufferSource,
+                                            float time, int phase, boolean casting, boolean vulnerable) {
             VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
             poseStack.pushPose();
-            poseStack.translate(0.0F, -9.0F / 16.0F, -1.5F / 16.0F);
-            Matrix4f m = poseStack.last().pose();
-
-            float pulse = 0.80F + 0.20F * Mth.sin(time * 0.55F);
-            float alpha = (windingUp ? 0.88F : 0.56F) * pulse;
-            float spin = time * (windingUp ? 0.22F : 0.12F) * (left ? 1.0F : -1.0F);
-            boolean violetLead = (action == AphroditeEntity.ACTION_SHOCK || action == AphroditeEntity.ACTION_SUMMON);
-            int primary = violetLead ? AphroditeEntity.COLOR_VENOM_VIOLET : AphroditeEntity.COLOR_ACID_LIME;
-            int accent = violetLead ? AphroditeEntity.COLOR_ACID_LIME : AphroditeEntity.COLOR_ROYAL_AMETHYST;
-
-            TechVfxRenderer.drawAcidCausticRingXZ(m, vc, 0.0F, 0.56F, 0.08F, 6, 0.09F, spin, primary, alpha * 0.84F);
-            TechVfxRenderer.drawAcidBubble3D(m, vc, 0.0F, 0.0F, 0.0F,
-                    (windingUp ? 0.24F : 0.17F) * pulse, accent, AphroditeEntity.COLOR_SULFUR_WHITE, alpha * 0.90F);
-            poseStack.popPose();
-        }
-
-        private static void renderSkirtAcidRing(PoseStack poseStack, MultiBufferSource bufferSource,
-                                                float time, int phase, boolean casting, boolean vulnerable) {
-            VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
-            poseStack.pushPose();
-            // 裙摆底缘附近 (0, -14/16, 0)
             poseStack.translate(0.0F, -14.0F / 16.0F, 0.0F);
             Matrix4f m = poseStack.last().pose();
 
-            float pulse = 0.78F + 0.22F * Mth.sin(time * 0.14F);
-            float alpha = (vulnerable || casting ? 0.62F : (phase >= 3 ? 0.54F : 0.38F)) * pulse;
+            float pulse = 0.80F + 0.20F * Mth.sin(time * 0.16F);
+            float alpha = (vulnerable || casting ? 0.74F : (phase >= 2 ? 0.62F : 0.48F)) * pulse;
             float flow = time * 0.055F;
 
-            TechVfxRenderer.drawAcidCausticRingXZ(m, vc, 0.0F,
-                    1.82F, 0.12F, 8, 0.14F, flow, AphroditeEntity.COLOR_VENOM_VIOLET, alpha * 0.72F);
-            TechVfxRenderer.drawAcidCausticRingXZ(m, vc, 0.04F,
-                    1.64F, 0.09F, 8, 0.10F, -flow * 1.25F, AphroditeEntity.COLOR_ACID_LIME, alpha * 0.80F);
+            int c0 = phase >= 3 ? AphroditeEntity.COLOR_PHOSPHOROS_CYAN : AphroditeEntity.COLOR_TARNISHED_GOLD;
+            int c1 = phase >= 3 ? AphroditeEntity.COLOR_PHOSPHOROS_GOLD : AphroditeEntity.COLOR_ACID_LIME;
+
+            if (phase >= 3) {
+                // P3 圣瓷星光柱底座星盘 + 6 枚公转圣瓷棱晶
+                TechVfxRenderer.drawPhosphorosStarXZ(m, vc, 0.04F, 1.72F, flow, c1, AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.84F);
+                TechVfxRenderer.drawAcidCausticRingXZ(m, vc, 0.0F, 1.48F, 0.06F, 8, 0.09F, -flow * 1.2F, c0, alpha * 0.82F);
+                for (int i = 0; i < 6; i++) {
+                    float a = flow * 1.15F + i * (Mth.TWO_PI / 6.0F);
+                    float r = 1.62F;
+                    float yBob = 0.22F + 0.14F * Mth.sin(time * 0.18F + i * 1.1F);
+                    TechVfxRenderer.drawDiamondPrism3D(m, vc, Mth.cos(a) * r, yBob, Mth.sin(a) * r,
+                            0.09F, 0.26F, (i % 2 == 0) ? c0 : c1, AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.86F);
+                }
+            } else {
+                TechVfxRenderer.drawAcidCausticRingXZ(m, vc, 0.0F, 1.58F, 0.10F, 8, 0.12F, flow, c0, alpha * 0.78F);
+                TechVfxRenderer.drawAcidCausticRingXZ(m, vc, 0.04F, 1.38F, 0.08F, 8, 0.09F, -flow * 1.25F, c1, alpha * 0.84F);
+            }
             poseStack.popPose();
         }
     }

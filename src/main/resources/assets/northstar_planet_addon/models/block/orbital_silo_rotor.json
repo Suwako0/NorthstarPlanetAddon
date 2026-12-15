@@ -1,0 +1,56 @@
+{
+  "textures": {
+    "brass": "northstar_planet_addon:block/industry_brass",
+    "titanium": "northstar_planet_addon:block/industry_titanium"
+  },
+  "elements": [
+    {
+      "name": "rotor_ring_north",
+      "from": [4, 13.5, 3.2],
+      "to": [12, 15.2, 4.6],
+      "faces": {
+        "north": { "uv": [4, 0, 12, 2], "texture": "#brass" },
+        "south": { "uv": [4, 0, 12, 2], "texture": "#brass" },
+        "east":  { "uv": [0, 0, 2, 2], "texture": "#brass" },
+        "west":  { "uv": [0, 0, 2, 2], "texture": "#brass" },
+        "up":    { "uv": [4, 0, 12, 2], "texture": "#titanium" },
+        "down":  { "uv": [4, 0, 12, 2], "texture": "#brass" }
+      }
+    },
+    {
+      "name": "rotor_ring_south",
+      "from": [4, 13.5, 11.4],
+      "to": [12, 15.2, 12.8],
+      "faces": {
+        "north": { "uv": [4, 0, 12, 2], "texture": "#brass" },
+        "south": { "uv": [4, 0, 12, 2], "texture": "#brass" },
+        "east":  { "uv": [0, 0, 2, 2], "texture": "#brass" },
+        "west":  { "uv": [0, 0, 2, 2], "texture": "#brass" },
+        "up":    { "uv": [4, 0, 12, 2], "texture": "#titanium" },
+        "down":  { "uv": [4, 0, 12, 2], "texture": "#brass" }
+      }
+    },
+    {
+      "name": "rotor_ring_west",
+      "from": [3.2, 13.5, 4.6],
+      "to": [4.6, 15.2, 11.4],
+      "faces": {
+        "east":  { "uv": [4, 0, 11, 2], "texture": "#brass" },
+        "west":  { "uv": [4, 0, 11, 2], "texture": "#brass" },
+        "up":    { "uv": [0, 4, 2, 11], "texture": "#titanium" },
+        "down":  { "uv": [0, 4, 2, 11], "texture": "#brass" }
+      }
+    },
+    {
+      "name": "rotor_ring_east",
+      "from": [11.4, 13.5, 4.6],
+      "to": [12.8, 15.2, 11.4],
+      "faces": {
+        "east":  { "uv": [4, 0, 11, 2], "texture": "#brass" },
+        "west":  { "uv": [4, 0, 11, 2], "texture": "#brass" },
+        "up":    { "uv": [0, 4, 2, 11], "texture": "#titanium" },
+        "down":  { "uv": [0, 4, 2, 11], "texture": "#brass" }
+      }
+    }
+  ]
+}

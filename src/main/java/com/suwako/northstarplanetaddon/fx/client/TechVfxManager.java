@@ -52,7 +52,13 @@ public final class TechVfxManager {
         ACID_SIGIL,
         ACID_WAVE_ARC,
         ACID_NEEDLE_RAY,
-        ACID_BURST
+        ACID_BURST,
+        PHOSPHOROS_CONE_TELEGRAPH,
+        PHOSPHOROS_BEAM_TELEGRAPH,
+        PHOSPHOROS_STAR_LANCE,
+        PHOSPHOROS_ACID_POOL,
+        PHOSPHOROS_ASTROLABE_DOMAIN,
+        PHOSPHOROS_NOVA_FLARE
     }
 
     public static final class Instance {

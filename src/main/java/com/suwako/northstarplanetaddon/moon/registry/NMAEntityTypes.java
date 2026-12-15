@@ -25,7 +25,7 @@ public final class NMAEntityTypes {
             ENTITY_TYPES.register("moon_rabbit", () -> EntityType.Builder
                     .of(MoonRabbitEntity::new, MobCategory.CREATURE)
                     // Measured off MoonRabbitModel: feet at model y=24, head top 1.0 block up, ear tips
-                    // 1.54 blocks up. The box covers body + head; only the thin ear tips sit above it,
+                    // 1.5 blocks up. The box covers body + head; only the thin ear tips sit above it,
                     // the same overshoot vanilla's rabbit has (0.5 box over a taller model).
                     // eyeHeight 0.75 = the eyes at model y=12.
                     .sized(0.6F, 1.15F)

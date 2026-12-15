@@ -61,13 +61,28 @@ public final class PhosphorosHud {
             graphics.drawString(minecraft.font, barometer, x, y + 12, TEXT_COLOR, false);
         }
 
-        // ---------------- Boss 弱点提示 ----------------
+        // ---------------- Boss 状态提示（轨道四态循环优先；无四态循环的 Boss 显示弱点提示） ----------------
         AbstractBossEntity boss = minecraft.level == null ? null : minecraft.level.getEntitiesOfClass(
-                AbstractBossEntity.class, minecraft.player.getBoundingBox().inflate(40.0D),
-                // WP-9（9.2.4）：没有弱点数据的 Boss（水星三 Boss）不参与 HUD，
-                // 否则右上角会一直挂着一行没有意义的「0 / 0」。
-                entity -> entity.isAlive() && !entity.getWeakPoints().isEmpty()).stream().findFirst().orElse(null);
+                AbstractBossEntity.class, minecraft.player.getBoundingBox().inflate(48.0D),
+                entity -> entity.isAlive() && (entity.usesOrbitalCycle() || !entity.getWeakPoints().isEmpty()))
+                .stream().findFirst().orElse(null);
         if (boss == null) {
+            return;
+        }
+        int lineY = barometerVisible ? 8 + 12 + 12 : 8;
+        if (boss.usesOrbitalCycle()) {
+            AbstractBossEntity.OrbitalCycleState state = boss.getOrbitalCycleState();
+            String key = "hud.northstar_planet_addon.orbital_state."
+                    + state.name().toLowerCase(java.util.Locale.ROOT);
+            int color = switch (state) {
+                case RECOVERING -> 0xFFFFD35A;
+                case VULNERABLE -> 0xFF7DF9FF;
+                case NOVA_CAST -> 0xFFFF5E5E;
+                case COMBAT -> 0xFFB8C4D4;
+            };
+            Component line = Component.translatable(key);
+            int lineX = width - 8 - minecraft.font.width(line);
+            graphics.drawString(minecraft.font, line, Math.max(8, lineX), lineY, color, true);
             return;
         }
         int exposed = 0;
@@ -78,9 +93,6 @@ public final class PhosphorosHud {
         }
         Component line = Component.translatable("hud.northstar_planet_addon.weak_points", exposed,
                 boss.getWeakPoints().size());
-        // 左上角是火星沙尘暴 HUD 的地盘（SandstormHud：x=6/y=6 起向下叠加），
-        // 这里改到右上角：气压计显示时让到它下面一行，不显示时贴最上面。
-        int lineY = barometerVisible ? 8 + 12 + 12 : 8;
         int lineX = width - 8 - minecraft.font.width(line);
         graphics.drawString(minecraft.font, line, Math.max(8, lineX), lineY,
                 exposed > 0 ? 0xFFFFD37A : 0xFF8A9098, true);

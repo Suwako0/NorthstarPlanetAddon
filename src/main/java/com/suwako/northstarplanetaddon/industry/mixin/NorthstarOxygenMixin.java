@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.industry.mixin;
 
 import com.lightning.northstar.world.oxygen.NorthstarOxygen;
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField;
 import com.suwako.northstarplanetaddon.industry.vacuum.LocalVacuumIndex;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
@@ -11,6 +12,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -53,6 +55,24 @@ public abstract class NorthstarOxygenMixin {
         }
         if (LocalVacuumIndex.contains(this.level, BlockPos.containing(pos))) {
             cir.setReturnValue(false);
+        }
+    }
+
+    /**
+     * {@code onBreathe}：实体处于轨道应急庇护舱庇护场内时，整段缺氧处理直接放行 ——
+     * 既不消耗宇航服氧气，也不造成 {@code suffocation_no_oxygen / no_suit} 伤害。
+     *
+     * <p>Northstar 的 {@code onBreathe} 在无氧维度里找不到密封者/氧气罐后，会先扣罐里的氧，
+     * 再按 {@code gameTime % 10} 错峰造成 1 点窒息伤害；它不看 {@code LivingBreatheEvent#canBreathe}，
+     * 所以必须在方法 HEAD 取消整段处理，而不是只把 canBreathe 改成 true。</p>
+     */
+    @Inject(method = "onBreathe", at = @At("HEAD"), cancellable = true)
+    private static void northstarPlanetAddon$shelterProvidesOxygen(
+            net.neoforged.neoforge.event.entity.living.LivingBreatheEvent event, CallbackInfo ci) {
+        if (event != null
+                && OrbitalShelterField.protects(event.getEntity(), OrbitalShelterField.Protection.SUFFOCATION)) {
+            event.setCanBreathe(true);
+            ci.cancel();
         }
     }
 }

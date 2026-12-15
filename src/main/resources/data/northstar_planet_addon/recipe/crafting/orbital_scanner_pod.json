@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "A": { "item": "minecraft:amethyst_shard" },
+    "B": { "item": "create:brass_sheet" },
+    "T": { "item": "northstar:titanium_ingot" },
+    "S": { "item": "northstar_planet_addon:sulfur_crystal" },
+    "P": { "item": "create:precision_mechanism" }
+  },
+  "pattern": [
+    "ABA",
+    "TST",
+    "TPT"
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:orbital_scanner_pod"
+  }
+}

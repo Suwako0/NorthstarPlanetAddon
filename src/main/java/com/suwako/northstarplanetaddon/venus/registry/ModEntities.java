@@ -26,12 +26,12 @@ public final class ModEntities {
             DeferredRegister.create(Registries.ENTITY_TYPE, VenusModule.NAMESPACE);
 
     // ------------------------------------------------------------------ Boss
-    /** 阿佛洛狄忒（第 4.4 节）：终局 Boss，P3 巨大化。 */
+    /** 阿佛洛狄忒 · 启明星圣骸（规格书 §3.1）：金星终局飞行 Boss，三阶段统一 3.2×5.8 神像碰撞箱。 */
     public static final DeferredHolder<EntityType<?>, EntityType<AphroditeEntity>> APHRODITE =
             ENTITY_TYPES.register("aphrodite", () -> EntityType.Builder
                     .of(AphroditeEntity::new, MobCategory.MONSTER)
-                    .sized(4.0F, 6.0F)
-                    .eyeHeight(5.2F)
+                    .sized(AphroditeEntity.STATUE_WIDTH, AphroditeEntity.STATUE_HEIGHT)
+                    .eyeHeight(4.8F)
                     .fireImmune()
                     .clientTrackingRange(16)
                     .build("aphrodite"));

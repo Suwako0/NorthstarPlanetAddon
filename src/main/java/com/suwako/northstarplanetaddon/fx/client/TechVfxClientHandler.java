@@ -37,6 +37,12 @@ public final class TechVfxClientHandler {
             case TechVfxPayload.KIND_ACID_WAVE_ARC -> TechVfxManager.Kind.ACID_WAVE_ARC;
             case TechVfxPayload.KIND_ACID_NEEDLE_RAY -> TechVfxManager.Kind.ACID_NEEDLE_RAY;
             case TechVfxPayload.KIND_ACID_BURST -> TechVfxManager.Kind.ACID_BURST;
+            case TechVfxPayload.KIND_PHOSPHOROS_CONE_TELEGRAPH -> TechVfxManager.Kind.PHOSPHOROS_CONE_TELEGRAPH;
+            case TechVfxPayload.KIND_PHOSPHOROS_BEAM_TELEGRAPH -> TechVfxManager.Kind.PHOSPHOROS_BEAM_TELEGRAPH;
+            case TechVfxPayload.KIND_PHOSPHOROS_STAR_LANCE -> TechVfxManager.Kind.PHOSPHOROS_STAR_LANCE;
+            case TechVfxPayload.KIND_PHOSPHOROS_ACID_POOL -> TechVfxManager.Kind.PHOSPHOROS_ACID_POOL;
+            case TechVfxPayload.KIND_PHOSPHOROS_ASTROLABE_DOMAIN -> TechVfxManager.Kind.PHOSPHOROS_ASTROLABE_DOMAIN;
+            case TechVfxPayload.KIND_PHOSPHOROS_NOVA_FLARE -> TechVfxManager.Kind.PHOSPHOROS_NOVA_FLARE;
             default -> null;
         };
         if (kind != null) {

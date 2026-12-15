@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.venus.combat;
 
+import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.venus.VenusModule;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -25,6 +26,9 @@ public final class ModDamageSources {
 
     public static final ResourceKey<DamageType> ACID =
             ResourceKey.create(Registries.DAMAGE_TYPE, VenusModule.id("acid"));
+    /** 轨道哨戒机枪子弹。 */
+    public static final ResourceKey<DamageType> ORBITAL_SENTRY_BULLET =
+            ResourceKey.create(Registries.DAMAGE_TYPE, IndustryModule.id("orbital_sentry_bullet"));
 
     @Nullable
     public static DamageSource acid(Level level, @Nullable Entity attacker) {
@@ -32,6 +36,14 @@ public final class ModDamageSources {
                 .registryOrThrow(Registries.DAMAGE_TYPE)
                 .getHolderOrThrow(ACID);
         return new DamageSource(holder, null, attacker);
+    }
+
+    /** 哨戒机枪子弹伤害：直接实体 = 哨戒机枪，造成者 = 玩家（攻击归属与 DPS 预算记在玩家名下）。 */
+    public static DamageSource orbitalSentryBullet(Level level, Entity directEntity, @Nullable Entity causingEntity) {
+        Holder<DamageType> holder = level.registryAccess()
+                .registryOrThrow(Registries.DAMAGE_TYPE)
+                .getHolderOrThrow(ORBITAL_SENTRY_BULLET);
+        return new DamageSource(holder, directEntity, causingEntity);
     }
 
     private ModDamageSources() {

@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.industry.registry;
 
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
+import com.suwako.northstarplanetaddon.industry.block.OrbitalSiloBlock;
 import com.suwako.northstarplanetaddon.industry.block.PureMinerBlock;
 import com.suwako.northstarplanetaddon.industry.block.RefuelingDockBlock;
 import com.suwako.northstarplanetaddon.industry.block.RocketLoadingPlatformBlock;
@@ -91,6 +92,26 @@ public final class ModBlocks {
             BLOCKS.register("cosmic_alloy_block", () -> new Block(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_LIGHT_BLUE)
                     .strength(5.0F, 6.0F)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()));
+
+    // ================================================================== 轨道发射线
+
+    /** 轨道发射井（1×1×1）：底部接轴、四侧啮合齿轮、顶面露天发射。 */
+    public static final DeferredBlock<OrbitalSiloBlock> ORBITAL_SILO =
+            BLOCKS.register("orbital_silo", () -> new OrbitalSiloBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .strength(4.5F, 9.0F)
+                    .sound(SoundType.METAL)
+                    // 新模型是顶部开口的井体 + 内凹面板，非满立方体：关闭相邻面裁剪
+                    .noOcclusion()
+                    .requiresCorrectToolForDrops()));
+
+    /** 轨道发射井井壁：与发射井同风格的井壁建材（已加入 #silo_casing 标签，可搭 3×3×3 井壁）。 */
+    public static final DeferredBlock<Block> ORBITAL_SILO_WALL =
+            BLOCKS.register("orbital_silo_wall", () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL)
+                    .strength(4.0F, 8.0F)
                     .sound(SoundType.METAL)
                     .requiresCorrectToolForDrops()));
 

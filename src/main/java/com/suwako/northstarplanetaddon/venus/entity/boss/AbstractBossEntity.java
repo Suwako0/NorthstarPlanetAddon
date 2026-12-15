@@ -1,5 +1,8 @@
 package com.suwako.northstarplanetaddon.venus.entity.boss;
 
+import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
+import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity;
 import com.suwako.northstarplanetaddon.venus.fx.SkillFx;
 import com.suwako.northstarplanetaddon.venus.combat.AntiCheeseHandler;
 import com.suwako.northstarplanetaddon.venus.combat.DamageKind;
@@ -7,15 +10,20 @@ import com.suwako.northstarplanetaddon.venus.combat.DamageTrace;
 import com.suwako.northstarplanetaddon.venus.combat.WeakPoint;
 import com.suwako.northstarplanetaddon.venus.config.PhosphorosConfig;
 import com.suwako.northstarplanetaddon.venus.item.BallisticCalibratorItem;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerBossEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -27,11 +35,13 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -53,6 +63,39 @@ import java.util.UUID;
  */
 public abstract class AbstractBossEntity extends Monster {
 
+    /**
+     * 金星 Boss 统一四态循环枚举（轨道发射重做方案第 2.1 节）。
+     * 水星 Boss 的 {@link #usesOrbitalCycle()} 恒为 {@code false}，不进入本状态机。
+     */
+    public enum OrbitalCycleState {
+        /** 空中游击 / 高减伤压制态（受伤 ×0.30）。 */
+        COMBAT,
+        /** 落地减伤回血态（受伤 ×0.20，可被轨道穿甲弹头打断）。 */
+        RECOVERING,
+        /** 打断后的破防输出窗口（受伤 ×1.50，含前期硬直）。 */
+        VULNERABLE,
+        /** 窗口结束后的全向大招（3s 蓄力 + 爆发，弹头柱背面免伤）。 */
+        NOVA_CAST;
+
+        public static OrbitalCycleState byOrdinal(int ordinal) {
+            OrbitalCycleState[] values = values();
+            return (ordinal >= 0 && ordinal < values.length) ? values[ordinal] : COMBAT;
+        }
+    }
+
+    /** 弹头掩体柱安全阴影区判定常量（规格书 §2.4）。 */
+    public static final double PIERCER_SCAN_RADIUS = 32.0D;
+    public static final double NOVA_DAMAGE_RADIUS = 36.0D;
+    public static final double SHADOW_HALF_ANGLE_DEGREES = 25.0D;
+    public static final double SHADOW_HALF_ANGLE_COS = Math.cos(Math.toRadians(SHADOW_HALF_ANGLE_DEGREES));
+    public static final double SHADOW_MIN_DISTANCE = 0.4D;
+    public static final double SHADOW_MAX_DISTANCE = 10.0D;
+    public static final double SHADOW_MAX_VERTICAL_DIFF = 5.5D;
+    /** NOVA_CAST 蓄力期安全区粒子的扇区半径与半角（规格书 §2.4 视觉引导）。 */
+    public static final double SHADOW_GUIDE_MIN_DISTANCE = 1.8D;
+    public static final double SHADOW_GUIDE_MAX_DISTANCE = 9.5D;
+    public static final double SHADOW_GUIDE_HALF_ANGLE_DEGREES = 24.0D;
+
     // ------------------------------------------------------------------ 同步数据
     private static final EntityDataAccessor<Float> DATA_PLATE_HP =
             SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.FLOAT);
@@ -71,8 +114,14 @@ public abstract class AbstractBossEntity extends Monster {
      */
     private static final EntityDataAccessor<Integer> DATA_EXPOSED =
             SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.INT);
-    /** 硬直剩余 tick —— 期间不能移动、不能出招（墨丘利撞墙 / 撞钨锚钉）。 */
+    /** 硬直剩余 tick —— 期间不能移动、不能出招（墨丘利撞墙 / 撞钨锚钉，或金星 Boss 轨道打断硬直）。 */
     private static final EntityDataAccessor<Integer> DATA_STUN =
+            SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.INT);
+    /** 金星 Boss 轨道四态循环同步状态（OrbitalCycleState ordinal）。 */
+    private static final EntityDataAccessor<Integer> DATA_ORBITAL_STATE =
+            SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.INT);
+    /** 金星 Boss 当前轨道四态剩余 tick（供客户端 HUD / 特效读取）。 */
+    private static final EntityDataAccessor<Integer> DATA_ORBITAL_TICKS =
             SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.INT);
 
     /** 单次结算每人每类伤害的滑动窗口容量（128 足够覆盖 20 tick 内的极高射速）。 */
@@ -109,6 +158,14 @@ public abstract class AbstractBossEntity extends Monster {
     private int lastPhase = 1;
     private DamageTrace lastTrace = DamageTrace.none();
 
+    // ------------------------------------------------------------------ 轨道四态循环运行状态（仅金星 Boss）
+    private OrbitalCycleState orbitalCycleState = OrbitalCycleState.COMBAT;
+    private int orbitalStateTicks = -1;
+    private int recoveryHealTickCounter;
+    private float recoveryDamageAccumulated;
+    @Nullable
+    private UUID boundPiercerUuid;
+
     protected AbstractBossEntity(EntityType<? extends AbstractBossEntity> type, Level level,
                                  int plateCount, float plateHpEach, BossEvent.BossBarColor barColor) {
         super(type, level);
@@ -143,6 +200,8 @@ public abstract class AbstractBossEntity extends Monster {
         builder.define(DATA_OVERLOAD, 0);
         builder.define(DATA_EXPOSED, 0);
         builder.define(DATA_STUN, 0);
+        builder.define(DATA_ORBITAL_STATE, OrbitalCycleState.COMBAT.ordinal());
+        builder.define(DATA_ORBITAL_TICKS, 0);
     }
 
     @Override
@@ -163,6 +222,14 @@ public abstract class AbstractBossEntity extends Monster {
         // lastPhase 归 1 还会把已经播过的阶段切换（无敌演出 + 开窗）重放一遍。
         tag.putDouble("PhosphorosBaseMaxHealth", this.baseMaxHealth);
         tag.putInt("PhosphorosLastPhase", this.lastPhase);
+        if (this.usesOrbitalCycle()) {
+            tag.putInt("OrbitalCycleState", this.orbitalCycleState.ordinal());
+            tag.putInt("OrbitalStateTicks", this.orbitalStateTicks);
+            tag.putFloat("OrbitalRecoveryDamage", this.recoveryDamageAccumulated);
+            if (this.boundPiercerUuid != null) {
+                tag.putUUID("OrbitalBoundPiercer", this.boundPiercerUuid);
+            }
+        }
     }
 
     @Override
@@ -188,6 +255,12 @@ public abstract class AbstractBossEntity extends Monster {
             this.lastPhase = tag.getInt("PhosphorosLastPhase");
         } else {
             this.lastPhase = this.getPhase();
+        }
+        if (this.usesOrbitalCycle() && tag.contains("OrbitalCycleState")) {
+            this.orbitalCycleState = OrbitalCycleState.byOrdinal(tag.getInt("OrbitalCycleState"));
+            this.orbitalStateTicks = tag.getInt("OrbitalStateTicks");
+            this.recoveryDamageAccumulated = tag.getFloat("OrbitalRecoveryDamage");
+            this.boundPiercerUuid = tag.hasUUID("OrbitalBoundPiercer") ? tag.getUUID("OrbitalBoundPiercer") : null;
         }
     }
 
@@ -226,10 +299,16 @@ public abstract class AbstractBossEntity extends Monster {
 
         this.entityData.set(DATA_PLATE_HP, this.getTotalPlateHp());
         this.entityData.set(DATA_PHASE, phase);
-        this.entityData.set(DATA_WINDOW, this.windowTicks > 0);
+        this.entityData.set(DATA_WINDOW, this.usesOrbitalCycle()
+                ? this.orbitalCycleState == OrbitalCycleState.VULNERABLE
+                : this.windowTicks > 0);
         this.entityData.set(DATA_OVERLOAD, this.overloadTicks);
         this.entityData.set(DATA_EXPOSED, this.exposedTicks);
         this.entityData.set(DATA_STUN, this.stunTicks);
+        if (this.usesOrbitalCycle()) {
+            this.entityData.set(DATA_ORBITAL_STATE, this.orbitalCycleState.ordinal());
+            this.entityData.set(DATA_ORBITAL_TICKS, Math.max(0, this.orbitalStateTicks));
+        }
 
         if (--this.bossBarTicks <= 0) {
             this.bossBarTicks = 20;
@@ -249,19 +328,44 @@ public abstract class AbstractBossEntity extends Monster {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        this.emitWeakPointMarkers();
+        if (!this.usesOrbitalCycle()) {
+            this.emitWeakPointMarkers();
+        }
         this.emitWindowMarkers();
         if (this.transitionTicks > 0) {
             this.getNavigation().stop();
             return;
         }
+        if (this.usesOrbitalCycle()) {
+            this.tickOrbitalCycle();
+            this.tickOrbitalHousekeeping();
+        }
         if (this.stunTicks > 0) {
-            // 硬直：站着不动、不出招。这是墨丘利撞墙 / 撞钨锚钉之后唯一的输出窗口，
+            // 硬直：站着不动、不出招。这是墨丘利撞墙 / 撞钨锚钉以及金星 Boss 轨道打断后的硬直输出期，
             // 所以必须真的停住 —— 不能只靠 AI 目标的 MOVE 标志，否则惯性会把他推出去。
             this.getNavigation().stop();
             net.minecraft.world.phys.Vec3 motion = this.getDeltaMovement();
-            this.setDeltaMovement(0.0D, Math.min(motion.y, 0.0D), 0.0D);
+            this.setDeltaMovement(0.0D, this.isNoGravity() ? 0.0D : Math.min(motion.y, 0.0D), 0.0D);
             return;
+        }
+        if (this.usesOrbitalCycle()) {
+            switch (this.orbitalCycleState) {
+                case RECOVERING -> {
+                    this.tickRecoveringState();
+                    return;
+                }
+                case VULNERABLE -> {
+                    this.tickVulnerableState();
+                    return;
+                }
+                case NOVA_CAST -> {
+                    this.tickNovaCastState();
+                    return;
+                }
+                case COMBAT -> {
+                    // 正常进入子类战斗 AI
+                }
+            }
         }
         this.tickBossAi();
     }
@@ -347,10 +451,12 @@ public abstract class AbstractBossEntity extends Monster {
         }
     }
 
-    /** 阶段切换：默认进入 1.5s 无敌演出并开窗。 */
+    /** 阶段切换：默认进入 1.5s 无敌演出（非轨道循环 Boss 同时开窗）。 */
     protected void onPhaseChanged(int from, int to) {
         this.transitionTicks = 30;
-        this.openWindow(to == 3 ? 200 : 100);
+        if (!this.usesOrbitalCycle()) {
+            this.openWindow(to == 3 ? 200 : 100);
+        }
         if (this.level() instanceof ServerLevel serverLevel) {
             SkillFx.broadcast(serverLevel, net.minecraft.core.particles.ParticleTypes.EXPLOSION_EMITTER,
                     this.getX(), this.getY() + this.getBbHeight() * 0.5D, this.getZ(), 1, 0.0D, 0.0D, 0.0D, 0.0D);
@@ -458,6 +564,9 @@ public abstract class AbstractBossEntity extends Monster {
     }
 
     public boolean isWindowOpen() {
+        if (this.usesOrbitalCycle()) {
+            return this.getOrbitalCycleState() == OrbitalCycleState.VULNERABLE;
+        }
         return this.level().isClientSide
                 ? this.entityData.get(DATA_WINDOW)
                 : this.windowTicks > 0;
@@ -711,6 +820,10 @@ public abstract class AbstractBossEntity extends Monster {
         if (kind != DamageKind.MELEE) {
             cap *= 1.0F + 0.15F * (this.getPhase() - 1);
         }
+        if (this.usesOrbitalCycle() && this.orbitalCycleState == OrbitalCycleState.VULNERABLE) {
+            // 金星 Boss 破防窗口期适度放宽 DPS 上限，保证 8 秒输出畅快同时防止秒杀
+            cap *= 1.25F;
+        }
         long now = this.level().getGameTime();
         int window = PhosphorosConfig.DPS_WINDOW_TICKS.get();
         DpsWindow dpsWindow = this.dpsWindows
@@ -896,6 +1009,503 @@ public abstract class AbstractBossEntity extends Monster {
         return false;
     }
 
+    // ================================================================== 金星 Boss 轨道四态循环（规格书 §2）
+
+    /**
+     * 是否启用金星 Boss 统一四态循环（COMBAT / RECOVERING / VULNERABLE / NOVA_CAST）。
+     *
+     * <p>水星 Boss 恒为 {@code false}；金星三 Boss（涅斐勒 / 赫菲斯托斯 / 阿佛洛狄忒）覆写为 {@code true}。</p>
+     */
+    public boolean usesOrbitalCycle() {
+        return false;
+    }
+
+    /** 当前轨道四态（双端可读：客户端读同步位，服务端读权威状态）。 */
+    public OrbitalCycleState getOrbitalCycleState() {
+        if (this.level().isClientSide) {
+            return OrbitalCycleState.byOrdinal(this.entityData.get(DATA_ORBITAL_STATE));
+        }
+        return this.orbitalCycleState;
+    }
+
+    /** 当前轨道态剩余 tick（双端可读）。 */
+    public int getOrbitalStateTicks() {
+        if (this.level().isClientSide) {
+            return this.entityData.get(DATA_ORBITAL_TICKS);
+        }
+        return Math.max(0, this.orbitalStateTicks);
+    }
+
+    /** 绑定为当前掩体柱的轨道穿甲柱 UUID（无弹头硬打打断时为 {@code null}）。 */
+    @Nullable
+    public UUID getBoundPiercerUuid() {
+        return this.boundPiercerUuid;
+    }
+
+    /** 当前 RECOVERING 态已累计的折算伤害（用于无弹头硬打 8% MaxHP 兜底打断）。 */
+    public float getRecoveryDamageAccumulated() {
+        return this.recoveryDamageAccumulated;
+    }
+
+    /**
+     * 服务端每 tick 推进轨道四态状态机（仅在 {@link #usesOrbitalCycle()} 为 {@code true} 时运行）。
+     */
+    private void tickOrbitalCycle() {
+        if (!(this.level() instanceof ServerLevel serverLevel) || !this.isAlive()) {
+            return;
+        }
+        if (this.orbitalStateTicks < 0) {
+            this.orbitalStateTicks = this.rollCombatDurationTicks();
+        }
+        switch (this.orbitalCycleState) {
+            case COMBAT -> {
+                if (!this.hasActiveCombatEngagement(serverLevel)) {
+                    return;
+                }
+                if (--this.orbitalStateTicks <= 0) {
+                    this.enterRecoveringState();
+                }
+            }
+            case RECOVERING -> {
+                this.recoveryHealTickCounter++;
+                if (this.recoveryHealTickCounter >= 20) {
+                    this.recoveryHealTickCounter = 0;
+                    float heal = (float) (this.getMaxHealth()
+                            * PhosphorosConfig.ORBITAL_RECOVER_HEAL_RATIO_PER_SECOND.get());
+                    if (heal > 0.0F && this.getHealth() < this.getMaxHealth()) {
+                        this.heal(heal);
+                    }
+                }
+                if (this.tickCount % 4 == 0) {
+                    this.emitRecoveryAuraFx(serverLevel);
+                }
+                if (--this.orbitalStateTicks <= 0) {
+                    // 10s 未被打断：直接切回 COMBAT，不触发 VULNERABLE 与 NOVA_CAST（规格书 §2.3）
+                    this.enterCombatState();
+                }
+            }
+            case VULNERABLE -> {
+                if (--this.orbitalStateTicks <= 0) {
+                    this.enterNovaCastState();
+                }
+            }
+            case NOVA_CAST -> {
+                if (this.tickCount % 4 == 0) {
+                    this.emitNovaShadowGuidanceFx(serverLevel);
+                }
+                if (--this.orbitalStateTicks <= 0) {
+                    this.resolveOrbitalNova(serverLevel);
+                    this.enterCombatState();
+                }
+            }
+        }
+    }
+
+    private boolean hasActiveCombatEngagement(ServerLevel serverLevel) {
+        LivingEntity target = this.getTarget();
+        if (target != null && target.isAlive() && target.distanceToSqr(this) <= 64.0D * 64.0D) {
+            return true;
+        }
+        return !serverLevel.getPlayers(p -> p.isAlive() && !p.isSpectator() && !p.isCreative()
+                && p.distanceToSqr(this) <= 48.0D * 48.0D).isEmpty();
+    }
+
+    private int rollCombatDurationTicks() {
+        int min = PhosphorosConfig.ORBITAL_COMBAT_MIN_TICKS.get();
+        int max = Math.max(min, PhosphorosConfig.ORBITAL_COMBAT_MAX_TICKS.get());
+        return min + this.random.nextInt(max - min + 1);
+    }
+
+    /** 切入 COMBAT 态（重置计时与掩体绑定）。 */
+    public void enterCombatState() {
+        this.orbitalCycleState = OrbitalCycleState.COMBAT;
+        this.orbitalStateTicks = this.rollCombatDurationTicks();
+        this.recoveryHealTickCounter = 0;
+        this.recoveryDamageAccumulated = 0.0F;
+        this.boundPiercerUuid = null;
+        this.onEnterCombatState();
+    }
+
+    /** 切入 RECOVERING 态（落地减伤回血，等待轨道穿甲弹头打断）。 */
+    public void enterRecoveringState() {
+        this.orbitalCycleState = OrbitalCycleState.RECOVERING;
+        this.orbitalStateTicks = PhosphorosConfig.ORBITAL_RECOVER_MAX_TICKS.get();
+        this.recoveryHealTickCounter = 0;
+        this.recoveryDamageAccumulated = 0.0F;
+        this.boundPiercerUuid = null;
+        this.onEnterRecoveringState();
+        if (this.level() instanceof ServerLevel serverLevel) {
+            this.broadcastActionBar(serverLevel,
+                    Component.translatable("message.northstar_planet_addon.boss.orbital_recovering",
+                            this.getDisplayName()).withStyle(ChatFormatting.GOLD),
+                    48.0D);
+        }
+    }
+
+    /** 切入 NOVA_CAST 态（3s 全向大招蓄力，同时在掩体柱背面绘制青白安全阴影区）。 */
+    public void enterNovaCastState() {
+        this.orbitalCycleState = OrbitalCycleState.NOVA_CAST;
+        this.orbitalStateTicks = PhosphorosConfig.ORBITAL_NOVA_WINDUP_TICKS.get();
+        this.stunTicks = 0;
+        this.onEnterNovaCastState();
+        if (this.level() instanceof ServerLevel serverLevel) {
+            this.emitNovaShadowGuidanceFx(serverLevel);
+            this.broadcastActionBar(serverLevel,
+                    Component.translatable("message.northstar_planet_addon.boss.orbital_nova_charge",
+                            this.getDisplayName()).withStyle(ChatFormatting.RED),
+                    48.0D);
+        }
+    }
+
+    /** 测试 / 调试用：直接切换至指定轨道态与剩余时长。 */
+    public void forceOrbitalCycleState(OrbitalCycleState state, int ticks) {
+        if (!this.usesOrbitalCycle()) {
+            return;
+        }
+        this.orbitalCycleState = state;
+        this.orbitalStateTicks = Math.max(1, ticks);
+        this.entityData.set(DATA_ORBITAL_STATE, state.ordinal());
+        this.entityData.set(DATA_ORBITAL_TICKS, this.orbitalStateTicks);
+        this.entityData.set(DATA_WINDOW, state == OrbitalCycleState.VULNERABLE);
+        if (state == OrbitalCycleState.RECOVERING) {
+            this.recoveryHealTickCounter = 0;
+            this.recoveryDamageAccumulated = 0.0F;
+            this.boundPiercerUuid = null;
+            this.onEnterRecoveringState();
+        } else if (state == OrbitalCycleState.NOVA_CAST) {
+            this.stunTicks = 0;
+            this.onEnterNovaCastState();
+        } else if (state == OrbitalCycleState.COMBAT) {
+            this.onEnterCombatState();
+        }
+    }
+
+    /**
+     * 轨道穿甲柱落地撞击时的回血打断钩子（规格书 §1.6 & §2.3）。
+     *
+     * @param piercer 命中本 Boss 范围的轨道穿甲柱实体
+     * @return 是否成功打断回血状态
+     */
+    public boolean onOrbitalPiercerInterrupt(OrbitalPiercerEntity piercer) {
+        if (!this.usesOrbitalCycle() || !this.isAlive()
+                || this.orbitalCycleState != OrbitalCycleState.RECOVERING) {
+            return false;
+        }
+        int vulnerableTicks = PhosphorosConfig.ORBITAL_VULNERABLE_TICKS.get();
+        int stunDuration = Math.min(vulnerableTicks, PhosphorosConfig.ORBITAL_VULNERABLE_STUN_TICKS.get());
+        this.orbitalCycleState = OrbitalCycleState.VULNERABLE;
+        this.orbitalStateTicks = vulnerableTicks;
+        this.recoveryHealTickCounter = 0;
+        this.recoveryDamageAccumulated = 0.0F;
+        this.boundPiercerUuid = piercer != null ? piercer.getUUID() : null;
+        if (stunDuration > 0) {
+            this.stun(stunDuration);
+        }
+        this.openWindow(vulnerableTicks);
+        this.entityData.set(DATA_ORBITAL_STATE, this.orbitalCycleState.ordinal());
+        this.entityData.set(DATA_ORBITAL_TICKS, this.orbitalStateTicks);
+        this.entityData.set(DATA_WINDOW, true);
+        this.onOrbitalInterrupted(piercer, true);
+        if (this.level() instanceof ServerLevel serverLevel) {
+            VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.3D, this.getZ(),
+                    1.2F, 8.0F, 1.4F, 16, 0x5CE6E0, 0xFFF4D2, 0.55F, 36.0F);
+            serverLevel.playSound(null, this.blockPosition(), SoundEvents.ANVIL_BREAK, SoundSource.HOSTILE,
+                    2.0F, 0.85F);
+            this.broadcastActionBar(serverLevel,
+                    Component.translatable("message.northstar_planet_addon.boss.orbital_interrupted",
+                            this.getDisplayName()).withStyle(ChatFormatting.AQUA),
+                    48.0D);
+        }
+        return true;
+    }
+
+    /**
+     * 无弹头硬打兜底：在 {@code RECOVERING} 态累计折算伤害达到 8% MaxHP 时强行打断回血，
+     * 进入减半 {@code VULNERABLE} 窗口（4.0s）且不绑定任何掩体柱（规格书 §2.3）。
+     */
+    public void recordRecoveryDamage(float dealtDamage) {
+        if (!this.usesOrbitalCycle() || !this.isAlive()
+                || this.orbitalCycleState != OrbitalCycleState.RECOVERING
+                || dealtDamage <= 0.0F) {
+            return;
+        }
+        this.recoveryDamageAccumulated += dealtDamage;
+        double threshold = this.getMaxHealth() * PhosphorosConfig.ORBITAL_FALLBACK_INTERRUPT_HP_RATIO.get();
+        if (this.recoveryDamageAccumulated >= threshold) {
+            int vulnerableTicks = PhosphorosConfig.ORBITAL_FALLBACK_VULNERABLE_TICKS.get();
+            int stunDuration = Math.min(25, vulnerableTicks / 2);
+            this.orbitalCycleState = OrbitalCycleState.VULNERABLE;
+            this.orbitalStateTicks = vulnerableTicks;
+            this.recoveryHealTickCounter = 0;
+            this.recoveryDamageAccumulated = 0.0F;
+            this.boundPiercerUuid = null;
+            if (stunDuration > 0) {
+                this.stun(stunDuration);
+            }
+            this.openWindow(vulnerableTicks);
+            this.entityData.set(DATA_ORBITAL_STATE, this.orbitalCycleState.ordinal());
+            this.entityData.set(DATA_ORBITAL_TICKS, this.orbitalStateTicks);
+            this.entityData.set(DATA_WINDOW, true);
+            this.onOrbitalInterrupted(null, false);
+            if (this.level() instanceof ServerLevel serverLevel) {
+                serverLevel.playSound(null, this.blockPosition(), SoundEvents.SHIELD_BREAK, SoundSource.HOSTILE,
+                        1.8F, 0.9F);
+                this.broadcastActionBar(serverLevel,
+                        Component.translatable("message.northstar_planet_addon.boss.orbital_interrupted_fallback",
+                                this.getDisplayName()).withStyle(ChatFormatting.YELLOW),
+                        48.0D);
+            }
+        }
+    }
+
+    /**
+     * 安全阴影区判定算法（规格书 §2.4）：遍历所有处于 {@code STATE_ANCHORED} 且距 Boss ≤ 32 格的轨道穿甲柱，
+     * 任一柱子满足背面 25° 扇形（cos25° ≈ 0.906）、柱后 0.4~10.0 格、垂直高度差 ≤ 5.5 格即判定完美免伤。
+     */
+    public static boolean isProtectedByPiercer(Vec3 bossPos, Vec3 playerPos, Collection<OrbitalPiercerEntity> anchors) {
+        if (bossPos == null || playerPos == null || anchors == null || anchors.isEmpty()) {
+            return false;
+        }
+        for (OrbitalPiercerEntity anchor : anchors) {
+            if (anchor == null || !anchor.isAlive() || !anchor.isAnchored()) {
+                continue;
+            }
+            if (isProtectedByPillarPos(bossPos, playerPos, anchor.position())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 纯几何安全阴影区判定（供 {@link #isProtectedByPiercer} 与单元测试复用）。
+     */
+    public static boolean isProtectedByPillarPos(Vec3 bossPos, Vec3 playerPos, Vec3 pillarPos) {
+        double bx = pillarPos.x - bossPos.x;
+        double bz = pillarPos.z - bossPos.z;
+        double distBossToPillar = Math.hypot(bx, bz);
+        if (distBossToPillar < 0.05D || distBossToPillar > PIERCER_SCAN_RADIUS) {
+            return false;
+        }
+
+        double px = playerPos.x - pillarPos.x;
+        double pz = playerPos.z - pillarPos.z;
+        double distPillarToPlayer = Math.hypot(px, pz);
+        if (distPillarToPlayer < SHADOW_MIN_DISTANCE || distPillarToPlayer > SHADOW_MAX_DISTANCE) {
+            return false;
+        }
+
+        double distBossToPlayer = Math.hypot(playerPos.x - bossPos.x, playerPos.z - bossPos.z);
+        if (distBossToPlayer <= distBossToPillar) {
+            return false;
+        }
+
+        if (Math.abs(playerPos.y - pillarPos.y) > SHADOW_MAX_VERTICAL_DIFF) {
+            return false;
+        }
+
+        // dot(normalize(pillar - boss), normalize(player - pillar)) >= cos(25°)
+        double dot = (bx * px + bz * pz) / (distBossToPillar * distPillarToPlayer);
+        return dot >= SHADOW_HALF_ANGLE_COS;
+    }
+
+    /** 查找 Boss 32 格范围内全部处于 {@code STATE_ANCHORED} 的轨道穿甲柱。 */
+    protected List<OrbitalPiercerEntity> findNearbyAnchoredPiercers(ServerLevel serverLevel) {
+        AABB scanBox = new AABB(
+                this.getX() - PIERCER_SCAN_RADIUS, this.getY() - 16.0D, this.getZ() - PIERCER_SCAN_RADIUS,
+                this.getX() + PIERCER_SCAN_RADIUS, this.getY() + 16.0D, this.getZ() + PIERCER_SCAN_RADIUS);
+        List<OrbitalPiercerEntity> list = new ArrayList<>(serverLevel.getEntitiesOfClass(
+                OrbitalPiercerEntity.class, scanBox,
+                p -> p.isAlive() && p.isAnchored()
+                        && Math.hypot(p.getX() - this.getX(), p.getZ() - this.getZ()) <= PIERCER_SCAN_RADIUS));
+        if (this.boundPiercerUuid != null) {
+            Entity bound = serverLevel.getEntity(this.boundPiercerUuid);
+            if (bound instanceof OrbitalPiercerEntity piercer && piercer.isAlive() && piercer.isAnchored()
+                    && !list.contains(piercer)
+                    && Math.hypot(piercer.getX() - this.getX(), piercer.getZ() - this.getZ()) <= PIERCER_SCAN_RADIUS) {
+                list.add(piercer);
+            }
+        }
+        return list;
+    }
+
+    /** 在 NOVA_CAST 3 秒蓄力期间，每 4 tick 在每根锚定弹头柱背面扇区（dist 1.8~9.5、±24°）刷出青白安全光粒。 */
+    private void emitNovaShadowGuidanceFx(ServerLevel serverLevel) {
+        List<OrbitalPiercerEntity> anchors = this.findNearbyAnchoredPiercers(serverLevel);
+        Vec3 bossPos = this.position();
+        for (OrbitalPiercerEntity pillar : anchors) {
+            double bx = pillar.getX() - bossPos.x;
+            double bz = pillar.getZ() - bossPos.z;
+            double len = Math.hypot(bx, bz);
+            if (len < 0.05D) {
+                continue;
+            }
+            double baseAngle = Math.atan2(bz, bx);
+            double py = pillar.getY() + 0.22D;
+            // 扇区网格：半径 1.8 ~ 9.5，角度 -24° ~ +24°
+            for (double dist = SHADOW_GUIDE_MIN_DISTANCE; dist <= SHADOW_GUIDE_MAX_DISTANCE; dist += 1.925D) {
+                for (int deg = -24; deg <= 24; deg += 12) {
+                    double angle = baseAngle + Math.toRadians(deg);
+                    double sx = pillar.getX() + Math.cos(angle) * dist;
+                    double sz = pillar.getZ() + Math.sin(angle) * dist;
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.glow(0x5CE6E0, 0xF4FFD6, 0.28F, 0.05F, 12, -0.008F),
+                            sx, py, sz, 1, 0.06D, 0.04D, 0.06D, 0.01D);
+                }
+            }
+            // 两条 ±24° 扇区边缘高亮指引线（END_ROD）
+            for (int sign : new int[]{-1, 1}) {
+                double edgeAngle = baseAngle + Math.toRadians(sign * SHADOW_GUIDE_HALF_ANGLE_DEGREES);
+                for (double dist = SHADOW_GUIDE_MIN_DISTANCE; dist <= SHADOW_GUIDE_MAX_DISTANCE; dist += 2.3D) {
+                    VfxNetwork.forceParticles(serverLevel, ParticleTypes.END_ROD,
+                            pillar.getX() + Math.cos(edgeAngle) * dist, py + 0.15D,
+                            pillar.getZ() + Math.sin(edgeAngle) * dist,
+                            1, 0.02D, 0.02D, 0.02D, 0.0D);
+                }
+            }
+        }
+    }
+
+    /** 结算全向大招：判定 36 格内目标是否受锚定穿甲柱掩体保护，最后崩碎所有参与掩护的穿甲柱（绝不破坏方块）。 */
+    private void resolveOrbitalNova(ServerLevel serverLevel) {
+        List<OrbitalPiercerEntity> anchors = this.findNearbyAnchoredPiercers(serverLevel);
+        this.onOrbitalNovaDetonate(serverLevel);
+
+        Vec3 bossPos = this.position();
+        AABB blastBox = new AABB(
+                bossPos.x - NOVA_DAMAGE_RADIUS, bossPos.y - 16.0D, bossPos.z - NOVA_DAMAGE_RADIUS,
+                bossPos.x + NOVA_DAMAGE_RADIUS, bossPos.y + 20.0D, bossPos.z + NOVA_DAMAGE_RADIUS);
+        List<LivingEntity> targets = serverLevel.getEntitiesOfClass(LivingEntity.class, blastBox, target -> {
+            if (target == this || !target.isAlive() || target instanceof AbstractBossEntity) {
+                return false;
+            }
+            if (target.getTags().contains(SUMMON_TAG)) {
+                return false;
+            }
+            if (target instanceof Player player && (player.isSpectator() || player.isCreative())) {
+                return false;
+            }
+            return Math.hypot(target.getX() - bossPos.x, target.getZ() - bossPos.z) <= NOVA_DAMAGE_RADIUS;
+        });
+
+        float novaDamage = this.getOrbitalNovaDamage();
+        DamageSource novaSource = serverLevel.damageSources().indirectMagic(this, this);
+        for (LivingEntity victim : targets) {
+            OrbitalPiercerEntity shield = findProtectingPiercer(bossPos, victim.position(), anchors);
+            if (shield != null) {
+                // 受掩体完美保护：0 伤害 + 格挡音效 + 柱子正面火星
+                serverLevel.playSound(null, victim.getX(), victim.getY() + 1.0D, victim.getZ(),
+                        SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 1.5F, 0.95F);
+                Vec3 toBoss = bossPos.subtract(shield.position());
+                Vec3 horiz = new Vec3(toBoss.x, 0.0D, toBoss.z);
+                Vec3 frontOffset = horiz.lengthSqr() > 1.0E-4D ? horiz.normalize().scale(0.8D) : Vec3.ZERO;
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.spark(0x5CE6E0, 0xFFF4D2, 0.30F, 0.05F, 18, 0.03F),
+                        shield.getX() + frontOffset.x, shield.getY() + 1.6D, shield.getZ() + frontOffset.z,
+                        22, 0.4D, 0.8D, 0.4D, 0.22D);
+                if (victim instanceof ServerPlayer serverPlayer) {
+                    serverPlayer.displayClientMessage(
+                            Component.translatable("message.northstar_planet_addon.boss.orbital_nova_blocked")
+                                    .withStyle(ChatFormatting.AQUA), true);
+                }
+            } else {
+                // 暴露区：承受高额穿透伤害 + 强击退 + 子类附加效果
+                victim.hurt(novaSource, novaDamage);
+                Vec3 pushDir = new Vec3(victim.getX() - bossPos.x, 0.0D, victim.getZ() - bossPos.z);
+                Vec3 norm = pushDir.lengthSqr() > 1.0E-4D ? pushDir.normalize() : new Vec3(1.0D, 0.0D, 0.0D);
+                victim.push(norm.x * 1.6D, 0.65D, norm.z * 1.6D);
+                victim.hurtMarked = true;
+                this.onOrbitalNovaHit(serverLevel, victim);
+            }
+        }
+
+        // 结算完毕：范围内所有锚定穿甲柱在扛完大招后当场崩碎退场
+        for (OrbitalPiercerEntity anchor : anchors) {
+            anchor.shatterByBossNova();
+        }
+        this.boundPiercerUuid = null;
+    }
+
+    @Nullable
+    private static OrbitalPiercerEntity findProtectingPiercer(Vec3 bossPos, Vec3 targetPos,
+                                                            Collection<OrbitalPiercerEntity> anchors) {
+        for (OrbitalPiercerEntity anchor : anchors) {
+            if (anchor != null && anchor.isAlive() && anchor.isAnchored()
+                    && isProtectedByPillarPos(bossPos, targetPos, anchor.position())) {
+                return anchor;
+            }
+        }
+        return null;
+    }
+
+    /** 恢复态默认脚下提示光环，子类可在 {@link #tickRecoveringState()} 中补充专属特效。 */
+    protected void emitRecoveryAuraFx(ServerLevel serverLevel) {
+        SkillFx.ring(serverLevel,
+                TechParticleOptions.glow(0xD8FF4A, 0x5CE6E0, 0.30F, 0.06F, 14, -0.015F),
+                this.getX(), this.getY() + 0.25D, this.getZ(),
+                Math.max(2.6D, this.getBbWidth() * 0.65D), 16, 0.04D);
+    }
+
+    protected void broadcastActionBar(ServerLevel serverLevel, Component message, double radius) {
+        double r2 = radius * radius;
+        for (ServerPlayer player : serverLevel.getPlayers(p -> p.isAlive() && p.distanceToSqr(this) <= r2)) {
+            player.displayClientMessage(message, true);
+        }
+    }
+
+    // ------------------------------------------------------------------ 轨道循环子类钩子
+    /** 每 tick 常规清理（动作倒计时、活跃酸池/弹幕等），在任何轨道态与硬直期间均会执行。 */
+    protected void tickOrbitalHousekeeping() {
+    }
+
+    protected void onEnterCombatState() {
+    }
+
+    protected void onEnterRecoveringState() {
+    }
+
+    /** RECOVERING 态每 tick 逻辑（飞行 Boss 降落悬停，地面 Boss 停步开炉）。 */
+    protected void tickRecoveringState() {
+        this.getNavigation().stop();
+        this.setDeltaMovement(0.0D, this.isNoGravity() ? 0.0D : Math.min(this.getDeltaMovement().y, 0.0D), 0.0D);
+    }
+
+    /** VULNERABLE 态硬直结束后的每 tick 逻辑（默认停步/低空缓动，不出重招）。 */
+    protected void tickVulnerableState() {
+        this.getNavigation().stop();
+        this.setDeltaMovement(this.getDeltaMovement().scale(0.8D));
+    }
+
+    protected void onOrbitalInterrupted(@Nullable OrbitalPiercerEntity piercer, boolean byOrbitalPiercer) {
+    }
+
+    protected void onEnterNovaCastState() {
+    }
+
+    /** NOVA_CAST 蓄力期每 tick 逻辑（默认原地悬停/驻足）。 */
+    protected void tickNovaCastState() {
+        this.getNavigation().stop();
+        this.setDeltaMovement(0.0D, this.isNoGravity() ? 0.0D : Math.min(this.getDeltaMovement().y, 0.0D), 0.0D);
+    }
+
+    /** 本 Boss 全向大招穿透伤害值（默认读配置 24.0F）。 */
+    protected float getOrbitalNovaDamage() {
+        return (float) (double) PhosphorosConfig.ORBITAL_DEFAULT_NOVA_DAMAGE.get();
+    }
+
+    /** 全向大招爆发瞬间的 Boss 专属特效与音效。 */
+    protected void onOrbitalNovaDetonate(ServerLevel serverLevel) {
+        VfxNetwork.shockwave(serverLevel, this.getX(), this.getY() + 0.25D, this.getZ(),
+                1.5F, (float) NOVA_DAMAGE_RADIUS, 2.8F, 26,
+                0xC8D93B, 0xFFF4D2, 0.95F, 56.0F);
+        serverLevel.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
+                SoundSource.HOSTILE, 4.0F, 0.55F);
+    }
+
+    /** 全向大招命中未受掩体保护目标时的额外效果（如酸蚀、点燃）。 */
+    protected void onOrbitalNovaHit(ServerLevel serverLevel, LivingEntity victim) {
+    }
+
     // ================================================================== 调试
     public DamageTrace getLastTrace() {
         return this.lastTrace;
@@ -917,6 +1527,11 @@ public abstract class AbstractBossEntity extends Monster {
                         / Math.max(1.0D, PhosphorosConfig.OVERLOAD_POINTS.get())))
                 .append(" overloadTicks=").append(this.overloadTicks)
                 .append(" transition=").append(this.transitionTicks);
+        if (this.usesOrbitalCycle()) {
+            builder.append(" orbital=").append(this.orbitalCycleState)
+                    .append("(").append(this.orbitalStateTicks).append(")")
+                    .append(" recDmg=").append(String.format("%.1f", this.recoveryDamageAccumulated));
+        }
         DamageTrace trace = this.lastTrace;
         builder.append(" last=").append(trace.kind()).append("/").append(trace.note())
                 .append(" raw=").append(String.format("%.2f", trace.raw()))

@@ -3,6 +3,14 @@ package com.suwako.northstarplanetaddon.industry.registry;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.alloy.ModAlloyMaterials;
 import com.suwako.northstarplanetaddon.industry.item.CosmicAlloyArmorItem;
+<<<<<<< HEAD
+import com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem;
+import com.suwako.northstarplanetaddon.industry.item.OrbitalFlarePodItem;
+import com.suwako.northstarplanetaddon.industry.item.OrbitalPiercerRodItem;
+import com.suwako.northstarplanetaddon.industry.item.OrbitalSupportPayloadItem;
+=======
+import com.suwako.northstarplanetaddon.industry.item.SoulItem;
+>>>>>>> ac548c836cce8091568179751d0fbf60f8894da6
 import com.suwako.northstarplanetaddon.industry.miner.DrillBitItem;
 import com.suwako.northstarplanetaddon.industry.miner.DrillPoolTier;
 import net.minecraft.world.item.ArmorItem;
@@ -11,6 +19,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.SwordItem;
 import net.neoforged.neoforge.registries.DeferredItem;
@@ -30,6 +39,8 @@ public final class ModItems {
     public static final DeferredItem<BlockItem> TITANIUM_CENTRIFUGE = ITEMS.registerSimpleBlockItem(ModBlocks.TITANIUM_CENTRIFUGE);
     public static final DeferredItem<BlockItem> PURE_MINER = ITEMS.registerSimpleBlockItem(ModBlocks.PURE_MINER);
     public static final DeferredItem<BlockItem> COSMIC_ALLOY_BLOCK = ITEMS.registerSimpleBlockItem(ModBlocks.COSMIC_ALLOY_BLOCK);
+    public static final DeferredItem<BlockItem> ORBITAL_SILO = ITEMS.registerSimpleBlockItem(ModBlocks.ORBITAL_SILO);
+    public static final DeferredItem<BlockItem> ORBITAL_SILO_WALL = ITEMS.registerSimpleBlockItem(ModBlocks.ORBITAL_SILO_WALL);
 
     // ================================================================== 材料
     /** 宇宙合金锭。 */
@@ -38,6 +49,47 @@ public final class ModItems {
     public static final DeferredItem<Item> COSMIC_ALLOY_NUGGET = simple("cosmic_alloy_nugget");
     /** 月球硅质残渣：钛离心机的物品产物。 */
     public static final DeferredItem<Item> LUNAR_SILICATE_RESIDUE = simple("lunar_silicate_residue");
+
+    // ================================================================== 轨道发射系统
+    /** 轨道穿甲弹头（唯一高门槛轨道空投弹药）。 */
+    public static final DeferredItem<OrbitalPiercerRodItem> ORBITAL_PIERCER_ROD = ITEMS.register("orbital_piercer_rod",
+            OrbitalPiercerRodItem::new);
+    /** 轨道照明弹（高空伞降照明 + 范围标敌的战术支援载荷）。 */
+    public static final DeferredItem<OrbitalFlarePodItem> ORBITAL_FLARE_POD = ITEMS.register("orbital_flare_pod",
+            OrbitalFlarePodItem::new);
+    /** 轨道集束温压弹（半空分裂大范围清场）。 */
+    public static final DeferredItem<OrbitalSupportPayloadItem> ORBITAL_CLUSTER_MISSILE = ITEMS.register(
+            "orbital_cluster_missile", () -> new OrbitalSupportPayloadItem(
+                    net.minecraft.world.item.Rarity.RARE,
+                    "tooltip.northstar_planet_addon.orbital_cluster_missile"));
+    /** 轨道应急庇护舱（天降有氧/抗风暴/抗酸雨回血穹顶）。 */
+    public static final DeferredItem<OrbitalSupportPayloadItem> ORBITAL_SHELTER_POD = ITEMS.register(
+            "orbital_shelter_pod", () -> new OrbitalSupportPayloadItem(
+                    net.minecraft.world.item.Rarity.UNCOMMON,
+                    "tooltip.northstar_planet_addon.orbital_shelter_pod"));
+    /** 轨道补给空投舱（跨星物资快递空投箱）。 */
+    public static final DeferredItem<OrbitalSupportPayloadItem> ORBITAL_SUPPLY_POD = ITEMS.register(
+            "orbital_supply_pod", () -> new OrbitalSupportPayloadItem(
+                    net.minecraft.world.item.Rarity.UNCOMMON,
+                    "tooltip.northstar_planet_addon.orbital_supply_pod"));
+    /** 轨道气象干预弹（高空播云驱散沙尘暴/太阳风暴/酸雨）。 */
+    public static final DeferredItem<OrbitalSupportPayloadItem> ORBITAL_WEATHER_ROD = ITEMS.register(
+            "orbital_weather_rod", () -> new OrbitalSupportPayloadItem(
+                    net.minecraft.world.item.Rarity.UNCOMMON,
+                    "tooltip.northstar_planet_addon.orbital_weather_rod"));
+    /** 轨道声呐勘探柱（声呐脉冲标示附近遗迹/矿脉）。 */
+    public static final DeferredItem<OrbitalSupportPayloadItem> ORBITAL_SCANNER_POD = ITEMS.register(
+            "orbital_scanner_pod", () -> new OrbitalSupportPayloadItem(
+                    net.minecraft.world.item.Rarity.UNCOMMON,
+                    "tooltip.northstar_planet_addon.orbital_scanner_pod"));
+    /** 轨道哨戒机枪（空投落地、自动索敌、有限弹链清场）。 */
+    public static final DeferredItem<OrbitalSupportPayloadItem> ORBITAL_SENTRY_GUN = ITEMS.register(
+            "orbital_sentry_gun", () -> new OrbitalSupportPayloadItem(
+                    net.minecraft.world.item.Rarity.RARE,
+                    "tooltip.northstar_planet_addon.orbital_sentry_gun"));
+    /** 轨道定位信标（呼叫轨道穿甲弹头空投）。 */
+    public static final DeferredItem<OrbitalDesignatorItem> ORBITAL_DESIGNATOR = ITEMS.register("orbital_designator",
+            OrbitalDesignatorItem::new);
 
     // ================================================================== 钻头
     public static final DeferredItem<DrillBitItem> IRON_DRILL_BIT = ITEMS.register("iron_drill_bit",
@@ -56,6 +108,32 @@ public final class ModItems {
             ArmorItem.Type.LEGGINGS, 923);
     public static final DeferredItem<ArmorItem> COSMIC_ALLOY_BOOTS = armor("cosmic_alloy_boots",
             ArmorItem.Type.BOOTS, 800);
+
+    // ================================================================== 魂灵（每个 BOSS 一个，镶嵌进宇宙合金装备的魂灵插槽）
+    /** 梦眠月鹿 → 眠月魂灵。 */
+    public static final DeferredItem<SoulItem> SLEEPING_MOON_SOUL = soul("sleeping_moon_soul",
+            "entity.northstar_planet_addon.lunar_deer");
+    /** 墨丘利 → 信使魂灵。 */
+    public static final DeferredItem<SoulItem> MESSENGER_SOUL = soul("messenger_soul",
+            "entity.northstar_planet_addon.mercurius");
+    /** 雅努斯 → 双面魂灵。 */
+    public static final DeferredItem<SoulItem> DUALITY_SOUL = soul("duality_soul",
+            "entity.northstar_planet_addon.janus");
+    /** 灼阳鱼王 → 灼阳魂灵。 */
+    public static final DeferredItem<SoulItem> SCORCHING_SUN_SOUL = soul("scorching_sun_soul",
+            "entity.northstar_planet_addon.blazing_sunfish_king");
+    /** 熔核巨像·阿瑞斯 → 熔核魂灵。 */
+    public static final DeferredItem<SoulItem> MOLTEN_CORE_SOUL = soul("molten_core_soul",
+            "entity.northstar_planet_addon.ares");
+    /** 涅斐勒，云鲸 → 云鲸魂灵。 */
+    public static final DeferredItem<SoulItem> CLOUD_WHALE_SOUL = soul("cloud_whale_soul",
+            "entity.northstar_planet_addon.nephele");
+    /** 赫菲斯托斯巨像 → 炉心魂灵。 */
+    public static final DeferredItem<SoulItem> FORGE_HEART_SOUL = soul("forge_heart_soul",
+            "entity.northstar_planet_addon.hephaestus");
+    /** 阿佛洛狄忒，硫之女王 → 硫火魂灵。 */
+    public static final DeferredItem<SoulItem> SULFUR_FLAME_SOUL = soul("sulfur_flame_soul",
+            "entity.northstar_planet_addon.aphrodite");
 
     // ================================================================== 宇宙合金工具
     /** 剑：显示伤害 9（1 + 4 + 等级加成 4），攻速 1.6。 */
@@ -94,5 +172,10 @@ public final class ModItems {
     private static DeferredItem<ArmorItem> armor(String name, ArmorItem.Type type, int durability) {
         return ITEMS.register(name, () -> new CosmicAlloyArmorItem(ModAlloyMaterials.COSMIC_ALLOY, type,
                 new Item.Properties().durability(durability)));
+    }
+
+    private static DeferredItem<SoulItem> soul(String name, String bossTranslationKey) {
+        return ITEMS.register(name, () -> new SoulItem(
+                new Item.Properties().stacksTo(1).rarity(Rarity.EPIC), bossTranslationKey));
     }
 }

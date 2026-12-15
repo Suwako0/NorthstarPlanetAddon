@@ -9,6 +9,7 @@ import com.suwako.northstarplanetaddon.mercury.registry.MNABlocks;
 import com.suwako.northstarplanetaddon.mercury.registry.MNADamageTypes;
 import com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes;
 import com.suwako.northstarplanetaddon.mercury.registry.MNASounds;
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -188,6 +189,10 @@ public final class SolarStormManager {
                 continue;
             }
             if (living instanceof SolarStormImmune) {
+                continue;
+            }
+            // 轨道应急庇护舱的庇护场：挡下太阳风暴灼烧与减速
+            if (OrbitalShelterField.protects(living, OrbitalShelterField.Protection.SOLAR_STORM)) {
                 continue;
             }
             if (living instanceof Player player && player.isCreative()) {
@@ -385,7 +390,8 @@ public final class SolarStormManager {
 
         for (LivingEntity entity : level.getEntitiesOfClass(LivingEntity.class, area,
                 candidate -> candidate.isAlive() && !candidate.isSpectator()
-                        && !(candidate instanceof Player player && player.isCreative()))) {
+                        && !(candidate instanceof Player player && player.isCreative())
+                        && !OrbitalShelterField.protects(candidate, OrbitalShelterField.Protection.SOLAR_STORM))) {
             Vec3 away = entity.position().subtract(impactCenter);
             double horizontal = Math.max(away.horizontalDistance(), 0.4D);
             entity.hurt(source, SolarStormSettings.IMPACT_DAMAGE);

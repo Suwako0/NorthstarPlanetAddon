@@ -1,0 +1,23 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "P": { "item": "northstar_planet_addon:pre_civilization_alloy" },
+    "L": { "item": "northstar_planet_addon:lunar_silicate_residue" },
+    "B": { "item": "northstar_planet_addon:cloud_sail_membrane" },
+    "G": { "item": "minecraft:glass" },
+    "A": { "item": "northstar_planet_addon:acid_proof_alloy_plate" },
+    "M": { "item": "create:precision_mechanism" }
+  },
+  "pattern": [
+    "PBP",
+    "LGL",
+    "AMA"
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:orbital_shelter_pod"
+  },
+  "show_notification": false
+}

@@ -1,0 +1,23 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "T": { "item": "northstar:tungsten_sheet" },
+    "S": { "item": "northstar_planet_addon:sulfur_crystal" },
+    "P": { "item": "create:precision_mechanism" },
+    "C": { "item": "northstar_planet_addon:cosmic_alloy_ingot" },
+    "A": { "item": "northstar_planet_addon:acid_proof_alloy_plate" },
+    "D": { "item": "northstar_planet_addon:phosphor_dust" }
+  },
+  "pattern": [
+    "DTD",
+    "SPS",
+    "CAC"
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:orbital_cluster_missile"
+  },
+  "show_notification": false
+}

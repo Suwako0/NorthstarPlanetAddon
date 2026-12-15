@@ -1,0 +1,23 @@
+{
+  "values": [
+    "northstar_planet_addon:orbital_silo_wall",
+    {
+      "id": "create:brass_casing",
+      "required": false
+    },
+    {
+      "id": "create:industrial_iron_block",
+      "required": false
+    },
+    {
+      "id": "northstar:titanium_block",
+      "required": false
+    },
+    {
+      "id": "northstar:tungsten_block",
+      "required": false
+    },
+    "minecraft:iron_block",
+    "minecraft:deepslate_tiles"
+  ]
+}

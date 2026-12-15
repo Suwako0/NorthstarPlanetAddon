@@ -2,6 +2,7 @@ package com.suwako.northstarplanetaddon.industry;
 
 import com.simibubi.create.api.stress.BlockStressValues;
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
+import com.suwako.northstarplanetaddon.industry.blockentity.OrbitalSiloBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.PureMinerBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEntity;
 import com.suwako.northstarplanetaddon.industry.blockentity.TitaniumCentrifugeBlockEntity;
@@ -48,6 +49,10 @@ public final class IndustryCommonSetup {
         // 机械动力臂兼容只靠这一条能力，不另写动力臂逻辑（PLAN §2.5）。
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.PURE_MINER.get(),
                 (PureMinerBlockEntity be, Direction side) -> be.itemHandler());
+
+        // ---------------------------------------------------------- 轨道发射井：物品（1 格弹头槽，只进不出）
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, ModBlockEntities.ORBITAL_SILO.get(),
+                (OrbitalSiloBlockEntity be, Direction side) -> be.itemHandler());
     }
 
     /**
@@ -65,6 +70,8 @@ public final class IndustryCommonSetup {
                     () -> IndustryConfig.centrifugeStressImpact());
             BlockStressValues.IMPACTS.register(ModBlocks.PURE_MINER.get(),
                     () -> IndustryConfig.minerStressImpact());
+            BlockStressValues.IMPACTS.register(ModBlocks.ORBITAL_SILO.get(),
+                    () -> IndustryConfig.orbitalSiloStressImpact());
         });
     }
 }

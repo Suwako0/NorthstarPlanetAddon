@@ -3,6 +3,7 @@ package com.suwako.northstarplanetaddon.industry.vacuum;
 import com.lightning.northstar.content.NorthstarTags.NorthstarEntityTags;
 import com.lightning.northstar.content.NorthstarTags.NorthstarItemTags;
 import com.lightning.northstar.world.oxygen.NorthstarOxygen;
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -78,6 +79,10 @@ public final class VacuumApi {
             return true;
         }
         if (NorthstarEntityTags.DOESNT_REQUIRE_OXYGEN.matches(entity)) {
+            return true;
+        }
+        // 轨道应急庇护舱的庇护场：提供氧气，免疫窒息
+        if (OrbitalShelterField.protects(entity, OrbitalShelterField.Protection.SUFFOCATION)) {
             return true;
         }
         Level level = entity.level();

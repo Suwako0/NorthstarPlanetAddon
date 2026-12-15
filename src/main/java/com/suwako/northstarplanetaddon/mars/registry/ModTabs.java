@@ -46,6 +46,8 @@ public final class ModTabs {
                         output.accept(ModItems.RUST_SCORPION_STINGER.get());
                         output.accept(ModItems.RUST_SCORPION_SPAWN_EGG.get());
                         output.accept(ModItems.ICE_GRUB_SPAWN_EGG.get());
+                        // 魂灵（当前仅可镶嵌，掉落 / 获取方式后续再接）
+                        output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.MOLTEN_CORE_SOUL.get());
                     })
                     .build());
 

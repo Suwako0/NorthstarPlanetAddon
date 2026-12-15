@@ -12,15 +12,18 @@ import software.bernie.geckolib.model.GeoModel;
  *
  * <p>资源（Blockbench 工程只作制作期暂存，不入库）：
  * <ul>
- *   <li>{@code geo/entity/aphrodite.geo.json} —— 32 根骨骼 / 234 个方块 / 512×512 贴图</li>
+ *   <li>{@code geo/entity/aphrodite.geo.json}（P1 蚀金星冕，3 对翼）
+ *       / {@code aphrodite_p2.geo.json}（P2 反应釜涨潮，4 对翼）
+ *       / {@code aphrodite_p3.geo.json}（P3 启明羽化星环，3 对翼 + 大金环）</li>
+ *   <li>{@code textures/entity/aphrodite.png}（P1）/ {@code aphrodite_p2.png}（P2）
+ *       / {@code aphrodite_p3.png}（P3），各自配一张 {@code *_glowmask.png}</li>
  *   <li>{@code animations/entity/aphrodite.animation.json} ——
  *       idle / float / acid_wave / acid_needle / fire_ring / shockwave /
- *       cocoon_in / cocoon_break / phase_transition / death</li>
- *   <li>{@code textures/entity/aphrodite.png}</li>
+ *       summon / phase_transition / death（三阶段共用，骨骼名与旧版保持一致）</li>
  * </ul>
- * 模型为 1 单位 = 1/16 格的原生比例：裙底离地约 2 单位、总高 94.6 单位（≈5.9 格，判定箱 6.0），
- * P3 由实体尺寸翻倍到 12 格时模型按 GeoEntityRenderer 的 1:1 比例一起变大。
- * 弱点（硫晶核 r=1.5、双酸囊 r=1.2）在模型上都有对应实体：{@code sulfur_core} 骨与 {@code sac_left/right} 骨。</p>
+ * 模型为 1 单位 = 1/16 格的原生比例，三阶段统一约 5.9 格高；P1/P2 为酸绿晶体，
+ * P3 为青色晶体与金色星环。弱点（硫晶核 r=1.5、双酸囊 r=1.2）在模型上都有对应实体：
+ * {@code sulfur_core} 骨与 {@code sac_left/right} 骨。</p>
  *
  * <h2>为什么要覆写 {@link #getAnimation}</h2>
  * <p>GeckoLib 的 {@code GeoModel#getAnimation} 只查静态烘焙缓存，查不到<b>先打印调用栈再抛异常</b>；
@@ -30,19 +33,31 @@ import software.bernie.geckolib.model.GeoModel;
  */
 public class AphroditeModel extends GeoModel<AphroditeEntity> {
 
-    private static final ResourceLocation MODEL = VenusModule.id("geo/entity/aphrodite.geo.json");
-    private static final ResourceLocation TEXTURE = VenusModule.id("textures/entity/aphrodite.png");
+    private static final ResourceLocation MODEL_P1 = VenusModule.id("geo/entity/aphrodite.geo.json");
+    private static final ResourceLocation MODEL_P2 = VenusModule.id("geo/entity/aphrodite_p2.geo.json");
+    private static final ResourceLocation MODEL_P3 = VenusModule.id("geo/entity/aphrodite_p3.geo.json");
+    private static final ResourceLocation TEXTURE_P1 = VenusModule.id("textures/entity/aphrodite.png");
+    private static final ResourceLocation TEXTURE_P2 = VenusModule.id("textures/entity/aphrodite_p2.png");
+    private static final ResourceLocation TEXTURE_P3 = VenusModule.id("textures/entity/aphrodite_p3.png");
     private static final ResourceLocation ANIMATIONS = VenusModule.id("animations/entity/aphrodite.animation.json");
 
 
     @Override
     public ResourceLocation getModelResource(AphroditeEntity animatable) {
-        return MODEL;
+        return switch (animatable.getPhase()) {
+            case 2 -> MODEL_P2;
+            case 3 -> MODEL_P3;
+            default -> MODEL_P1;
+        };
     }
 
     @Override
     public ResourceLocation getTextureResource(AphroditeEntity animatable) {
-        return TEXTURE;
+        return switch (animatable.getPhase()) {
+            case 2 -> TEXTURE_P2;
+            case 3 -> TEXTURE_P3;
+            default -> TEXTURE_P1;
+        };
     }
 
     @Override

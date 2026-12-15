@@ -1,0 +1,24 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "W": { "item": "northstar:tungsten_sheet" },
+    "M": { "item": "create:precision_mechanism" },
+    "B": { "item": "create:brass_casing" },
+    "T": { "item": "northstar:titanium_ingot" },
+    "C": { "item": "northstar_planet_addon:cosmic_alloy_ingot" }
+  },
+  "pattern": [
+    "  W  ",
+    "  M  ",
+    " B B ",
+    " T T ",
+    "  C  "
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:orbital_sentry_gun"
+  },
+  "show_notification": false
+}

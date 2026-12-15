@@ -2,8 +2,9 @@ package com.suwako.northstarplanetaddon.venus.entity.boss;
 
 import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
 import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity;
+import com.suwako.northstarplanetaddon.venus.config.PhosphorosConfig;
 import com.suwako.northstarplanetaddon.venus.fx.SkillFx;
-import com.suwako.northstarplanetaddon.venus.combat.WeakPoint;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -251,15 +252,13 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
     private int heatAuraTicks;
 
     public HephaestusEntity(EntityType<? extends HephaestusEntity> type, Level level) {
-        super(type, level, 6, 150.0F, BossEvent.BossBarColor.RED);
-        // 双肩散热口常驻；背部炉心只在 P3 暴露。
-        // 偏移按 2026-01 重制版模型实测（1 格 = 16 模型单位，脚底 y=0）：
-        // 散热口在肩甲正面 (±44, 132, -25) → (±2.75, 8.25, -1.56) 格；
-        // 炉心在背部 (+28) 的开口中部 (0, 128, +28) → (0, 8.0, +1.75) 格。
-        this.addWeakPoint("vent_left", new Vec3(-2.75D, 8.25D, 0.0D), 1.6D, WeakPoint.ALWAYS);
-        this.addWeakPoint("vent_right", new Vec3(2.75D, 8.25D, 0.0D), 1.6D, WeakPoint.ALWAYS);
-        this.addWeakPoint("core", new Vec3(0.0D, 8.0D, 1.7D), 1.6D, WeakPoint.PHASE_3);
+        super(type, level, 0, 0.0F, BossEvent.BossBarColor.RED);
         this.setPersistenceRequired();
+    }
+
+    @Override
+    public boolean usesOrbitalCycle() {
+        return true;
     }
 
     // ------------------------------------------------------------------ GeckoLib 接线
@@ -400,17 +399,138 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
     }
 
+    // ================================================================== 轨道四态循环（规格书 §3.2）
+    private void haltDirectDrive() {
+        this.getNavigation().stop();
+        this.forwardDrive = false;
+        this.driveVector = Vec3.ZERO;
+        this.zza = 0.0F;
+        if (!this.level().isClientSide) {
+            this.entityData.set(DATA_MOVING, false);
+        }
+    }
+
     @Override
-    protected void tickBossAi() {
-        // 演示 / 测试兜底：Monster 的原版目标选择在创造模式、旁观者过滤等情形下可能根本不锁定玩家，
-        // 巨像就会站着不动 —— 表现成「Boss 完全没有动作」。
-        this.acquireDemoTarget();
-        // 招式动画播完（前摇 + 收招）才回到 idle / walk，否则挥到一半就被打断
+    protected void tickOrbitalHousekeeping() {
         if (this.actionTicks > 0 && this.windupTicks == 0) {
             if (--this.actionTicks == 0) {
                 this.setAction(ACTION_NONE);
             }
         }
+    }
+
+    @Override
+    protected void onEnterCombatState() {
+        if (this.getPhase() < 3 && !this.level().isClientSide) {
+            this.entityData.set(DATA_OVERLOADED, false);
+        }
+    }
+
+    @Override
+    protected void onEnterRecoveringState() {
+        this.windupTicks = 0;
+        this.entityData.set(DATA_WINDUP, false);
+        this.haltDirectDrive();
+        // 停止移动、打开背部炉盖进入熔炉自修回血态（规格书 §3.2）
+        this.entityData.set(DATA_OVERLOADED, true);
+        if (this.level() instanceof ServerLevel serverLevel) {
+            VfxNetwork.clockworkSigil(serverLevel, this.getX(), this.getY() + 0.12D, this.getZ(),
+                    6.8F, 6.0F, 60, COLOR_MOLTEN_GOLD, COLOR_FURNACE_WHITE);
+            serverLevel.playSound(null, this.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
+                    SoundSource.HOSTILE, 2.4F, 0.65F);
+        }
+    }
+
+    @Override
+    protected void tickRecoveringState() {
+        this.haltDirectDrive();
+        this.setDeltaMovement(0.0D, Math.min(this.getDeltaMovement().y, 0.0D), 0.0D);
+        if (this.level() instanceof ServerLevel serverLevel && this.tickCount % 12 == 0) {
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_MOLTEN_GOLD, 0.65F, 1.55F, 22, -0.025F),
+                    this.getX(), this.getY() + 6.5D, this.getZ(), 16, 2.6D, 1.4D, 2.6D, 0.06D);
+        }
+    }
+
+    @Override
+    protected void tickVulnerableState() {
+        this.haltDirectDrive();
+        this.setDeltaMovement(0.0D, Math.min(this.getDeltaMovement().y, 0.0D), 0.0D);
+    }
+
+    @Override
+    protected void onOrbitalInterrupted(@javax.annotation.Nullable OrbitalPiercerEntity piercer, boolean byOrbitalPiercer) {
+        this.windupTicks = 0;
+        this.entityData.set(DATA_WINDUP, false);
+        this.haltDirectDrive();
+        this.setAction(ACTION_PLATE_BREAK);
+        this.actionTicks = ACTION_ANIM_TICKS[ACTION_PLATE_BREAK];
+    }
+
+    @Override
+    protected void onEnterNovaCastState() {
+        this.windupTicks = 0;
+        this.entityData.set(DATA_WINDUP, false);
+        this.haltDirectDrive();
+        this.entityData.set(DATA_OVERLOADED, true);
+        int windup = PhosphorosConfig.ORBITAL_NOVA_WINDUP_TICKS.get();
+        // 复用 ACTION_BURST 过载爆发动画（规格书 §3.2）
+        this.setAction(ACTION_BURST);
+        this.actionTicks = windup + 20;
+        if (this.level() instanceof ServerLevel serverLevel) {
+            // 《熔炉全图热浪》3s 蓄力预警
+            VfxNetwork.solarSigil(serverLevel, this.getX(), this.getY() + 0.12D, this.getZ(),
+                    18.0F, 12.0F, windup, COLOR_FORGE_CRIMSON, COLOR_FURNACE_WHITE);
+            VfxNetwork.clockworkSigil(serverLevel, this.getX(), this.getY() + 0.18D, this.getZ(),
+                    14.0F, 0.0F, windup, COLOR_MOLTEN_GOLD, COLOR_MAGMA_ORANGE);
+            serverLevel.playSound(null, this.blockPosition(), SoundEvents.RAVAGER_ROAR,
+                    SoundSource.HOSTILE, 3.2F, 0.55F);
+        }
+    }
+
+    @Override
+    protected void tickNovaCastState() {
+        this.haltDirectDrive();
+        this.setDeltaMovement(0.0D, Math.min(this.getDeltaMovement().y, 0.0D), 0.0D);
+        if (this.level() instanceof ServerLevel serverLevel && this.tickCount % 8 == 0) {
+            VfxNetwork.forceParticles(serverLevel,
+                    TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.48F, 0.08F, 16, -0.025F),
+                    this.getX(), this.getY() + 6.5D, this.getZ(), 20, 3.2D, 1.8D, 3.2D, 0.08D);
+        }
+    }
+
+    @Override
+    protected float getOrbitalNovaDamage() {
+        return (float) (double) PhosphorosConfig.ORBITAL_DEFAULT_NOVA_DAMAGE.get();
+    }
+
+    @Override
+    protected void onOrbitalNovaDetonate(ServerLevel serverLevel) {
+        double cx = this.getX();
+        double cy = this.getY();
+        double cz = this.getZ();
+        // 《熔炉全图热浪》全向熔橙热浪爆发
+        VfxNetwork.forgeCrater(serverLevel, cx, cy + 0.12D, cz,
+                22.0F, 9.0F, 40, COLOR_MAGMA_ORANGE, COLOR_BRASS_BRONZE, 1.15F);
+        VfxNetwork.clockworkBurst(serverLevel, cx, cy + 5.8D, cz,
+                16.0F, 20.0F, 36, COLOR_MAGMA_ORANGE, COLOR_FURNACE_WHITE, 1.05F, 56.0F);
+        VfxNetwork.shockwave(serverLevel, cx, cy + 0.18D, cz,
+                1.5F, (float) NOVA_DAMAGE_RADIUS, 3.0F, 26,
+                COLOR_MAGMA_ORANGE, COLOR_FURNACE_WHITE, 0.0F, 0.0F);
+        serverLevel.playSound(null, this.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(),
+                SoundSource.HOSTILE, 4.2F, 0.48F);
+    }
+
+    @Override
+    protected void onOrbitalNovaHit(ServerLevel serverLevel, LivingEntity victim) {
+        victim.igniteForSeconds(5.0F);
+    }
+
+    @Override
+    protected void tickBossAi() {
+        // 演示 / 测试兜底：Monster 的原版目标选择在创造模式、旁观者过滤等情形下可能根本不锁定玩家，
+        // 巨像就会站着不动 —— 表现成「Boss 完全没有动作」。
+        this.acquireDemoTarget();
         LivingEntity target = this.getTarget();
         if (target == null || !target.isAlive()) {
             return;

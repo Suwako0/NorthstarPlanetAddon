@@ -89,13 +89,11 @@ public final class NorthstarPlanetAddonGameTests {
         helper.runAfterDelay(12L, () -> {
             helper.assertTrue(zombie.getHealth() < zombie.getMaxHealth(),
                     "熔岩拳的伤害必须落在拳头判定箱里，僵尸血量=" + zombie.getHealth());
-            boss.damagePlates(1000.0F);
-            helper.assertTrue(boss.getAction() == com.suwako.northstarplanetaddon.venus.entity.boss
-                            .HephaestusEntity.ACTION_PLATE_BREAK,
-                    "护甲板被打碎时应插播 plate_break，实际=" + boss.getAction());
-            // 独立破甲：碎掉的板必须写进同步位掩码（客户端据此隐藏 plate_n 骨）
-            helper.assertTrue(boss.getPlateMask() != 0,
-                    "护甲板碎掉后 DATA_PLATE_MASK 必须置位，实际=" + boss.getPlateMask());
+            // 金星 Boss 重做后已彻底废除旧护甲板，切换至轨道四态循环（规格书 §0 & §3.2）
+            helper.assertTrue(boss.usesOrbitalCycle(), "赫菲斯托斯必须启用轨道四态循环");
+            helper.assertFalse(boss.usesArmorPlates(), "赫菲斯托斯护甲板体系必须已废除");
+            helper.assertTrue(boss.getPlateCount() == 0,
+                    "赫菲斯托斯护甲板数必须为 0，实际=" + boss.getPlateCount());
             helper.succeed();
         });
     }
@@ -202,6 +200,7 @@ public final class NorthstarPlanetAddonGameTests {
 
         for (var boss : new com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity[]{mercurius, janus}) {
             helper.assertTrue(!boss.usesArmorPlates(), boss.getType() + " 不应使用护甲板体系");
+            helper.assertFalse(boss.usesOrbitalCycle(), boss.getType() + " 水星 Boss 不应进入金星轨道四态循环");
             helper.assertTrue(boss.getPlateCount() == 0, boss.getType() + " 护甲板数应为 0，实际=" + boss.getPlateCount());
             helper.assertTrue(!boss.hasLivingPlate(), boss.getType() + " 不应有存活护甲板");
             helper.assertTrue(boss.getTotalPlateHp() == 0.0F, boss.getType() + " 护甲板总血量应为 0");
@@ -1710,7 +1709,8 @@ public final class NorthstarPlanetAddonGameTests {
         helper.assertTrue(type.builtInRegistryHolder().key().location().getPath().equals("demon_moth"),
                 "实体注册名应为 demon_moth");
 
-        var moth = helper.spawn(type, new net.minecraft.world.phys.Vec3(10.5D, 4.0D, 8.5D));
+        // dreamsleep_alter 尺寸为 7×3×7，生成点留在结构 X/Z 范围内，避免落入邻格测试的清场框被误删。
+        var moth = helper.spawn(type, new net.minecraft.world.phys.Vec3(3.5D, 4.0D, 3.5D));
         helper.assertTrue(moth != null, "恶魔蛾必须能生成");
         moth.setPhantomSize(3);
         helper.assertTrue(moth.getPickRadius() >= 2.0F,
@@ -1870,7 +1870,7 @@ public final class NorthstarPlanetAddonGameTests {
      *
      * <p>这不是渲染测试；它只证明服务端的行为循环不会把一只刚生成的鳐卡在原地或直接摔死。</p>
      */
-    @GameTest(template = "dreamsleep_alter", timeoutTicks = 140)
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 220)
     public static void cloudRayFliesAndStartles(GameTestHelper helper) {
         var ray = helper.spawn(com.suwako.northstarplanetaddon.venus.registry.ModEntities.CLOUD_RAY.get(),
                 new net.minecraft.world.phys.Vec3(5.5D, 20.0D, 5.5D));
@@ -2118,6 +2118,1155 @@ public final class NorthstarPlanetAddonGameTests {
         } catch (Throwable t) {
             helper.assertTrue(false, "读取熔管蠕虫 geo 失败：" + t);
         }
+    }
+
+<<<<<<< HEAD
+    /** 在井位周围搭出 3×3×3 空心井壁（y=0 基座层 8 格 + y=+1/+2 两层外圈 8 格，中央 2 格井道留空）。 */
+    private static void buildSiloCasing(GameTestHelper helper, net.minecraft.core.BlockPos siloRel) {
+        for (int dy = 0; dy <= 2; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    var pos = siloRel.offset(dx, dy, dz);
+                    if (dx == 0 && dz == 0) {
+                        if (dy > 0) {
+                            helper.setBlock(pos, net.minecraft.world.level.block.Blocks.AIR);
+                        }
+                        continue;
+                    }
+                    helper.setBlock(pos, com.suwako.northstarplanetaddon.industry.registry.ModBlocks.ORBITAL_SILO_WALL.get());
+                }
+            }
+        }
+    }
+
+    /**
+     * 轨道发射井结构与露天校验（规格书 §1.3 & §5.1）：
+     * <ol>
+     *   <li>物品能力只接收 {@code #orbital_payloads} 内载荷、拒绝其它物品且外部不可抽出；</li>
+     *   <li>孤立的 {@code orbital_silo}（无 3×3×3 空心井壁）报 {@code INCOMPLETE_STRUCTURE} 不发射；</li>
+     *   <li>搭好 3×3×3 空心井壁但在 y+3 井口加盖报 {@code SKY_BLOCKED}，不消耗载荷、不入库；</li>
+     *   <li>移开井口盖子保持露天且给足 ≥64 RPM 时，40 tick 后成功将载荷存入 {@code OrbitalStockSavedData}。</li>
+     * </ol>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 220)
+    public static void orbitalSiloRequiresStructureAndSky(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var stock = com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.get(level.getServer());
+        stock.clearAll();
+
+        var motorRel = new net.minecraft.core.BlockPos(3, 1, 3);
+        var siloRel = new net.minecraft.core.BlockPos(3, 2, 3);
+        var lidRel = new net.minecraft.core.BlockPos(3, 5, 3);
+
+        // 清理上方整列空气（含井壁施工区），保证井口露天可判定
+        for (int y = 2; y <= 14; y++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (y == 2 && (dx != 0 || dz != 0)) {
+                        continue;
+                    }
+                    helper.setBlock(new net.minecraft.core.BlockPos(3 + dx, y, 3 + dz),
+                            net.minecraft.world.level.block.Blocks.AIR);
+                }
+            }
+        }
+
+        // 底部放 Create 创造马达朝上对接发射井底面传动轴
+        helper.setBlock(motorRel, com.simibubi.create.AllBlocks.CREATIVE_MOTOR.getDefaultState()
+                .setValue(com.simibubi.create.content.kinetics.motor.CreativeMotorBlock.FACING,
+                        net.minecraft.core.Direction.UP));
+        helper.setBlock(siloRel, com.suwako.northstarplanetaddon.industry.registry.ModBlocks.ORBITAL_SILO.get());
+
+        var motorBe = (com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity)
+                helper.getBlockEntity(motorRel);
+        var siloBe = (com.suwako.northstarplanetaddon.industry.blockentity.OrbitalSiloBlockEntity)
+                helper.getBlockEntity(siloRel);
+        var siloAbs = helper.absolutePos(siloRel);
+
+        // 验证动力学接口契约：底面与四侧可接轴、顶面不可接轴、四侧兼容小齿轮啮合
+        var siloState = level.getBlockState(siloAbs);
+        var siloBlock = (com.suwako.northstarplanetaddon.industry.block.OrbitalSiloBlock) siloState.getBlock();
+        helper.assertTrue(siloBlock.hasShaftTowards(level, siloAbs, siloState, net.minecraft.core.Direction.DOWN),
+                "轨道发射井底面必须可接传动轴");
+        helper.assertTrue(siloBlock.hasShaftTowards(level, siloAbs, siloState, net.minecraft.core.Direction.NORTH),
+                "轨道发射井四侧必须可接传动轴");
+        helper.assertFalse(siloBlock.hasShaftTowards(level, siloAbs, siloState, net.minecraft.core.Direction.UP),
+                "轨道发射井顶面是发射井口，不可接传动轴");
+        helper.assertTrue(com.simibubi.create.content.kinetics.simpleRelays.ICogWheel.isSmallCog(siloState),
+                "轨道发射井必须支持四侧齿轮啮合");
+
+        // 验证物品能力：拒绝非载荷物品，接收穿甲弹头与照明弹，拒绝外部抽出
+        var cap = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, siloAbs, null);
+        helper.assertTrue(cap != null, "轨道发射井必须暴露 ItemHandler 能力");
+        var rejected = cap.insertItem(0, new ItemStack(net.minecraft.world.item.Items.DIAMOND), false);
+        helper.assertTrue(rejected.getCount() == 1, "轨道发射井必须拒绝非轨道载荷物品");
+        var rod = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_PIERCER_ROD.get());
+        var leftover = cap.insertItem(0, rod, false);
+        helper.assertTrue(leftover.isEmpty(), "轨道发射井必须接收轨道穿甲弹头");
+        helper.assertTrue(cap.extractItem(0, 1, false).isEmpty(), "外部管道不能抽出已入井的载荷");
+
+        // 给足 ≥64 RPM 动力
+        motorBe.generatedSpeed.setValue(64);
+        motorBe.updateGeneratedRotation();
+
+        helper.runAfterDelay(30L, () -> {
+            helper.assertTrue(Math.abs(siloBe.getSpeed()) >= 64.0F,
+                    "接入 64 RPM 创造马达后发射井转速应 ≥64，实际=" + siloBe.getSpeed());
+            helper.assertFalse(siloBe.structureValid(), "孤立发射井不得判定为 3×3×3 井壁完整");
+            helper.assertTrue(siloBe.status()
+                            == com.suwako.northstarplanetaddon.industry.orbital.OrbitalSiloStatus.INCOMPLETE_STRUCTURE,
+                    "孤立发射井必须报 INCOMPLETE_STRUCTURE，实际=" + siloBe.status());
+            helper.assertTrue(siloBe.loadedPayloadCount() == 1,
+                    "结构不完整时不得消耗载荷，实际剩余=" + siloBe.loadedPayloadCount());
+            helper.assertTrue(stock.getCount(com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_PIERCE_ROD) == 0,
+                    "结构不完整时不得入库");
+
+            // 搭好 3×3×3 空心井壁，并在 y+3 井口加盖验证 SKY_BLOCKED
+            buildSiloCasing(helper, siloRel);
+            helper.setBlock(lidRel, net.minecraft.world.level.block.Blocks.STONE);
+
+            helper.runAfterDelay(30L, () -> {
+                helper.assertTrue(siloBe.structureValid(), "3×3×3 空心井壁搭好后应判定为结构完整");
+                helper.assertTrue(siloBe.status()
+                                == com.suwako.northstarplanetaddon.industry.orbital.OrbitalSiloStatus.SKY_BLOCKED,
+                        "井口加盖时必须报 SKY_BLOCKED，实际=" + siloBe.status());
+                helper.assertTrue(siloBe.loadedPayloadCount() == 1, "井口未露天不得消耗载荷");
+                helper.assertTrue(stock.getCount(com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_PIERCE_ROD) == 0,
+                        "井口未露天不得入库");
+
+                // 移开井口盖子 → 40 tick 后成功发射入库
+                helper.setBlock(lidRel, net.minecraft.world.level.block.Blocks.AIR);
+                helper.runAfterDelay(50L, () -> {
+                    helper.assertTrue(stock.getCount(com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_PIERCE_ROD) == 1,
+                            "露天且 ≥64 RPM 运行 40 tick 后穿甲弹头库存应为 1，实际="
+                                    + stock.getCount(com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_PIERCE_ROD)
+                                    + " status=" + siloBe.status() + " launchTicks=" + siloBe.launchTicks());
+                    helper.assertTrue(siloBe.loadedPayloadCount() == 0,
+                            "发射完成后井内载荷应被消耗，实际剩余=" + siloBe.loadedPayloadCount());
+                    helper.assertTrue(siloBe.status()
+                                    == com.suwako.northstarplanetaddon.industry.orbital.OrbitalSiloStatus.IDLE,
+                            "发射完成后空井状态应切回 IDLE，实际=" + siloBe.status());
+                    stock.clearAll();
+                    helper.succeed();
+                });
+            });
+        });
+    }
+
+    /**
+     * 轨道照明弹（规格书 §1.7 & §5.1）：送入露天 3×3 发射井入库 → 呼叫部署 +
+     * 高空安全净空悬停、范围内敌对生物挂 {@code Glowing}、绝不打断 RECOVERING 态金星 Boss、
+     * 实体移除后临时 {@code Blocks.LIGHT} 光源彻底清理无残留。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 220)
+    public static void orbitalFlareDeploysInSkyAndMarksHostiles(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var stock = com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.get(level.getServer());
+        stock.clearAll();
+
+        var motorRel = new net.minecraft.core.BlockPos(3, 1, 3);
+        var siloRel = new net.minecraft.core.BlockPos(3, 2, 3);
+        for (int y = 2; y <= 14; y++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    if (y == 2 && (dx != 0 || dz != 0)) {
+                        continue;
+                    }
+                    helper.setBlock(new net.minecraft.core.BlockPos(3 + dx, y, 3 + dz),
+                            net.minecraft.world.level.block.Blocks.AIR);
+                }
+            }
+        }
+        helper.setBlock(motorRel, com.simibubi.create.AllBlocks.CREATIVE_MOTOR.getDefaultState()
+                .setValue(com.simibubi.create.content.kinetics.motor.CreativeMotorBlock.FACING,
+                        net.minecraft.core.Direction.UP));
+        helper.setBlock(siloRel, com.suwako.northstarplanetaddon.industry.registry.ModBlocks.ORBITAL_SILO.get());
+        buildSiloCasing(helper, siloRel);
+
+        var motorBe = (com.simibubi.create.content.kinetics.motor.CreativeMotorBlockEntity)
+                helper.getBlockEntity(motorRel);
+        var siloBe = (com.suwako.northstarplanetaddon.industry.blockentity.OrbitalSiloBlockEntity)
+                helper.getBlockEntity(siloRel);
+        var siloAbs = helper.absolutePos(siloRel);
+        motorBe.generatedSpeed.setValue(64);
+        motorBe.updateGeneratedRotation();
+
+        // 送入 1 枚轨道照明弹
+        var cap = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, siloAbs, null);
+        helper.assertTrue(cap != null, "轨道发射井必须暴露 ItemHandler 能力");
+        var flareStack = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_FLARE_POD.get());
+        helper.assertTrue(cap.insertItem(0, flareStack, false).isEmpty(), "轨道发射井必须接收轨道照明弹");
+        helper.assertTrue(cap.extractItem(0, 1, false).isEmpty(), "外部管道不能抽出已入井的照明弹");
+
+        // 敌对生物（蜘蛛白天不燃烧）与 RECOVERING 态金星 Boss
+        var spider = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.SPIDER,
+                new net.minecraft.world.phys.Vec3(7.5D, 4.0D, 7.5D));
+        var boss = helper.spawn(
+                com.suwako.northstarplanetaddon.venus.registry.ModEntities.APHRODITE.get(),
+                new net.minecraft.world.phys.Vec3(10.5D, 4.0D, 8.5D));
+        boss.forceOrbitalCycleState(
+                com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.RECOVERING, 480);
+
+        helper.runAfterDelay(70L, () -> {
+            helper.assertTrue(stock.getCount(com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_FLARE_POD) == 1,
+                    "发射井必须把照明弹送入燃料仓分槽，实际=" + stock.getCount(
+                            com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_FLARE_POD)
+                            + " status=" + siloBe.status());
+            helper.assertTrue(stock.getCount(com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_PIERCE_ROD) == 0,
+                    "照明弹不得混入穿甲弹头分槽");
+            helper.assertTrue(siloBe.loadedPayloadCount() == 0, "发射完成后井内照明弹应被消耗");
+
+            // 呼叫部署：在目标上方安全净空处生成并扣除库存
+            var targetAbs = helper.absoluteVec(new net.minecraft.world.phys.Vec3(7.5D, 4.0D, 7.5D));
+            double expectedDeployY = com.suwako.northstarplanetaddon.industry.orbital.OrbitalFlareEntity
+                    .computeDeployY(level, targetAbs);
+            helper.assertTrue(stock.tryConsume(
+                            com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_FLARE_POD, 1),
+                    "呼叫部署必须扣除 1 枚照明弹库存");
+            var flare = com.suwako.northstarplanetaddon.industry.orbital.OrbitalFlareEntity.create(level, targetAbs, null);
+            level.addFreshEntity(flare);
+            helper.assertTrue(Math.abs(flare.getY() - expectedDeployY) < 1.0E-6D,
+                    "照明弹必须部署在目标上方的安全净空高度，期望=" + expectedDeployY + " 实际=" + flare.getY());
+            helper.assertTrue(flare.getY() >= targetAbs.y + 3.0D - 1.0E-6D,
+                    "部署高度不得低于目标 +3 格，实际=" + flare.getY() + " 目标=" + targetAbs.y);
+
+            helper.runAfterDelay(60L, () -> {
+                helper.assertTrue(flare.isDeployed(), "照明弹应在 20 tick 下降后进入部署态");
+                helper.assertTrue(flare.placedLightCount() > 0, "部署后必须放置临时 Blocks.LIGHT 光源");
+                int flareFloorY = net.minecraft.util.Mth.floor(flare.getY());
+                boolean hasGroundLight = false;
+                for (var lightPos : flare.placedLights()) {
+                    if (lightPos.getY() <= flareFloorY - 8
+                            && Math.abs(lightPos.getX() - net.minecraft.util.Mth.floor(targetAbs.x)) <= 16
+                            && Math.abs(lightPos.getZ() - net.minecraft.util.Mth.floor(targetAbs.z)) <= 16) {
+                        hasGroundLight = true;
+                        break;
+                    }
+                }
+                helper.assertTrue(hasGroundLight,
+                        "照明弹必须在地面附近布置临时光源（真正照明区域），不能只有高空吊灯自身发光：placed="
+                                + flare.placedLights());
+                helper.assertTrue(spider.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING),
+                        "范围内敌对生物必须被挂上 Glowing");
+                helper.assertTrue(boss.getOrbitalCycleState()
+                                == com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.RECOVERING,
+                        "照明弹绝不打断 Boss 回血，实际=" + boss.getOrbitalCycleState());
+
+                var lights = new java.util.ArrayList<>(flare.placedLights());
+                flare.discard();
+                helper.runAfterDelay(2L, () -> {
+                    for (var lightPos : lights) {
+                        helper.assertFalse(level.getBlockState(lightPos).is(net.minecraft.world.level.block.Blocks.LIGHT),
+                                "实体移除后临时光源必须彻底还原为空气：" + lightPos);
+                    }
+                    helper.assertTrue(flare.placedLightCount() == 0, "实体移除后光源记录必须清空");
+                    stock.clearAll();
+                    helper.succeed();
+                });
+            });
+        });
+    }
+
+    /**
+     * 轨道穿甲柱实体三态生命周期、30 点冲击伤、地形零破坏与大招碎裂退场回归测试（规格书 §1.6）。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 90)
+    public static void orbitalPiercerLifecycleAndImpact(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var floorRel = new net.minecraft.core.BlockPos(3, 1, 3);
+        helper.setBlock(floorRel, net.minecraft.world.level.block.Blocks.STONE);
+        var floorAbs = helper.absolutePos(floorRel);
+
+        var targetPos = new net.minecraft.world.phys.Vec3(floorAbs.getX() + 0.5D, floorAbs.getY() + 1.0D, floorAbs.getZ() + 0.5D);
+        var piercer = com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity.create(level, targetPos, null);
+        level.addFreshEntity(piercer);
+
+        // 在 2 格内放一只敌对僵尸验证 30 点冲击伤（僵尸 20 HP 将被击杀）
+        var zombie = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE,
+                new net.minecraft.world.phys.Vec3(5.0D, 2.0D, 3.5D));
+
+        helper.assertTrue(piercer.getPiercerState() == com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity.STATE_LOCKING,
+                "初始状态应为 STATE_LOCKING");
+        helper.assertTrue(Math.abs(piercer.getBbWidth() - 2.2F) < 1.0E-4F
+                        && Math.abs(piercer.getBbHeight() - 6.0F) < 1.0E-4F,
+                "碰撞箱尺寸应为 2.2×6.0，实际=" + piercer.getBbWidth() + "×" + piercer.getBbHeight());
+        helper.assertTrue(piercer.isNoGravity() && !piercer.isPushable(), "穿甲柱必须无重力且不可推动");
+        helper.assertFalse(piercer.hurt(level.damageSources().generic(), 999.0F), "穿甲柱必须免疫一切常规伤害");
+
+        // 42 tick 时处于 DROPPING 态
+        helper.runAfterDelay(42L, () -> {
+            helper.assertTrue(piercer.getPiercerState() == com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity.STATE_DROPPING,
+                    "42 tick 时应处于 STATE_DROPPING，实际=" + piercer.getPiercerState());
+
+            // 再过 10 tick（累计 52 tick）已落地结算并进入 STATE_ANCHORED
+            helper.runAfterDelay(10L, () -> {
+                helper.assertTrue(piercer.isAnchored(),
+                        "落地后应进入 STATE_ANCHORED，实际=" + piercer.getPiercerState());
+                helper.assertTrue(piercer.canBeCollidedWith(), "锚定态穿甲柱必须可碰撞充当实心掩体");
+                helper.assertTrue(level.getBlockState(floorAbs).is(net.minecraft.world.level.block.Blocks.STONE),
+                        "撞击绝不得破坏任何世界方块");
+                helper.assertTrue(zombie.isDeadOrDying() || zombie.getHealth() <= 0.0F,
+                        "5 格内敌对实体必须受到 30 点冲击伤，僵尸剩余血量=" + zombie.getHealth());
+
+                // 模拟 Boss 大招爆发后碎裂退场
+                piercer.shatterByBossNova();
+                helper.assertTrue(piercer.isRemoved(), "shatterByBossNova 后穿甲柱必须移除退场");
+                helper.succeed();
+            });
+        });
+    }
+
+    /**
+     * 轨道系统配方、核心标签与发射井战利品表加载校验（规格书 §1.4）。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void orbitalSystemRecipesAndLootTable(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var recipeManager = server.getRecipeManager();
+
+        // 1. 轨道穿甲弹头机械合成配方（严格 count = 1）
+        var rodRecipeId = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "mechanical_crafting/orbital_piercer_rod");
+        var rodHolder = recipeManager.byKey(rodRecipeId).orElse(null);
+        helper.assertTrue(rodHolder != null, "轨道穿甲弹头配方必须被加载：" + rodRecipeId);
+        var rodResult = rodHolder.value().getResultItem(server.registryAccess());
+        helper.assertTrue(rodResult.is(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_PIERCER_ROD.get()),
+                "弹头配方产物必须为 orbital_piercer_rod，实际=" + rodResult);
+        helper.assertTrue(rodResult.getCount() == 1,
+                "弹头配方每次必须严格产出 1 枚，实际=" + rodResult.getCount());
+
+        // 2. 轨道发射井机械合成配方
+        var siloRecipeId = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "mechanical_crafting/orbital_silo");
+        var siloHolder = recipeManager.byKey(siloRecipeId).orElse(null);
+        helper.assertTrue(siloHolder != null, "轨道发射井配方必须被加载：" + siloRecipeId);
+        var siloResult = siloHolder.value().getResultItem(server.registryAccess());
+        helper.assertTrue(siloResult.is(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_SILO.get()),
+                "发射井配方产物必须为 orbital_silo，实际=" + siloResult);
+
+        // 3. 轨道定位信标工作台配方
+        var designatorRecipeId = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "crafting/orbital_designator");
+        var designatorHolder = recipeManager.byKey(designatorRecipeId).orElse(null);
+        helper.assertTrue(designatorHolder != null, "轨道定位信标配方必须被加载：" + designatorRecipeId);
+        var designatorResult = designatorHolder.value().getResultItem(server.registryAccess());
+        helper.assertTrue(designatorResult.is(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_DESIGNATOR.get()),
+                "信标配方产物必须为 orbital_designator，实际=" + designatorResult);
+
+        // 4. 轨道照明弹工作台配方（严格 count = 2）
+        var flareRecipeId = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "crafting/orbital_flare_pod");
+        var flareHolder = recipeManager.byKey(flareRecipeId).orElse(null);
+        helper.assertTrue(flareHolder != null, "轨道照明弹配方必须被加载：" + flareRecipeId);
+        var flareResult = flareHolder.value().getResultItem(server.registryAccess());
+        helper.assertTrue(flareResult.is(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_FLARE_POD.get()),
+                "照明弹配方产物必须为 orbital_flare_pod，实际=" + flareResult);
+        helper.assertTrue(flareResult.getCount() == 2,
+                "照明弹配方每次必须产出 2 枚，实际=" + flareResult.getCount());
+
+        // 5. 制导核心标签兼容三星球核心材料
+        var coreTag = com.suwako.northstarplanetaddon.industry.registry.ModTags.Items.ORBITAL_ROD_CORES;
+        helper.assertTrue(new ItemStack(com.suwako.northstarplanetaddon.mercury.registry.MNAItems.CORONA_SCALE.get()).is(coreTag),
+                "orbital_rod_cores 标签必须包含 corona_scale");
+        helper.assertTrue(new ItemStack(com.suwako.northstarplanetaddon.mars.registry.ModItems.STAR_CORE_SHARD.get()).is(coreTag),
+                "orbital_rod_cores 标签必须包含 star_core_shard");
+        helper.assertTrue(new ItemStack(com.suwako.northstarplanetaddon.mercury.registry.MNAItems.SAND_MANTIS_JAW.get()).is(coreTag),
+                "orbital_rod_cores 标签必须包含 sand_mantis_jaw");
+
+        // 6. 轨道载荷标签收录穿甲弹头与照明弹
+        var payloadTag = com.suwako.northstarplanetaddon.industry.registry.ModTags.Items.ORBITAL_PAYLOADS;
+        helper.assertTrue(new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_PIERCER_ROD.get()).is(payloadTag),
+                "orbital_payloads 标签必须包含 orbital_piercer_rod");
+        helper.assertTrue(new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_FLARE_POD.get()).is(payloadTag),
+                "orbital_payloads 标签必须包含 orbital_flare_pod");
+        helper.assertTrue(new ItemStack(net.minecraft.world.item.Items.DIAMOND).is(payloadTag) == false,
+                "orbital_payloads 标签不应包含普通物品");
+
+        // 7. 发射井井壁建材标签收录原版默认建材
+        var casingTag = com.suwako.northstarplanetaddon.industry.registry.ModTags.Blocks.SILO_CASING;
+        helper.assertTrue(net.minecraft.world.level.block.Blocks.IRON_BLOCK.defaultBlockState().is(casingTag),
+                "silo_casing 标签必须包含 minecraft:iron_block");
+        helper.assertTrue(net.minecraft.world.level.block.Blocks.DEEPSLATE_TILES.defaultBlockState().is(casingTag),
+                "silo_casing 标签必须包含 minecraft:deepslate_tiles");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.registry.ModBlocks.ORBITAL_SILO_WALL.get()
+                        .defaultBlockState().is(casingTag),
+                "silo_casing 标签必须包含本模组的 orbital_silo_wall 井壁方块");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_SILO_WALL.get()
+                        != net.minecraft.world.item.Items.AIR,
+                "井壁必须注册为独立物品");
+        helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                        "/assets/northstar_planet_addon/models/block/orbital_silo_wall.json") != null,
+                "缺少井壁方块模型");
+        helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                        "/assets/northstar_planet_addon/blockstates/orbital_silo_wall.json") != null,
+                "缺少井壁 blockstate");
+        helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                        "/assets/northstar_planet_addon/textures/block/orbital_silo_wall_side.png") != null,
+                "缺少井壁贴图");
+
+        // 8. 发射井掉落表
+        var lootId = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "blocks/orbital_silo");
+        var lootTable = server.reloadableRegistries().getLootTable(
+                net.minecraft.resources.ResourceKey.create(
+                        net.minecraft.core.registries.Registries.LOOT_TABLE, lootId));
+        helper.assertTrue(lootTable != net.minecraft.world.level.storage.loot.LootTable.EMPTY,
+                "轨道发射井掉落表必须存在：" + lootId);
+
+        // 9. 轨道定位信标：自定义 DataComponent 记录选中载荷 + 穿甲弹头 ⇄ 照明弹循环切换 + 冷却档位
+        var designator = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_DESIGNATOR.get());
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem
+                        .selectedPayload(designator).equals(
+                                com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_PIERCE_ROD),
+                "轨道定位信标默认必须选中穿甲弹头");
+        var cycled = com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem.cyclePayload(designator);
+        helper.assertTrue(cycled.equals(
+                        com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_FLARE_POD),
+                "潜行切弹必须从穿甲弹头切到照明弹，实际=" + cycled);
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem
+                        .selectedPayload(designator).equals(
+                                com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_FLARE_POD),
+                "选中的载荷必须保存在自定义 DataComponent 中");
+        var cycledBack = com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem.cyclePayload(designator);
+        helper.assertTrue(cycledBack.equals(
+                        com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_CLUSTER_MISSILE),
+                "再次切弹必须按顺序切到集束温压弹，实际=" + cycledBack);
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem.cooldownFor(
+                        com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_PIERCE_ROD) == 240,
+                "穿甲弹头呼叫冷却必须为 240 tick（12s）");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem.cooldownFor(
+                        com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_FLARE_POD) == 160,
+                "照明弹呼叫冷却必须为 160 tick（8s）");
+
+        // 10. 8 款轨道载荷：标签收录、库存分槽、切弹循环、配方与 geolib 资源齐全
+        var extraPayloads = new String[]{
+                "orbital_cluster_missile", "orbital_shelter_pod", "orbital_supply_pod",
+                "orbital_weather_rod", "orbital_scanner_pod", "orbital_sentry_gun"};
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloads.ids().size() == 8,
+                "应注册 8 种轨道载荷库存分槽，实际=" + com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloads.ids().size());
+        for (String name : extraPayloads) {
+            net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                    NorthstarPlanetAddon.MODID, name);
+            helper.assertTrue(com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloads.contains(id),
+                    "备用载荷库存分槽缺失：" + id);
+            var item = net.minecraft.core.registries.BuiltInRegistries.ITEM.get(id);
+            helper.assertTrue(item != net.minecraft.world.item.Items.AIR, "载荷物品未注册：" + id);
+            helper.assertTrue(new ItemStack(item).is(com.suwako.northstarplanetaddon.industry.registry.ModTags.Items.ORBITAL_PAYLOADS),
+                    "orbital_payloads 标签必须包含：" + name);
+            helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                            "/assets/northstar_planet_addon/geo/entity/" + name + ".geo.json") != null,
+                    "缺少 geo 模型：" + name);
+            helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                            "/assets/northstar_planet_addon/textures/entity/" + name + ".png") != null,
+                    "缺少实体贴图：" + name);
+            helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                            "/assets/northstar_planet_addon/models/item/" + name + ".json") != null,
+                    "缺少物品模型：" + name);
+            helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                            "/assets/northstar_planet_addon/textures/item/" + name + ".png") != null,
+                    "缺少物品图标：" + name);
+        }
+        // 信标潜行切弹循环走完 8 种载荷后回到穿甲弹头
+        var designator2 = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_DESIGNATOR.get());
+        var seen = new java.util.HashSet<net.minecraft.resources.ResourceLocation>();
+        for (int i = 0; i < 8; i++) {
+            seen.add(com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem.selectedPayload(designator2));
+            com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem.cyclePayload(designator2);
+        }
+        helper.assertTrue(seen.size() == 8, "潜行切弹应循环经过全部 8 种载荷，实际经过 " + seen.size() + " 种");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem
+                        .selectedPayload(designator2).equals(
+                                com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_PIERCE_ROD),
+                "切弹循环 8 次后应回到穿甲弹头");
+        // 5 条新配方能被数据加载器识别
+        for (String recipePath : new String[]{
+                "mechanical_crafting/orbital_cluster_missile", "mechanical_crafting/orbital_shelter_pod",
+                "crafting/orbital_supply_pod", "crafting/orbital_weather_rod", "crafting/orbital_scanner_pod",
+                "mechanical_crafting/orbital_sentry_gun"}) {
+            var key = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(NorthstarPlanetAddon.MODID, recipePath);
+            helper.assertTrue(recipeManager.byKey(key).isPresent(), "配方必须被加载：" + key);
+        }
+
+        // 11. 扩展接口 OrbitalPayloads：7 款载荷都有实现，冷却从注册表读（穿甲 240 / 照明 160）
+        for (net.minecraft.resources.ResourceLocation payloadId
+                : com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloads.ids()) {
+            helper.assertTrue(com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloads.get(payloadId) != null,
+                    "OrbitalPayloads 缺少载荷实现：" + payloadId);
+        }
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem.cooldownFor(
+                        com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_PIERCE_ROD) == 240,
+                "穿甲弹头冷却应由 OrbitalPayloads 返回 240 tick");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem.cooldownFor(
+                        com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData.PAYLOAD_FLARE_POD) == 160,
+                "照明弹冷却应由 OrbitalPayloads 返回 160 tick");
+
+        helper.succeed();
+    }
+
+    /**
+     * 轨道三件套 Blockbench 导出模型 / 动画 / 发光层完整性校验：
+     * <ol>
+     *   <li>{@code orbital_piercer} GeckoLib geo（10 根骨骼）、animation（dropping / impact / anchored）与发光层贴图齐全；</li>
+     *   <li>{@code orbital_piercer_rod} 与 {@code orbital_designator} 3D 物品模型 JSON（elements / display / textures）与贴图齐全。</li>
+     * </ol>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 60)
+    public static void orbitalModelsAndAnimationsValid(GameTestHelper helper) {
+        // 1. 穿甲柱 GeckoLib 动画解析校验
+        String animPath = "/assets/northstar_planet_addon/animations/entity/orbital_piercer.animation.json";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(animPath)) {
+            helper.assertTrue(in != null, "轨道穿甲柱动画文件不在 classpath 上：" + animPath);
+            var root = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            helper.assertTrue(root.has("animations"), "轨道穿甲柱动画缺少 animations 根键");
+            var gson = new com.google.gson.GsonBuilder()
+                    .registerTypeAdapter(software.bernie.geckolib.loading.object.BakedAnimations.class,
+                            new software.bernie.geckolib.loading.json.typeadapter.BakedAnimationsAdapter())
+                    .create();
+            var baked = gson.fromJson(root.getAsJsonObject("animations"),
+                    software.bernie.geckolib.loading.object.BakedAnimations.class);
+            helper.assertTrue(baked != null && baked.animations() != null, "GeckoLib 解析穿甲柱动画返回 null");
+            for (String name : new String[]{"dropping", "impact", "anchored"}) {
+                var animation = baked.getAnimation(name);
+                helper.assertTrue(animation != null, "GeckoLib 找不到穿甲柱动画：" + name);
+                helper.assertTrue(animation.boneAnimations() != null && animation.boneAnimations().length > 0,
+                        "穿甲柱动画没有骨骼通道：" + name);
+            }
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Throwable t) {
+            helper.assertTrue(false, "解析轨道穿甲柱动画失败：" + t);
+        }
+
+        // 2. 穿甲柱 GeckoLib geo 骨骼与贴图 + 发光层校验
+        String geoPath = "/assets/northstar_planet_addon/geo/entity/orbital_piercer.geo.json";
+        try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(geoPath)) {
+            helper.assertTrue(in != null, "穿甲柱 geo 不在 classpath 上：" + geoPath);
+            var root = com.google.gson.JsonParser.parseReader(
+                    new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+            var bones = root.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject().getAsJsonArray("bones");
+            java.util.Set<String> boneNames = new java.util.HashSet<>();
+            for (var bone : bones) {
+                boneNames.add(bone.getAsJsonObject().get("name").getAsString());
+            }
+            for (String req : new String[]{"root", "nose_cone", "core_column",
+                    "gyro_ring_lower", "gyro_ring_upper", "fin_n", "fin_s", "fin_e", "fin_w", "top_beacon"}) {
+                helper.assertTrue(boneNames.contains(req), "穿甲柱 geo 缺少骨骼：" + req);
+            }
+            helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                            "/assets/northstar_planet_addon/textures/entity/orbital_piercer.png") != null,
+                    "缺少 orbital_piercer.png");
+            helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                            "/assets/northstar_planet_addon/textures/entity/orbital_piercer_glowmask.png") != null,
+                    "缺少 orbital_piercer_glowmask.png");
+        } catch (AssertionError e) {
+            throw e;
+        } catch (Throwable t) {
+            helper.assertTrue(false, "读取穿甲柱 geo 失败：" + t);
+        }
+
+        // 3. 弹头与信标 3D Java 物品模型与贴图校验
+        for (String itemName : new String[]{"orbital_piercer_rod", "orbital_designator"}) {
+            String modelPath = "/assets/northstar_planet_addon/models/item/" + itemName + ".json";
+            try (var in = NorthstarPlanetAddonGameTests.class.getResourceAsStream(modelPath)) {
+                helper.assertTrue(in != null, "3D 物品模型缺失：" + modelPath);
+                var root = com.google.gson.JsonParser.parseReader(
+                        new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+                var elements = root.getAsJsonArray("elements");
+                helper.assertTrue(elements != null && elements.size() >= 60,
+                        itemName + " 3D 模型精细度不足，elements=" + (elements == null ? 0 : elements.size()));
+                helper.assertTrue(root.has("display") && root.getAsJsonObject("display").has("gui"),
+                        itemName + " 3D 模型缺少 display 持握与 GUI 变换");
+                helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                                "/assets/northstar_planet_addon/textures/item/" + itemName + ".png") != null,
+                        "缺少物品贴图：" + itemName + ".png");
+            } catch (AssertionError e) {
+                throw e;
+            } catch (Throwable t) {
+                helper.assertTrue(false, "读取 3D 物品模型失败：" + modelPath + " -> " + t);
+            }
+        }
+
+        helper.succeed();
+    }
+
+    /**
+     * 金星三 Boss 统一轨道四态循环与零护甲板契约验证（规格书 §5.1）。
+     *
+     * <p>同时验证阿佛洛狄忒（启明星圣骸）的基础属性、飞行无重力、三阶段统一 3.2×5.8 碰撞箱
+     * 以及 {@code BossDamagePipeline} 四态伤害倍率（0.30 / 0.20 / 1.50 / 0.50）。</p>
+     */
+    @GameTest(template = "hephaestus_arena", timeoutTicks = 80)
+    public static void venusBossesUseOrbitalCycleWithoutPlates(GameTestHelper helper) {
+        var nephele = helper.spawn(
+                com.suwako.northstarplanetaddon.venus.registry.ModEntities.NEPHELE.get(),
+                new net.minecraft.world.phys.Vec3(6.5D, 5.0D, 8.5D));
+        var hephaestus = helper.spawn(
+                com.suwako.northstarplanetaddon.venus.registry.ModEntities.HEPHAESTUS.get(),
+                new net.minecraft.world.phys.Vec3(12.5D, 3.0D, 8.5D));
+        var aphrodite = helper.spawn(
+                com.suwako.northstarplanetaddon.venus.registry.ModEntities.APHRODITE.get(),
+                new net.minecraft.world.phys.Vec3(10.5D, 5.0D, 14.5D));
+
+        for (var boss : new com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity[]{
+                nephele, hephaestus, aphrodite}) {
+            helper.assertTrue(boss.usesOrbitalCycle(), boss.getType() + " 必须启用轨道四态循环");
+            helper.assertFalse(boss.usesArmorPlates(), boss.getType() + " 不应使用护甲板体系");
+            helper.assertTrue(boss.getPlateCount() == 0,
+                    boss.getType() + " 护甲板数必须为 0，实际=" + boss.getPlateCount());
+            helper.assertFalse(boss.hasLivingPlate(), boss.getType() + " 不应有存活护甲板");
+            helper.assertTrue(boss.getTotalPlateHp() == 0.0F, boss.getType() + " 护甲板总血量必须为 0");
+            helper.assertTrue(boss.getOrbitalCycleState()
+                            == com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.COMBAT,
+                    boss.getType() + " 初始状态必须为 COMBAT，实际=" + boss.getOrbitalCycleState());
+        }
+
+        // 阿佛洛狄忒重做契约：1000 HP、飞行无重力、三阶段统一 3.2×5.8 碰撞箱（不再 P3 ×2 放大）
+        helper.assertTrue(Math.abs(aphrodite.getMaxHealth() - 1000.0F) < 1.0E-3F,
+                "阿佛洛狄忒最大生命值应为 1000，实际=" + aphrodite.getMaxHealth());
+        helper.assertTrue(aphrodite.isNoGravity(), "阿佛洛狄忒必须为无重力飞行 Boss");
+        helper.assertTrue(Math.abs(aphrodite.getBbWidth() - 3.2F) < 1.0E-3F
+                        && Math.abs(aphrodite.getBbHeight() - 5.8F) < 1.0E-3F,
+                "阿佛洛狄忒碰撞箱应为 3.2×5.8，实际=" + aphrodite.getBbWidth() + "×" + aphrodite.getBbHeight());
+
+        // 切入 P3 血量后碰撞箱保持不变
+        aphrodite.setHealth(200.0F);
+        aphrodite.refreshDimensions();
+        helper.assertTrue(aphrodite.getPhase() == 3, "200 HP 应处于 P3 阶段，实际=" + aphrodite.getPhase());
+        helper.assertTrue(Math.abs(aphrodite.getBbWidth() - 3.2F) < 1.0E-3F
+                        && Math.abs(aphrodite.getBbHeight() - 5.8F) < 1.0E-3F,
+                "P3 阶段不得粗暴放大碰撞箱，实际=" + aphrodite.getBbWidth() + "×" + aphrodite.getBbHeight());
+
+        // 验证 BossDamagePipeline 四态倍率（0.30 / 0.20 / 1.50 / 0.50）
+        var attacker = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE,
+                new net.minecraft.world.phys.Vec3(8.5D, 3.0D, 14.5D));
+        var meleeSource = helper.getLevel().damageSources().mobAttack(attacker);
+
+        aphrodite.forceOrbitalCycleState(
+                com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.COMBAT, 200);
+        float combatDmg = com.suwako.northstarplanetaddon.venus.combat.BossDamagePipeline.process(aphrodite, meleeSource, 20.0F);
+        helper.assertTrue(Math.abs(combatDmg - 6.0F) < 0.05F,
+                "COMBAT 态 20 点近战伤害应折算为 6.0（×0.30），实际=" + combatDmg);
+
+        aphrodite.forceOrbitalCycleState(
+                com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.RECOVERING, 200);
+        float recoverDmg = com.suwako.northstarplanetaddon.venus.combat.BossDamagePipeline.process(aphrodite, meleeSource, 20.0F);
+        helper.assertTrue(Math.abs(recoverDmg - 4.0F) < 0.05F,
+                "RECOVERING 态 20 点近战伤害应折算为 4.0（×0.20），实际=" + recoverDmg);
+
+        aphrodite.forceOrbitalCycleState(
+                com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.VULNERABLE, 160);
+        float vulnDmg = com.suwako.northstarplanetaddon.venus.combat.BossDamagePipeline.process(aphrodite, meleeSource, 20.0F);
+        helper.assertTrue(Math.abs(vulnDmg - 30.0F) < 0.05F,
+                "VULNERABLE 态 20 点近战伤害应折算为 30.0（×1.50），实际=" + vulnDmg);
+
+        aphrodite.forceOrbitalCycleState(
+                com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.NOVA_CAST, 60);
+        float novaDmg = com.suwako.northstarplanetaddon.venus.combat.BossDamagePipeline.process(aphrodite, meleeSource, 20.0F);
+        helper.assertTrue(Math.abs(novaDmg - 10.0F) < 0.05F,
+                "NOVA_CAST 态 20 点近战伤害应折算为 10.0（×0.50），实际=" + novaDmg);
+
+        helper.succeed();
+    }
+
+    /**
+     * 轨道穿甲弹头打断金星 Boss 回血 + 全向大招安全阴影区免伤与柱体碎裂回归测试（规格书 §5.1）。
+     */
+    @GameTest(template = "hephaestus_arena", timeoutTicks = 220)
+    public static void orbitalPiercerInterruptsBossRecoveryAndBlocksNova(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var boss = helper.spawn(
+                com.suwako.northstarplanetaddon.venus.registry.ModEntities.APHRODITE.get(),
+                new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 8.5D));
+        boss.enterRecoveringState();
+        helper.assertTrue(boss.getOrbitalCycleState()
+                        == com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.RECOVERING,
+                "Boss 应进入 RECOVERING 态");
+
+        // 在 Boss 前方 4.0 格（≤ 5.5 格打断半径）呼叫轨道穿甲柱
+        var piercerAbs = helper.absoluteVec(new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 12.5D));
+        var piercer = com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity.create(
+                level, piercerAbs, null);
+        level.addFreshEntity(piercer);
+
+        // 52 tick 后（40 锁定 + 8 坠落 + 4 裕量）：弹头落地锚定并立即打断回血切入 VULNERABLE
+        helper.runAfterDelay(52L, () -> {
+            helper.assertTrue(piercer.isAnchored(),
+                    "52 tick 后穿甲柱应处于 STATE_ANCHORED，实际=" + piercer.getPiercerState());
+            helper.assertTrue(boss.getOrbitalCycleState()
+                            == com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.VULNERABLE,
+                    "穿甲柱落地撞击必须打断 RECOVERING 并切入 VULNERABLE，实际=" + boss.getOrbitalCycleState());
+            helper.assertTrue(boss.isStunned(), "打断后必须进入前期硬直");
+            helper.assertTrue(piercer.getUUID().equals(boss.getBoundPiercerUuid()),
+                    "Boss 必须记录打断它的穿甲柱 UUID 作为掩体柱");
+            helper.assertTrue(boss.getHealth() <= boss.getMaxHealth() - 29.0F,
+                    "穿甲柱 30 点撞击伤必须绕过减伤生效，Boss 剩余血量=" + boss.getHealth());
+
+            // 布置两名测试受试者：一名躲在穿甲柱正后方 3.0 格安全阴影区，一名位于侧方暴露区
+            var protectedTarget = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.IRON_GOLEM,
+                    new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 15.5D));
+            var exposedTarget = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.IRON_GOLEM,
+                    new net.minecraft.world.phys.Vec3(15.5D, 3.0D, 8.5D));
+
+            helper.assertTrue(
+                    com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.isProtectedByPiercer(
+                            boss.position(), protectedTarget.position(), java.util.List.of(piercer)),
+                    "柱后 3.0 格正背面必须被判定为受掩体保护");
+            helper.assertFalse(
+                    com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.isProtectedByPiercer(
+                            boss.position(), exposedTarget.position(), java.util.List.of(piercer)),
+                    "侧方暴露区不得被判定为受保护");
+
+            // 缩短剩余 VULNERABLE 时长至 4 tick，让状态机自然切入 60 tick NOVA_CAST 并自动结算
+            boss.forceOrbitalCycleState(
+                    com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.VULNERABLE, 4);
+
+            helper.runAfterDelay(70L, () -> {
+                helper.assertTrue(Math.abs(protectedTarget.getHealth() - protectedTarget.getMaxHealth()) < 1.0E-3F,
+                        "躲在柱后扇形阴影区的目标必须完全免伤，剩余血量=" + protectedTarget.getHealth()
+                                + "/" + protectedTarget.getMaxHealth());
+                helper.assertTrue(exposedTarget.getHealth() < exposedTarget.getMaxHealth() - 10.0F,
+                        "暴露区目标必须吃到全向大招伤害，剩余血量=" + exposedTarget.getHealth()
+                                + "/" + exposedTarget.getMaxHealth());
+                helper.assertTrue(piercer.isRemoved(),
+                        "NOVA_CAST 结算后参与掩护的穿甲柱必须碎裂退场");
+                helper.assertTrue(boss.getOrbitalCycleState()
+                                == com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.COMBAT,
+                        "大招结算完成后 Boss 应切回 COMBAT 态，实际=" + boss.getOrbitalCycleState());
+
+                // 额外验证无弹头硬打 8% MaxHP 兜底打断：窗口减半（80 tick）且无掩体柱绑定
+                var nephele = helper.spawn(
+                        com.suwako.northstarplanetaddon.venus.registry.ModEntities.NEPHELE.get(),
+                        new net.minecraft.world.phys.Vec3(6.5D, 5.0D, 8.5D));
+                nephele.enterRecoveringState();
+                nephele.recordRecoveryDamage(nephele.getMaxHealth() * 0.09F);
+                helper.assertTrue(nephele.getOrbitalCycleState()
+                                == com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.VULNERABLE,
+                        "累计 8%+ 伤害必须触发无弹头兜底打断进入 VULNERABLE");
+                helper.assertTrue(nephele.getOrbitalStateTicks() <= 80,
+                        "无弹头兜底打断的 VULNERABLE 窗口应减半（≤80 tick），实际=" + nephele.getOrbitalStateTicks());
+                helper.assertTrue(nephele.getBoundPiercerUuid() == null,
+                        "无弹头兜底打断不应绑定任何掩体柱");
+
+                helper.succeed();
+            });
+        });
+    }
+
+    /**
+     * 5 款支援载荷（集束温压弹 / 应急庇护舱 / 补给空投舱 / 气象干预弹 / 声呐勘探柱）：
+     * 注册可生成、按型号取到正确 geo 资源、落地后进入部署态并各自生效
+     * （补给舱抛物资、声呐柱给远处敌对生物挂 Glowing、气象弹悬停驱散）。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 100)
+    public static void orbitalSupportPayloadsDeploy(GameTestHelper helper) {
+        var level = helper.getLevel();
+        // 靠近测试结构中心落点：保证所在区块始终加载
+        var targetAbs = helper.absoluteVec(new net.minecraft.world.phys.Vec3(3.5D, 3.0D, 3.5D));
+        var kinds = com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.Kind.values();
+        helper.assertTrue(kinds.length == 5, "应内置 5 款支援载荷型号，实际=" + kinds.length);
+
+        // 集束温压弹必须能直接击杀落点上的普通僵尸（默认 24 点伤害，散布 0~4 格覆盖中心）
+        var zombie = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE,
+                new net.minecraft.world.phys.Vec3(3.5D, 3.0D, 3.5D));
+        zombie.setNoGravity(true);
+        var cluster = com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.create(
+                level, com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.Kind.CLUSTER_MISSILE,
+                targetAbs, null);
+        level.addFreshEntity(cluster);
+        for (int i = 0; i < 81; i++) {
+            cluster.tick();
+        }
+        helper.assertTrue(cluster.isRemoved() || !cluster.isAlive(),
+                "集束温压弹应在 20+60 tick 内完成爆裂退场，state=" + cluster.getDropState()
+                        + " ticks=" + cluster.getStateTicks());
+        helper.assertTrue(zombie.isDeadOrDying() || zombie.getHealth() <= 0.0F,
+                "集束温压弹必须击杀落点上的普通僵尸，僵尸剩余血量=" + zombie.getHealth());
+
+        // 放一只敌对生物（蜘蛛白天不燃烧），随后手动推进其余 4 款支援载荷 100 tick
+        var spider = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.SPIDER,
+                new net.minecraft.world.phys.Vec3(4.5D, 3.0D, 4.5D));
+        spider.setNoGravity(true);
+
+        var spawned = new java.util.ArrayList<com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity>();
+        for (var kind : kinds) {
+            if (kind == com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.Kind.CLUSTER_MISSILE) {
+                continue;
+            }
+            var entity = com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.create(
+                    level, kind, targetAbs, null);
+            helper.assertTrue(entity.getKind() == kind, "生成的支援载荷型号必须与请求一致：" + kind);
+            helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                            "/assets/northstar_planet_addon/geo/entity/" + kind.id + ".geo.json") != null,
+                    "缺少 geo：" + kind.id);
+            helper.assertTrue(NorthstarPlanetAddonGameTests.class.getResourceAsStream(
+                            "/assets/northstar_planet_addon/textures/entity/" + kind.id + ".png") != null,
+                    "缺少实体贴图：" + kind.id);
+            level.addFreshEntity(entity);
+            spawned.add(entity);
+        }
+        for (var entity : spawned) {
+            for (int i = 0; i < 100; i++) {
+                entity.tick();
+            }
+        }
+        for (var entity : spawned) {
+            helper.assertTrue(entity.isDeployed(),
+                    entity.getKind().id + " 应进入部署态，实际 state=" + entity.getDropState()
+                            + " ticks=" + entity.getStateTicks());
+        }
+        helper.assertTrue(spider.hasEffect(net.minecraft.world.effect.MobEffects.GLOWING),
+                "声呐勘探柱部署后必须给范围内敌对生物挂上 Glowing");
+        var items = level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                new net.minecraft.world.phys.AABB(targetAbs.x - 6, targetAbs.y - 2, targetAbs.z - 6,
+                        targetAbs.x + 6, targetAbs.y + 6, targetAbs.z + 6));
+        helper.assertTrue(!items.isEmpty(), "补给空投舱落地后必须抛出补给物资");
+        helper.succeed();
+    }
+
+    /**
+     * 轨道气象干预弹：部署后必须把原版雷雨驱散（主世界路径）；
+     * 沙尘暴 / 太阳风暴 / 硫酸季风的状态机接入由各自模块与 {@code OrbitalWeatherIntervention} 共用。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void orbitalWeatherRodClearsVanillaRain(GameTestHelper helper) {
+        var level = helper.getLevel();
+        level.setWeatherParameters(0, 2000, true, false);
+        helper.assertTrue(level.getLevelData().isRaining(), "测试前置：测试主世界必须能进入下雨状态");
+
+        var targetAbs = helper.absoluteVec(new net.minecraft.world.phys.Vec3(3.5D, 3.0D, 3.5D));
+        var rod = com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.create(
+                level, com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.Kind.WEATHER_ROD,
+                targetAbs, null);
+        level.addFreshEntity(rod);
+        for (int i = 0; i < 21; i++) {
+            rod.tick();
+        }
+        helper.assertFalse(level.getLevelData().isRaining(), "气象干预弹部署 20 tick 内必须把原版雷雨驱散");
+        helper.assertFalse(level.getLevelData().isThundering(), "驱散雷雨时雷电状态也必须清掉");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.orbital.OrbitalWeatherIntervention
+                        .clear(level).isEmpty(),
+                "天气已经放晴后再次干预应返回空操作（不重复播报）");
+        rod.discard();
+        helper.succeed();
+    }
+
+    /**
+     * 轨道声呐勘探柱：遗迹 + 矿脉勘探。
+     * 在勘探柱所在区块放 4 块铁矿石，并直接登记一个「月眠神殿」结构锚点；
+     * 落成后首次声呐勘探必须同时报出这条铁矿脉与这处遗迹。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void orbitalScannerSurveysRuinsAndOreVeins(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var targetAbs = helper.absoluteVec(new net.minecraft.world.phys.Vec3(3.5D, 3.0D, 3.5D));
+        var targetChunk = new net.minecraft.world.level.ChunkPos(
+                net.minecraft.util.Mth.floor(targetAbs.x) >> 4,
+                net.minecraft.util.Mth.floor(targetAbs.z) >> 4);
+
+        // 测试用铁矿脉：4 块铁矿石放在勘探柱所在区块内
+        int oreX = targetChunk.getMinBlockX() + 8;
+        int oreZ = targetChunk.getMinBlockZ() + 8;
+        int oreY = net.minecraft.util.Mth.floor(targetAbs.y) + 2;
+        for (int dx = 0; dx < 2; dx++) {
+            for (int dz = 0; dz < 2; dz++) {
+                level.setBlockAndUpdate(new net.minecraft.core.BlockPos(oreX + dx, oreY, oreZ + dz),
+                        net.minecraft.world.level.block.Blocks.IRON_ORE.defaultBlockState());
+            }
+        }
+
+        // 测试用遗迹：在勘探柱所在区块登记一个有效的 StructureStart（原版结构系统读的就是它）
+        var structureId = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "moon_sleep_temple");
+        var structureRegistry = level.registryAccess().registryOrThrow(
+                net.minecraft.core.registries.Registries.STRUCTURE);
+        var structure = structureRegistry.get(structureId);
+        helper.assertTrue(structure != null, "测试前置：月眠神殿结构必须已注册");
+        var ruinBox = new net.minecraft.world.level.levelgen.structure.BoundingBox(
+                targetChunk.getMinBlockX() + 2, 1, targetChunk.getMinBlockZ() + 2,
+                targetChunk.getMinBlockX() + 5, 4, targetChunk.getMinBlockZ() + 5);
+        var piece = new net.minecraft.world.level.levelgen.structure.StructurePiece(
+                net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType.JIGSAW, 0, ruinBox) {
+            @Override
+            protected void addAdditionalSaveData(
+                    net.minecraft.world.level.levelgen.structure.pieces.StructurePieceSerializationContext ctx,
+                    net.minecraft.nbt.CompoundTag tag) {
+            }
+
+            @Override
+            public void postProcess(net.minecraft.world.level.WorldGenLevel worldGenLevel,
+                                    net.minecraft.world.level.StructureManager structureManager,
+                                    net.minecraft.world.level.chunk.ChunkGenerator chunkGenerator,
+                                    net.minecraft.util.RandomSource random,
+                                    net.minecraft.world.level.levelgen.structure.BoundingBox boundingBox,
+                                    net.minecraft.world.level.ChunkPos chunkPos,
+                                    net.minecraft.core.BlockPos pivot) {
+            }
+        };
+        var start = new net.minecraft.world.level.levelgen.structure.StructureStart(
+                structure, targetChunk, 0,
+                new net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer(java.util.List.of(piece)));
+        var chunk = level.getChunk(targetChunk.x, targetChunk.z);
+        level.structureManager().setStartForStructure(
+                net.minecraft.core.SectionPos.of(targetChunk, level.getMinSection()),
+                structure, start, chunk);
+        chunk.addReferenceForStructure(structure, targetChunk.toLong());
+
+        var scanner = com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.create(
+                level, com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.Kind.SCANNER_POD,
+                targetAbs, null);
+        level.addFreshEntity(scanner);
+        // 16 tick 下落 + 部署后第 1 tick 触发首次勘探
+        for (int i = 0; i < 17; i++) {
+            scanner.tick();
+        }
+
+        var survey = scanner.getLastSurvey();
+        helper.assertTrue(survey.veins().stream().anyMatch(
+                        vein -> vein.block() == net.minecraft.world.level.block.Blocks.IRON_ORE && vein.count() >= 4),
+                "声呐勘探必须报出 4 块铁矿石组成的矿脉，实际=" + survey.veins());
+        helper.assertTrue(survey.ruins().stream().anyMatch(ruin -> structureId.equals(ruin.structureId())),
+                "声呐勘探必须报出登记的月眠神殿遗迹，实际=" + survey.ruins());
+        scanner.discard();
+        helper.succeed();
+    }
+
+    /**
+     * 轨道应急庇护舱的庇护场：展开后场内受保护（酸雨 / 沙尘暴 / 太阳风暴 / 窒息四种保护都按配置生效），
+     * 场外不受保护；庇护舱一移除保护立刻失效。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void orbitalShelterFieldProtectsAndClearsOnRemove(GameTestHelper helper) {
+        var level = helper.getLevel();
+        com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.clearAll();
+        var targetAbs = helper.absoluteVec(new net.minecraft.world.phys.Vec3(3.5D, 3.0D, 3.5D));
+        var pod = com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.create(
+                level, com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.Kind.SHELTER_POD,
+                targetAbs, null);
+        level.addFreshEntity(pod);
+        // 18 tick 下落 + 部署后第 1 tick 登记庇护场
+        for (int i = 0; i < 19; i++) {
+            pod.tick();
+        }
+        helper.assertTrue(pod.isDeployed(), "庇护舱应已部署");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField
+                        .isProtected(level, targetAbs),
+                "庇护场内必须受保护");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.protects(
+                        level, targetAbs, com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.Protection.ACID_RAIN),
+                "庇护场内的酸雨保护应生效");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.protects(
+                        level, targetAbs, com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.Protection.SANDSTORM),
+                "庇护场内的沙尘暴保护应生效");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.protects(
+                        level, targetAbs, com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.Protection.SOLAR_STORM),
+                "庇护场内的太阳风暴保护应生效");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.protects(
+                        level, targetAbs, com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.Protection.SUFFOCATION),
+                "庇护场内的窒息保护应生效");
+        double radius = com.suwako.northstarplanetaddon.industry.config.IndustryConfig.orbitalShelterRadius();
+        helper.assertTrue(Math.abs(pod.getShelterRadius() - (float) radius) < 1.0E-4F,
+                "庇护罩渲染半径必须同步为配置半径，期望=" + radius + " 实际=" + pod.getShelterRadius());
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField
+                        .isProtected(level, targetAbs.add(radius + 2.0D, 0.0D, 0.0D)),
+                "庇护场外不应受保护");
+
+        // Northstar 的 onBreathe 在庇护场内必须直接放行（视为有氧），不扣氧也不窒息
+        // （用需要氧气的猪做测试主体：僵尸在 northstar:doesnt_require_oxygen 标签里，本来就永远不需要氧气）
+        var pig = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.PIG,
+                new net.minecraft.world.phys.Vec3(4.5D, 3.0D, 3.5D));
+        pig.setNoGravity(true);
+        var breatheInside = new net.neoforged.neoforge.event.entity.living.LivingBreatheEvent(pig, false, 0, 0);
+        com.lightning.northstar.world.oxygen.NorthstarOxygen.onBreathe(breatheInside);
+        helper.assertTrue(breatheInside.canBreathe(),
+                "庇护场内的实体必须被 Northstar 视为有氧（onBreathe 放行），protected="
+                        + com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.isProtected(pig));
+
+        pod.discard();
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField
+                        .isProtected(level, targetAbs),
+                "庇护舱移除后保护必须立刻失效");
+        var breatheOutside = new net.neoforged.neoforge.event.entity.living.LivingBreatheEvent(pig, false, 0, 0);
+        com.lightning.northstar.world.oxygen.NorthstarOxygen.onBreathe(breatheOutside);
+        helper.assertFalse(breatheOutside.canBreathe(),
+                "庇护舱移除后实体不得再被提供氧气，protected="
+                        + com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.isProtected(pig));
+        com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.clearAll();
+        helper.succeed();
+    }
+
+    /**
+     * 轨道哨戒机枪：空投落地 → 三脚架展开 → 自动索敌开火 → 弹药消耗 → 寿命/弹尽冒烟回收；
+     * 全程不破坏世界方块。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 100)
+    public static void orbitalSentryGunDeploysTargetsAndFires(GameTestHelper helper) {
+        var level = helper.getLevel();
+        // 放在测试结构上方净空（y=6）：确保索敌枪口到目标中心的连线不被结构方块遮挡
+        var targetAbs = helper.absoluteVec(new net.minecraft.world.phys.Vec3(3.5D, 6.0D, 3.5D));
+        var belowAbs = new net.minecraft.core.BlockPos(
+                net.minecraft.util.Mth.floor(targetAbs.x),
+                net.minecraft.util.Mth.floor(targetAbs.y) - 1,
+                net.minecraft.util.Mth.floor(targetAbs.z));
+        var belowBefore = level.getBlockState(belowAbs);
+
+        var zombie = helper.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE,
+                new net.minecraft.world.phys.Vec3(6.5D, 6.0D, 6.5D));
+        zombie.setNoGravity(true);
+
+        var sentry = com.suwako.northstarplanetaddon.industry.orbital.OrbitalSentryGunEntity.create(
+                level, targetAbs, null);
+        level.addFreshEntity(sentry);
+        int initialAmmo = sentry.getAmmo();
+        helper.assertTrue(initialAmmo == com.suwako.northstarplanetaddon.industry.config.IndustryConfig.orbitalSentryAmmo(),
+                "哨戒机枪初始弹药必须等于配置值，实际=" + initialAmmo);
+        helper.assertTrue(initialAmmo == 300, "哨戒机枪默认弹链必须为 300 发，实际=" + initialAmmo);
+
+        // 18 tick 下落 + 16 tick 展开：之后进入 ACTIVE 索敌开火
+        for (int i = 0; i < 36; i++) {
+            sentry.tick();
+        }
+        helper.assertTrue(sentry.getSentryState() == com.suwako.northstarplanetaddon.industry.orbital.OrbitalSentryGunEntity.STATE_ACTIVE,
+                "哨戒机枪应在下落 + 展开后进入 ACTIVE，实际 state=" + sentry.getSentryState());
+
+        for (int i = 0; i < 60; i++) {
+            sentry.tick();
+        }
+        helper.assertTrue(zombie.isDeadOrDying() || zombie.getHealth() < zombie.getMaxHealth(),
+                "哨戒机枪必须命中并伤害范围内的敌对生物，僵尸剩余血量=" + zombie.getHealth()
+                        + " ammo=" + sentry.getAmmo() + " state=" + sentry.getSentryState()
+                        + " stateTicks=" + sentry.getStateTicks()
+                        + " sentryPos=" + sentry.position() + " zombiePos=" + zombie.position()
+                        + " dist=" + sentry.position().distanceTo(zombie.position()));
+        helper.assertTrue(sentry.getAmmo() < initialAmmo,
+                "开火必须消耗弹药，剩余=" + sentry.getAmmo());
+
+        // 推进到寿命结束：实体必须冒烟回收（isRemoved）
+        int extra = com.suwako.northstarplanetaddon.industry.config.IndustryConfig.orbitalSentryLifeTicks() + 60;
+        for (int i = 0; i < extra; i++) {
+            sentry.tick();
+        }
+        helper.assertTrue(sentry.isRemoved(), "寿命结束或弹尽后哨戒机枪必须回收消失，ammo=" + sentry.getAmmo()
+                + " stateTicks=" + sentry.getStateTicks());
+        helper.assertTrue(level.getBlockState(belowAbs).equals(belowBefore),
+                "哨戒机枪落地与开火绝不得破坏/改变任何世界方块");
+        helper.succeed();
+    }
+
+    /**
+     * 哨戒机枪子弹对金星 Boss 走弹道管道正常掉血，但不得计入 RECOVERING 态的「无弹头硬打 8%」累计，
+     * 也不得打断 Boss 回血状态。
+     */
+    @GameTest(template = "hephaestus_arena", timeoutTicks = 80)
+    public static void orbitalSentryGunDoesNotProgressRecoveryThreshold(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var boss = helper.spawn(
+                com.suwako.northstarplanetaddon.venus.registry.ModEntities.APHRODITE.get(),
+                new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 8.5D));
+        boss.enterRecoveringState();
+        helper.assertTrue(boss.getOrbitalCycleState()
+                        == com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.RECOVERING,
+                "测试前置：Boss 应处于 RECOVERING 态");
+
+        var sentry = com.suwako.northstarplanetaddon.industry.orbital.OrbitalSentryGunEntity.create(
+                level, helper.absoluteVec(new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 6.5D)), null);
+        float healthBefore = boss.getHealth();
+        for (int i = 0; i < 5; i++) {
+            boss.hurt(com.suwako.northstarplanetaddon.venus.combat.ModDamageSources
+                    .orbitalSentryBullet(level, sentry, null), 3.0F);
+        }
+        helper.assertTrue(boss.getHealth() < healthBefore,
+                "哨戒机枪子弹必须沿弹道管道对 Boss 造成伤害，剩余血量=" + boss.getHealth());
+        helper.assertTrue(Math.abs(boss.getRecoveryDamageAccumulated()) < 1.0E-4F,
+                "哨戒机枪子弹不得计入 RECOVERING 硬打断累计，实际=" + boss.getRecoveryDamageAccumulated());
+        helper.assertTrue(boss.getOrbitalCycleState()
+                        == com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.RECOVERING,
+                "哨戒机枪不得打断 Boss 回血状态");
+=======
+    /**
+     * 魂灵物品 / 魂灵插槽交互的回归测试。
+     *
+     * <p>验证三件事：</p>
+     * <ol>
+     *   <li>八个魂灵都注册成了 {@code SoulItem}；</li>
+     *   <li>打开魂灵插槽菜单后，Shift 点击可以把魂灵从背包放进装备，再取回来；非魂灵放不进去；</li>
+     *   <li>装备的 tooltip 在镶嵌后能读到魂灵名称，取走后恢复为空 —— 这验证「不管装备在哪都看得到插槽信息」。</li>
+     * </ol>
+     *
+     * <p>魂灵的 BOSS 掉落 / 配方暂未接入（后续再加），因此这里不再断言掉落表内容。</p>
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void soulItemsAndSlotInteraction(GameTestHelper helper) {
+        Item[] souls = {
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.MESSENGER_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DUALITY_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.SCORCHING_SUN_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.MOLTEN_CORE_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.CLOUD_WHALE_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.FORGE_HEART_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.SULFUR_FLAME_SOUL.get()
+        };
+        for (Item soul : souls) {
+            helper.assertTrue(soul instanceof com.suwako.northstarplanetaddon.industry.item.SoulItem,
+                    "魂灵必须注册为 SoulItem：" + soul);
+        }
+
+        // 魂灵插槽菜单：插入 / 取出 / 非魂灵拒绝 / tooltip
+        // 用不入服的 mock 玩家：makeMockServerPlayerInLevel 会触发其它模组的登录同步包，
+        // 在无头 GameTest 服务器里没有客户端接收，会直接抛异常。
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.getInventory().clearContent();
+        player.getInventory().selected = 0;
+        var armorItem = com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_HELMET.get();
+        player.getInventory().setItem(0, new ItemStack(armorItem));
+        var menu = new com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu(1, player.getInventory(), 0);
+        helper.assertTrue(menu.stillValid(player), "装备还在背包里时魂灵插槽菜单必须有效");
+
+        var soulSlot = menu.getSlot(com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu.SLOT_SOUL);
+        var moonSoul = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get());
+        helper.assertTrue(soulSlot.mayPlace(moonSoul), "魂灵应能放进魂灵插槽");
+        helper.assertFalse(soulSlot.mayPlace(new ItemStack(armorItem)), "非魂灵物品不能放进魂灵插槽");
+
+        var slotTooltipEmpty = new ItemStack(armorItem).getTooltipLines(
+                net.minecraft.world.item.Item.TooltipContext.EMPTY, player, net.minecraft.world.item.TooltipFlag.NORMAL);
+        helper.assertFalse(slotTooltipEmpty.stream().anyMatch(line -> line.getString().contains(
+                        moonSoul.getHoverName().getString())),
+                "空魂灵插槽的装备不应显示魂灵名称");
+
+        // 把一个魂灵放在快捷栏第 2 格（背包下标 1 → 菜单槽位 29），Shift 点击放进插槽
+        player.getInventory().setItem(1, moonSoul.copy());
+        menu.quickMoveStack(player, com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu.PLAYER_INV_START + 27 + 1);
+        var stored = com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.soulOf(
+                player.getInventory().getItem(0));
+        helper.assertTrue(stored.is(
+                        com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get()),
+                "Shift 点击后装备的魂灵插槽里应存入眠月魂灵，实际=" + stored);
+        helper.assertFalse(player.getInventory().getItem(1).is(
+                        com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get()),
+                "放进插槽后快捷栏里的魂灵应被移走");
+
+        // tooltip：镶嵌后必须能在物品详情里读到魂灵名称
+        var slotTooltipFilled = player.getInventory().getItem(0).getTooltipLines(
+                net.minecraft.world.item.Item.TooltipContext.EMPTY, player, net.minecraft.world.item.TooltipFlag.NORMAL);
+        helper.assertTrue(slotTooltipFilled.stream().anyMatch(line -> line.getString().contains(
+                        moonSoul.getHoverName().getString())),
+                "镶嵌魂灵后的装备 tooltip 必须显示魂灵名称");
+
+        // Shift 点击魂灵槽把魂灵取回背包
+        menu.quickMoveStack(player, com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu.SLOT_SOUL);
+        var cleared = com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.soulOf(
+                player.getInventory().getItem(0));
+        helper.assertTrue(cleared.isEmpty(), "取回魂灵后装备上的魂灵组件应被清空");
+        helper.assertTrue(player.getInventory().contains(stack -> stack.is(
+                        com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get())),
+                "取回的魂灵应回到玩家背包");
+
+        // 装备被换成别的物品后菜单必须失效（不能继续对着旧装备镶嵌）
+        player.getInventory().setItem(0, new ItemStack(net.minecraft.world.item.Items.STONE));
+        helper.assertFalse(menu.stillValid(player), "装备被换走 / 不是宇宙合金时菜单必须失效");
+>>>>>>> ac548c836cce8091568179751d0fbf60f8894da6
+        helper.succeed();
     }
 
     private NorthstarPlanetAddonGameTests() {

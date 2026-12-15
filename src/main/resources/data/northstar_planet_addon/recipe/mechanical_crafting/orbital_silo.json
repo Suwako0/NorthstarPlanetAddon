@@ -1,0 +1,36 @@
+{
+  "type": "create:mechanical_crafting",
+  "accept_mirrored": false,
+  "category": "misc",
+  "key": {
+    "W": {
+      "item": "northstar:tungsten_sheet"
+    },
+    "T": {
+      "item": "northstar:titanium_ingot"
+    },
+    "C": {
+      "item": "northstar_planet_addon:cosmic_alloy_ingot"
+    },
+    "B": {
+      "item": "create:brass_casing"
+    },
+    "M": {
+      "item": "create:precision_mechanism"
+    },
+    "S": {
+      "item": "create:shaft"
+    }
+  },
+  "pattern": [
+    "W W",
+    "TCT",
+    "BMB",
+    "TST"
+  ],
+  "result": {
+    "count": 1,
+    "id": "northstar_planet_addon:orbital_silo"
+  },
+  "show_notification": false
+}

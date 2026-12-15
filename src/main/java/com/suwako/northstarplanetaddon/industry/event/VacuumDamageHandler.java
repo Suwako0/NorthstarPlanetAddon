@@ -4,6 +4,7 @@ import com.lightning.northstar.accessor.NorthstarDamageSources;
 import com.lightning.northstar.content.NorthstarTags.NorthstarEntityTags;
 import com.lightning.northstar.world.oxygen.NorthstarOxygen;
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField;
 import com.suwako.northstarplanetaddon.industry.vacuum.VacuumApi;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.damagesource.DamageSource;
@@ -41,6 +42,11 @@ public final class VacuumDamageHandler {
         LivingEntity entity = event.getEntity();
         Level level = entity.level();
         if (level.isClientSide()) {
+            return;
+        }
+        // 轨道应急庇护舱的庇护场：直接提供可呼吸空气，不扣宇航服氧也不造成窒息伤害
+        if (OrbitalShelterField.protects(entity, OrbitalShelterField.Protection.SUFFOCATION)) {
+            event.setCanBreathe(true);
             return;
         }
         // 维度本身就没氧气（月球 / 火星 / 水星等）：完全交给 Northstar 原生 onBreathe。
