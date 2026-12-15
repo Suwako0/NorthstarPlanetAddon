@@ -6,12 +6,9 @@ import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
 import com.suwako.northstarplanetaddon.industry.registry.ModArmPoints;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlocks;
-<<<<<<< HEAD
+import com.suwako.northstarplanetaddon.industry.registry.ModComponents;
 import com.suwako.northstarplanetaddon.industry.registry.ModDataComponents;
 import com.suwako.northstarplanetaddon.industry.registry.ModEntities;
-=======
-import com.suwako.northstarplanetaddon.industry.registry.ModComponents;
->>>>>>> ac548c836cce8091568179751d0fbf60f8894da6
 import com.suwako.northstarplanetaddon.industry.registry.ModFluidTypes;
 import com.suwako.northstarplanetaddon.industry.registry.ModFluids;
 import com.suwako.northstarplanetaddon.industry.registry.ModItems;
@@ -68,11 +65,8 @@ public final class IndustryModule {
         ModFluids.FLUIDS.register(modBus);
         ModBlocks.BLOCKS.register(modBus);
         ModAlloyMaterials.ARMOR_MATERIALS.register(modBus);
-<<<<<<< HEAD
-        ModDataComponents.DATA_COMPONENTS.register(modBus);
-=======
         ModComponents.DATA_COMPONENTS.register(modBus);
->>>>>>> ac548c836cce8091568179751d0fbf60f8894da6
+        ModDataComponents.DATA_COMPONENTS.register(modBus);
         ModItems.ITEMS.register(modBus);
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modBus);
         ModEntities.ENTITY_TYPES.register(modBus);

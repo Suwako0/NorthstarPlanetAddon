@@ -2120,7 +2120,6 @@ public final class NorthstarPlanetAddonGameTests {
         }
     }
 
-<<<<<<< HEAD
     /** 在井位周围搭出 3×3×3 空心井壁（y=0 基座层 8 格 + y=+1/+2 两层外圈 8 格，中央 2 格井道留空）。 */
     private static void buildSiloCasing(GameTestHelper helper, net.minecraft.core.BlockPos siloRel) {
         for (int dy = 0; dy <= 2; dy++) {
@@ -3182,7 +3181,9 @@ public final class NorthstarPlanetAddonGameTests {
         helper.assertTrue(boss.getOrbitalCycleState()
                         == com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity.OrbitalCycleState.RECOVERING,
                 "哨戒机枪不得打断 Boss 回血状态");
-=======
+        helper.succeed();
+    }
+
     /**
      * 魂灵物品 / 魂灵插槽交互的回归测试。
      *
@@ -3265,7 +3266,6 @@ public final class NorthstarPlanetAddonGameTests {
         // 装备被换成别的物品后菜单必须失效（不能继续对着旧装备镶嵌）
         player.getInventory().setItem(0, new ItemStack(net.minecraft.world.item.Items.STONE));
         helper.assertFalse(menu.stillValid(player), "装备被换走 / 不是宇宙合金时菜单必须失效");
->>>>>>> ac548c836cce8091568179751d0fbf60f8894da6
         helper.succeed();
     }
 

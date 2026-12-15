@@ -3,14 +3,11 @@ package com.suwako.northstarplanetaddon.industry.registry;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.alloy.ModAlloyMaterials;
 import com.suwako.northstarplanetaddon.industry.item.CosmicAlloyArmorItem;
-<<<<<<< HEAD
 import com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem;
 import com.suwako.northstarplanetaddon.industry.item.OrbitalFlarePodItem;
 import com.suwako.northstarplanetaddon.industry.item.OrbitalPiercerRodItem;
 import com.suwako.northstarplanetaddon.industry.item.OrbitalSupportPayloadItem;
-=======
 import com.suwako.northstarplanetaddon.industry.item.SoulItem;
->>>>>>> ac548c836cce8091568179751d0fbf60f8894da6
 import com.suwako.northstarplanetaddon.industry.miner.DrillBitItem;
 import com.suwako.northstarplanetaddon.industry.miner.DrillPoolTier;
 import net.minecraft.world.item.ArmorItem;
