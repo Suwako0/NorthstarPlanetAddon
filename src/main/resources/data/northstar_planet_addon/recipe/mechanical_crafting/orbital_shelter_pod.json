@@ -3,11 +3,11 @@
   "accept_mirrored": false,
   "category": "misc",
   "key": {
-    "P": { "item": "northstar_planet_addon:pre_civilization_alloy" },
-    "L": { "item": "northstar_planet_addon:lunar_silicate_residue" },
-    "B": { "item": "northstar_planet_addon:cloud_sail_membrane" },
+    "P": { "item": "northstar:martian_steel_ingot" },
+    "L": { "item": "northstar:tungsten_sheet" },
+    "B": { "item": "northstar:martian_steel_sheet" },
     "G": { "item": "minecraft:glass" },
-    "A": { "item": "northstar_planet_addon:acid_proof_alloy_plate" },
+    "A": { "item": "northstar:tungsten_ingot" },
     "M": { "item": "create:precision_mechanism" }
   },
   "pattern": [

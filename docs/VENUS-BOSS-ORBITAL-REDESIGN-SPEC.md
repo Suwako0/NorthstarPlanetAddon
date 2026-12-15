@@ -82,19 +82,27 @@
 - **① 轨道穿甲弹头（`orbital_piercer_rod`）**：
   - 堆叠上限 `16`，`Rarity.RARE`，Tooltip 写明「送入任意维度露天 3×3 轨道发射井，由轨道定位信标呼叫空投打断金星 Boss 回血并提供掩体」。
   - **高门槛配方**（`data/northstar_planet_addon/recipe/mechanical_crafting/orbital_piercer_rod.json`，`create:mechanical_crafting`，**`result.count = 1`**）：
-    - 弹尖：`northstar_planet_addon:cosmic_alloy_ingot` ×2 + `northstar:tungsten_sheet` ×2
+    - 弹尖：`northstar_planet_addon:cosmic_alloy_ingot` ×3 + `northstar:tungsten_sheet` ×2
     - 弹体外壳：`northstar_planet_addon:acid_proof_alloy_plate` ×2 + `northstar_planet_addon:lunar_silicate_residue` ×2
     - 制导核心：`create:precision_mechanism` ×1 + `#northstar_planet_addon:orbital_rod_cores` ×1（兼容 `corona_scale` / `star_core_shard` / `sand_mantis_jaw`）
     - 尾翼：`northstar:titanium_ingot` ×2
+    - **仍是金星期高门槛配方**：攻击类弹头留给最终 Boss 阶段，不在火星 / 水星阶段解锁。
     - **严格产出**：`count: 1`。
 - **② 轨道照明弹（`orbital_flare_pod`）**：
   - 堆叠上限 `16`，`Rarity.UNCOMMON`，Tooltip 写明「送入露天 3×3 轨道发射井，由轨道定位信标呼叫部署于高空：大范围强照明并持续标记周围敌对生物」。
   - **战术配方**（`data/northstar_planet_addon/recipe/crafting/orbital_flare_pod.json`，工作台合成，**`result.count = 2`**）：
-    - `northstar_planet_addon:cloud_sail_membrane` ×2（高空云帆伞翼）+ `northstar_planet_addon:phosphor_dust` ×2（磷光照明芯）+ `northstar:titanium_ingot` ×2 + `create:brass_sheet` ×1 + `minecraft:glowstone_dust` ×2（顺手消耗金星材料）。
+    - `northstar:martian_steel_sheet` ×4（弹体外壳）+ `northstar:tungsten_sheet` ×2（照明芯）+ `northstar:titanium_ingot` ×2 + `create:brass_sheet` ×1 + `minecraft:glowstone_dust` ×2（全部为火星 / 水星材料）。
 - **轨道发射井配方**（`data/northstar_planet_addon/recipe/mechanical_crafting/orbital_silo.json`）：
-  - 使用 `create:brass_casing`、`northstar:titanium_ingot`、`northstar:tungsten_sheet`、`create:precision_mechanism`、`create:shaft`、`northstar_planet_addon:cosmic_alloy_ingot` 合成 1 台。
+  - 使用 `create:brass_casing`、`northstar:titanium_ingot`、`northstar:tungsten_sheet`、`create:precision_mechanism`、`create:shaft` 合成 1 台。
+  - **获取时间与钨板挂钩**：钨板只来自水星钨矿（水星在星图进度上位于火星之后），因此只要解锁水星、能压出钨板，就能立刻造出整套发射井（`orbital_silo` + `orbital_silo_wall`）；配方里不再包含宇宙合金锭等需要额外离心机 / 混合链的材料。
 - **轨道定位信标配方**（`data/northstar_planet_addon/recipe/crafting/orbital_designator.json`）：
-  - 工作台合成：`create:precision_mechanism` + `northstar_planet_addon:pre_civilization_alloy`（或 `northstar:tungsten_sheet`）+ `northstar_planet_addon:sulfur_crystal` + 红石火把/望远镜。
+  - 工作台合成：红石火把 ×1 + `northstar:tungsten_sheet` ×2 + `minecraft:spyglass` ×1 + `northstar:titanium_ingot` ×2 + `create:precision_mechanism` ×1（全部为水星可获取材料）。
+- **维生 / 照明采矿类功能弹头（火星水星阶段即可制造）**：
+  - `orbital_flare_pod`：`northstar:martian_steel_sheet` ×2 + `northstar:tungsten_sheet` ×2 + `northstar:titanium_ingot` ×2 + `create:brass_sheet` ×1 + `minecraft:glowstone_dust` ×2 → ×2；
+  - `orbital_shelter_pod`：`northstar:martian_steel_ingot` ×2 + `northstar:martian_steel_sheet` ×1 + `northstar:tungsten_sheet` ×2 + `northstar:tungsten_ingot` ×2 + `minecraft:glass` ×1 + `create:precision_mechanism` ×1 → ×1；
+  - `orbital_scanner_pod`：`minecraft:amethyst_shard` ×2 + `create:brass_sheet` ×1 + `northstar:titanium_ingot` ×4 + `northstar:tungsten_sheet` ×1 + `create:precision_mechanism` ×1 → ×1；
+  - `orbital_supply_pod`（`northstar:titanium_ingot` + `create:brass_sheet` + 箱子 + 精密构件）与 `orbital_weather_rod`（浮冰 + 铜锭 + 红石 + 钛锭）本就不含金星材料，无需改动；
+  - 攻击类弹头（`orbital_piercer_rod` / `orbital_cluster_missile` / `orbital_sentry_gun`）保持金星期高门槛。
 
 ### 1.5 轨道定位信标（`OrbitalDesignatorItem`）
 - **包路径**：`industry/item/OrbitalDesignatorItem.java`
