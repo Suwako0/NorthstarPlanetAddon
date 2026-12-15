@@ -64,6 +64,13 @@ public class SoulSlotScreen extends AbstractContainerScreen<SoulSlotMenu> {
         this.inventoryLabelY = INVENTORY_LABEL_Y;
     }
 
+    /** 1.21.1 的容器界面不会自动渲染悬浮信息，必须在 render 末尾自己调一次。 */
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        super.render(graphics, mouseX, mouseY, partialTick);
+        this.renderTooltip(graphics, mouseX, mouseY);
+    }
+
     @Override
     protected void renderBg(GuiGraphics graphics, float partialTick, int mouseX, int mouseY) {
         int left = leftPos;

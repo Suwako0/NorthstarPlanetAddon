@@ -282,6 +282,8 @@ public class ShuttleControllerScreen extends AbstractContainerScreen<ShuttleCont
             rebuildUi();
         }
         super.render(graphics, mouseX, mouseY, partialTick);
+        // 1.21.1 的容器界面不会自动渲染悬浮信息，必须在 render 末尾自己调一次。
+        this.renderTooltip(graphics, mouseX, mouseY);
     }
 
     @Override

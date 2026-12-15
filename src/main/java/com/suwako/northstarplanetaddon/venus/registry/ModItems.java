@@ -3,6 +3,7 @@ package com.suwako.northstarplanetaddon.venus.registry;
 import com.suwako.northstarplanetaddon.venus.VenusModule;
 import com.suwako.northstarplanetaddon.venus.item.AcidicSpearItem;
 import com.suwako.northstarplanetaddon.venus.item.BallisticCalibratorItem;
+import com.suwako.northstarplanetaddon.venus.item.BossKeyItem;
 import com.suwako.northstarplanetaddon.venus.item.BossSummonItem;
 import com.suwako.northstarplanetaddon.venus.item.BarometerItem;
 import com.suwako.northstarplanetaddon.venus.item.CloudChartItem;
@@ -225,12 +226,14 @@ public final class ModItems {
             () -> new BossSummonItem(new Item.Properties().rarity(Rarity.RARE), ModEntities.NEPHELE::get));
 
     /** 压力阀：召唤赫菲斯托斯（高压观测塔底层，需注入 8 bar）。 */
-    public static final DeferredItem<BossSummonItem> PRESSURE_VALVE = ITEMS.register("pressure_valve",
-            () -> new BossSummonItem(new Item.Properties().rarity(Rarity.RARE), ModEntities.HEPHAESTUS::get));
+    public static final DeferredItem<BossKeyItem> PRESSURE_VALVE = ITEMS.register("pressure_valve",
+            () -> new BossKeyItem(new Item.Properties().rarity(Rarity.RARE),
+                    "tooltip.northstar_planet_addon.pressure_valve"));
 
     /** 硫心：放置后召唤阿佛洛狄忒（熔管城市核心层）。 */
-    public static final DeferredItem<BossSummonItem> SULFUR_HEART = ITEMS.register("sulfur_heart",
-            () -> new BossSummonItem(new Item.Properties().rarity(Rarity.EPIC), ModEntities.APHRODITE::get));
+    public static final DeferredItem<BossKeyItem> SULFUR_HEART = ITEMS.register("sulfur_heart",
+            () -> new BossKeyItem(new Item.Properties().rarity(Rarity.EPIC),
+                    "tooltip.northstar_planet_addon.sulfur_heart"));
 
     // ================================================================== Curios modules (6.4)
     /** Acid coating: corrosion accumulation -60%. */

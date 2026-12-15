@@ -64,7 +64,8 @@ public final class PhosphorosHud {
         // ---------------- Boss 状态提示（轨道四态循环优先；无四态循环的 Boss 显示弱点提示） ----------------
         AbstractBossEntity boss = minecraft.level == null ? null : minecraft.level.getEntitiesOfClass(
                 AbstractBossEntity.class, minecraft.player.getBoundingBox().inflate(48.0D),
-                entity -> entity.isAlive() && (entity.usesOrbitalCycle() || !entity.getWeakPoints().isEmpty()))
+                entity -> entity.isAlive() && !entity.isDormant()
+                        && (entity.usesOrbitalCycle() || !entity.getWeakPoints().isEmpty()))
                 .stream().findFirst().orElse(null);
         if (boss == null) {
             return;

@@ -17,6 +17,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -250,8 +251,24 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         return true;
     }
 
+    /** 休眠在熔管城市中央竞技场的阿佛洛狄忒只认「硫心」这一把唤醒物。 */
+    @Override
+    protected boolean isWakeKey(ItemStack stack) {
+        return stack.is(ModItems.SULFUR_HEART.get());
+    }
+
+    @Override
+    protected Component wakeHint() {
+        return Component.translatable("message.northstar_planet_addon.dormant.aphrodite_hint");
+    }
+
     @Override
     public boolean isNoGravity() {
+        return true;
+    }
+
+    @Override
+    protected boolean awakeNoGravity() {
         return true;
     }
 

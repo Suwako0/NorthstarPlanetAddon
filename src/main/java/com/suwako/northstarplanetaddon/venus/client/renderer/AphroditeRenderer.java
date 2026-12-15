@@ -112,7 +112,7 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
         public void renderForBone(PoseStack poseStack, AphroditeEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   float partialTick, int packedLight, int packedOverlay) {
-            if (!animatable.isAlive()) {
+            if (!animatable.isAlive() || animatable.isDormant()) {
                 return;
             }
             String name = bone.getName();
@@ -196,7 +196,7 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
         public void renderForBone(PoseStack poseStack, AphroditeEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   float partialTick, int packedLight, int packedOverlay) {
-            if (!animatable.isAlive()) {
+            if (!animatable.isAlive() || animatable.isDormant()) {
                 return;
             }
             String name = bone.getName();

@@ -97,7 +97,7 @@ public final class NepheleClientFx {
         }
 
         for (Entity entity : level.entitiesForRendering()) {
-            if (entity instanceof NepheleEntity whale && whale.isAlive()) {
+        if (entity instanceof NepheleEntity whale && whale.isAlive() && !whale.isDormant()) {
                 tickNephele(level, whale);
             }
         }

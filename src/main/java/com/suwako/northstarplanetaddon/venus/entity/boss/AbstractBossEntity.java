@@ -25,16 +25,23 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.BossEvent;
+import net.minecraft.world.DifficultyInstance;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.SpawnGroupData;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -123,6 +130,12 @@ public abstract class AbstractBossEntity extends Monster {
     /** 金星 Boss 当前轨道四态剩余 tick（供客户端 HUD / 特效读取）。 */
     private static final EntityDataAccessor<Integer> DATA_ORBITAL_TICKS =
             SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.INT);
+    /**
+     * 休眠状态：建筑结构里预置的 Venus Boss 默认休眠，不受伤、不行动、不显示血条，
+     * 直到玩家手持对应唤醒物右键它。
+     */
+    private static final EntityDataAccessor<Boolean> DATA_DORMANT =
+            SynchedEntityData.defineId(AbstractBossEntity.class, EntityDataSerializers.BOOLEAN);
 
     /** 单次结算每人每类伤害的滑动窗口容量（128 足够覆盖 20 tick 内的极高射速）。 */
     private static final int DPS_WINDOW_CAPACITY = 128;
@@ -202,6 +215,7 @@ public abstract class AbstractBossEntity extends Monster {
         builder.define(DATA_STUN, 0);
         builder.define(DATA_ORBITAL_STATE, OrbitalCycleState.COMBAT.ordinal());
         builder.define(DATA_ORBITAL_TICKS, 0);
+        builder.define(DATA_DORMANT, false);
     }
 
     @Override
@@ -222,6 +236,7 @@ public abstract class AbstractBossEntity extends Monster {
         // lastPhase 归 1 还会把已经播过的阶段切换（无敌演出 + 开窗）重放一遍。
         tag.putDouble("PhosphorosBaseMaxHealth", this.baseMaxHealth);
         tag.putInt("PhosphorosLastPhase", this.lastPhase);
+        tag.putBoolean("Dormant", this.isDormant());
         if (this.usesOrbitalCycle()) {
             tag.putInt("OrbitalCycleState", this.orbitalCycleState.ordinal());
             tag.putInt("OrbitalStateTicks", this.orbitalStateTicks);
@@ -262,6 +277,116 @@ public abstract class AbstractBossEntity extends Monster {
             this.recoveryDamageAccumulated = tag.getFloat("OrbitalRecoveryDamage");
             this.boundPiercerUuid = tag.hasUUID("OrbitalBoundPiercer") ? tag.getUUID("OrbitalBoundPiercer") : null;
         }
+        if (tag.contains("Dormant")) {
+            this.setDormant(tag.getBoolean("Dormant"));
+        }
+    }
+
+    // ================================================================== 休眠 / 唤醒
+
+    /** 是否为建筑中预置的休眠 Boss。 */
+    public boolean isDormant() {
+        return this.entityData.get(DATA_DORMANT);
+    }
+
+    /**
+     * 在结构生成 / 存档读入后再次施加休眠状态。
+     *
+     * <p>Jigsaw 放置结构时会对实体调用 {@code finalizeSpawn}，部分原版初始化逻辑会重置 AI 标志；
+     * 因此 finalize 结束后需要把「休眠」重新落到运行时标志上。</p>
+     */
+    private void applyDormantState() {
+        boolean dormant = this.isDormant();
+        this.setNoAi(dormant);
+        this.setNoGravity(dormant || this.awakeNoGravity());
+        if (dormant) {
+            this.getNavigation().stop();
+            this.setDeltaMovement(Vec3.ZERO);
+            this.bossEvent.removeAllPlayers();
+            this.bossEvent.setVisible(false);
+        } else {
+            this.bossBarTicks = 0;
+        }
+    }
+
+    /** 设置休眠状态（服务端持久化；DATA_DORMANT 会同步给客户端）。 */
+    public void setDormant(boolean dormant) {
+        this.entityData.set(DATA_DORMANT, dormant);
+        this.applyDormantState();
+        if (!dormant && this.level() instanceof ServerLevel) {
+            this.updateBossBar();
+        }
+    }
+
+    /** 该 Boss 醒来后是否仍保持无重力（阿佛洛狄忒是飞行 Boss，覆写为 true）。 */
+    protected boolean awakeNoGravity() {
+        return false;
+    }
+
+    /** 是否是对应的唤醒物（默认没有；赫菲斯托斯 / 阿佛洛狄忒覆写）。 */
+    protected boolean isWakeKey(ItemStack stack) {
+        return false;
+    }
+
+    /** 手持错误物品右键休眠 Boss 时的提示。 */
+    protected Component wakeHint() {
+        return Component.translatable("message.northstar_planet_addon.dormant.needs_key");
+    }
+
+    @Override
+    public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
+                                        MobSpawnType spawnType, @Nullable SpawnGroupData spawnData) {
+        SpawnGroupData result = super.finalizeSpawn(level, difficulty, spawnType, spawnData);
+        if (this.isDormant()) {
+            this.applyDormantState();
+        }
+        return result;
+    }
+
+    @Override
+    public InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (!this.isDormant()) {
+            return super.mobInteract(player, hand);
+        }
+        ItemStack stack = player.getItemInHand(hand);
+        if (!this.isWakeKey(stack)) {
+            if (!this.level().isClientSide) {
+                player.displayClientMessage(this.wakeHint().copy().withStyle(ChatFormatting.GOLD), true);
+            }
+            return InteractionResult.PASS;
+        }
+        if (this.level().isClientSide) {
+            return InteractionResult.SUCCESS;
+        }
+        this.wakeUp(player);
+        if (!player.getAbilities().instabuild) {
+            stack.shrink(1);
+        }
+        return InteractionResult.CONSUME;
+    }
+
+    /**
+     * 把休眠 Boss 唤醒：恢复 AI / 重力、显示血条、清掉休眠名并播放一次苏醒反馈。
+     * 只能在服务端调用；交互入口已保证每只 Boss 只会被唤醒一次。
+     */
+    public void wakeUp(Player player) {
+        if (!this.isDormant()) {
+            return;
+        }
+        this.setCustomName(null);
+        this.setCustomNameVisible(false);
+        this.setDormant(false);
+        this.setPersistenceRequired();
+        if (this.level() instanceof ServerLevel serverLevel) {
+            SkillFx.broadcast(serverLevel, ParticleTypes.END_ROD,
+                    this.getX(), this.getY() + this.getBbHeight() * 0.55D, this.getZ(),
+                    36, 1.8D, 1.8D, 1.8D, 0.12D);
+            serverLevel.playSound(null, this.blockPosition(), SoundEvents.WITHER_SPAWN,
+                    SoundSource.HOSTILE, 1.2F, 0.65F);
+        }
+        player.displayClientMessage(Component.translatable("message.northstar_planet_addon.summon_success",
+                        this.getDisplayName())
+                .withStyle(ChatFormatting.DARK_RED), false);
     }
 
     // ================================================================== tick
@@ -269,6 +394,15 @@ public abstract class AbstractBossEntity extends Monster {
     public void tick() {
         super.tick();
         if (this.level().isClientSide) {
+            return;
+        }
+        if (this.isDormant()) {
+            // 休眠 Boss：不推进阶段、轨道循环、血条人数缩放或多人血量。
+            this.setDeltaMovement(Vec3.ZERO);
+            if (--this.bossBarTicks <= 0) {
+                this.bossBarTicks = 20;
+                this.updateBossBar();
+            }
             return;
         }
         if (this.transitionTicks > 0) {
@@ -327,6 +461,11 @@ public abstract class AbstractBossEntity extends Monster {
 
     @Override
     protected void customServerAiStep() {
+        if (this.isDormant()) {
+            this.getNavigation().stop();
+            this.setDeltaMovement(Vec3.ZERO);
+            return;
+        }
         super.customServerAiStep();
         if (!this.usesOrbitalCycle()) {
             this.emitWeakPointMarkers();
@@ -912,6 +1051,11 @@ public abstract class AbstractBossEntity extends Monster {
     // ================================================================== 血条 / 缩放
     private void updateBossBar() {
         if (this.level() instanceof ServerLevel serverLevel) {
+            if (this.isDormant()) {
+                this.bossEvent.setVisible(false);
+                this.bossEvent.removeAllPlayers();
+                return;
+            }
             this.bossEvent.setProgress(Math.max(0.0F, this.getHealth() / this.getMaxHealth()));
             this.bossEvent.setName(this.getDisplayName());
             this.bossEvent.setVisible(this.isAlive());
@@ -982,6 +1126,9 @@ public abstract class AbstractBossEntity extends Monster {
         // 阶段转换的无敌窗口也不能拦（AntiCheeseHandler 的注释同样写明「管理员权限本就该能杀」）。
         if (source.is(DamageTypes.GENERIC_KILL)) {
             return false;
+        }
+        if (this.isDormant()) {
+            return true;
         }
         if (this.transitionTicks > 0) {
             return true;

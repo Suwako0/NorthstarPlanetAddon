@@ -161,7 +161,7 @@ public class HephaestusRenderer extends GeoEntityRenderer<HephaestusEntity> {
         public void renderForBone(PoseStack poseStack, HephaestusEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   float partialTick, int packedLight, int packedOverlay) {
-            if (!animatable.isAlive()) {
+            if (!animatable.isAlive() || animatable.isDormant()) {
                 return;
             }
             String name = bone.getName();
@@ -253,7 +253,7 @@ public class HephaestusRenderer extends GeoEntityRenderer<HephaestusEntity> {
         public void renderForBone(PoseStack poseStack, HephaestusEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   float partialTick, int packedLight, int packedOverlay) {
-            if (!animatable.isAlive()) {
+            if (!animatable.isAlive() || animatable.isDormant()) {
                 return;
             }
             String name = bone.getName();
@@ -394,4 +394,3 @@ public class HephaestusRenderer extends GeoEntityRenderer<HephaestusEntity> {
         }
     }
 }
-

@@ -3,7 +3,6 @@ package com.suwako.northstarplanetaddon.mars.entity;
 import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
 import com.suwako.northstarplanetaddon.mars.registry.ModEffects;
 import com.suwako.northstarplanetaddon.mars.registry.ModItems;
-import com.suwako.northstarplanetaddon.mars.world.KineticMachines;
 import com.suwako.northstarplanetaddon.moon.entity.MoonDeerEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -36,6 +35,7 @@ import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.ServerLevelAccessor;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -82,8 +82,11 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
     /** 鳞粉作用半径（格）。 */
     private static final double SPRAY_RADIUS = 6.0D;
 
-    /** 机械搜索半径。 */
-    private static final double MACHINE_SEARCH_RADIUS = 12.0D;
+    /** 每 tick 位移超过 0.02 格就算「在飞」，否则算「悬停」。 */
+    private static final double MOVE_EPS_SQR = 0.0004D;
+
+    /** 生成时把本体抬到的巡航高度（格）。 */
+    private static final double SPAWN_LIFT = 18.0D;
 
     private static final byte ACTION_NONE = 0;
     private static final byte ACTION_ATTACK = 1;
@@ -98,6 +101,15 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
             RawAnimation.begin().then("attack", Animation.LoopType.PLAY_ONCE);
 
     private static final EntityDataAccessor<Byte> DATA_ACTION =
+            SynchedEntityData.defineId(DemonMothEntity.class, EntityDataSerializers.BYTE);
+
+    /**
+     * 动画副状态（同步字段）：0 = 悬停，1 = 巡航。
+     *
+     * <p>必须由服务端算好再同步：客户端实体的 {@code deltaMovement} 被自己的移动控制反复改写，
+     * 渲染控制器拿它判断「有没有在动」会恒为某一侧 —— 实测表现就是永远播悬停、翅膀不扇。</p>
+     */
+    private static final EntityDataAccessor<Byte> DATA_MOVING =
             SynchedEntityData.defineId(DemonMothEntity.class, EntityDataSerializers.BYTE);
 
     private final AnimatableInstanceCache animatableCache = GeckoLibUtil.createInstanceCache(this);
@@ -275,10 +287,16 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_ACTION, ACTION_NONE);
+        builder.define(DATA_MOVING, (byte) 0);
     }
 
     public byte getAction() {
         return this.entityData.get(DATA_ACTION);
+    }
+
+    /** 上一 tick 是否真的在位移（服务端判定、同步给客户端驱动动画）。 */
+    public boolean isMoving() {
+        return this.entityData.get(DATA_MOVING) != 0;
     }
 
     private void startAction(byte action, int ticks) {
@@ -308,15 +326,10 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
             state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_ATTACK);
             return PlayState.CONTINUE;
         }
-        double vx = this.getDeltaMovement().x;
-        double vy = this.getDeltaMovement().y;
-        double vz = this.getDeltaMovement().z;
-        boolean hovering = vx * vx + vz * vz < 0.01D && Math.abs(vy) < 0.04D;
-        if (hovering) {
-            state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_IDLE);
+        if (this.entityData.get(DATA_MOVING) != 0) {
+            state.getController().setAnimationSpeed(1.15D).setAnimation(ANIM_FLY);
         } else {
-            double speed = 1.0D + Math.min(1.5D, Math.abs(state.getLimbSwingAmount()) * 4.0D);
-            state.getController().setAnimationSpeed(speed).setAnimation(ANIM_FLY);
+            state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_IDLE);
         }
         return PlayState.CONTINUE;
     }
@@ -326,10 +339,25 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
     @Override
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty,
                                         MobSpawnType spawnType, @Nullable SpawnGroupData spawnGroupData) {
+        // 幻翼的盘旋锚点在 finalizeSpawn 里由父类写成「当前位置 +5 格」。用刷怪蛋贴地生成时，
+        // 它就会永远在离地 1~10 格转圈，看着像贴着地面爬。先把本体抬到巡航高度，
+        // 再让父类按新位置定锚点（super 里 anchorPoint = blockPosition().above(5)）。
+        this.liftToCruise(level);
         SpawnGroupData data = super.finalizeSpawn(level, difficulty, spawnType, spawnGroupData);
         // 大型飞行生物：幻翼体型 3（更大的碰撞箱）
         this.setPhantomSize(3);
         return data;
+    }
+
+    /** 在生成点上方找到一段够它活动的空气（顶上 3 格要通），再抬上去；室内低矮时退而求其次。 */
+    private void liftToCruise(LevelAccessor level) {
+        for (int dy = (int) SPAWN_LIFT; dy >= 4; dy--) {
+            BlockPos pos = this.blockPosition().above(dy);
+            if (level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above(1)) && level.isEmptyBlock(pos.above(2))) {
+                this.setPos(this.getX(), this.getY() + dy, this.getZ());
+                return;
+            }
+        }
     }
 
     @Override
@@ -349,6 +377,14 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
         }
         if (this.actionTicks > 0 && --this.actionTicks == 0) {
             this.entityData.set(DATA_ACTION, ACTION_NONE);
+        }
+        // 用「本 tick 实际位移」判定巡飞/悬停，并同步给客户端（渲染控制器只读这个字段）。
+        double mx = this.getX() - this.xo;
+        double my = this.getY() - this.yo;
+        double mz = this.getZ() - this.zo;
+        byte moving = mx * mx + my * my + mz * mz > MOVE_EPS_SQR ? (byte) 1 : (byte) 0;
+        if (this.entityData.get(DATA_MOVING) != moving) {
+            this.entityData.set(DATA_MOVING, moving);
         }
         if (this.actionTicks == 0 && this.tickCount >= this.nextDiveTick) {
             this.maybeDive(serverLevel);
@@ -410,22 +446,10 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
             }
         }
 
-        // 仍然优先扑向正在运转的机械方块（原需求保留；友方个体不抢机械目标）
-        if (!this.allySummoned) {
-            this.huntMachines(level, pos);
-        }
-    }
-
-    private void huntMachines(ServerLevel level, BlockPos origin) {
-        if (this.getTarget() != null) {
-            return;
-        }
-        BlockPos machine = KineticMachines.findNearestKinetic(level, origin, MACHINE_SEARCH_RADIUS);
-        if (machine == null) {
-            return;
-        }
-        this.getMoveControl().setWantedPosition(machine.getX() + 0.5D, machine.getY() + 2.0D,
-                machine.getZ() + 0.5D, 1.2D);
+        // 旧的「扑向运转中的机械方块」是把 moveControl 的目标设到机械上方 2 格，
+        // 但幻翼的 PhantomMoveControl 只读它自己的 moveTargetPoint，setWantedPosition 完全无效；
+        // 就算有效，2 格也是贴地高度。Behavior 现在交给原版幻翼的盘旋/俯冲 AI，
+        // 巡航天花板由上面的 SPAWN_LIFT + 幻翼自己的锚点逻辑（地表 +10~29）保证。
     }
 
     /**
