@@ -13,6 +13,7 @@ import com.suwako.northstarplanetaddon.industry.registry.ModFluidTypes;
 import com.suwako.northstarplanetaddon.industry.registry.ModFluids;
 import com.suwako.northstarplanetaddon.industry.registry.ModItems;
 import com.suwako.northstarplanetaddon.industry.registry.ModMenus;
+import com.suwako.northstarplanetaddon.industry.registry.ModMobEffects;
 import com.suwako.northstarplanetaddon.industry.registry.ModRecipes;
 import com.suwako.northstarplanetaddon.industry.registry.ModTabs;
 import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleChunkLoader;
@@ -67,6 +68,7 @@ public final class IndustryModule {
         ModAlloyMaterials.ARMOR_MATERIALS.register(modBus);
         ModComponents.DATA_COMPONENTS.register(modBus);
         ModDataComponents.DATA_COMPONENTS.register(modBus);
+        ModMobEffects.MOB_EFFECTS.register(modBus);
         ModItems.ITEMS.register(modBus);
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modBus);
         ModEntities.ENTITY_TYPES.register(modBus);

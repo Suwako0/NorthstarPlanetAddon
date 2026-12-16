@@ -113,7 +113,8 @@ public final class ModItems {
             "tooltip.northstar_planet_addon.soul.effect.sleeping_moon");
     /** 墨丘利 → 信使魂灵。 */
     public static final DeferredItem<SoulItem> MESSENGER_SOUL = soul("messenger_soul",
-            "entity.northstar_planet_addon.mercurius");
+            "entity.northstar_planet_addon.mercurius",
+            "tooltip.northstar_planet_addon.soul.effect.messenger");
     /** 雅努斯 → 双面魂灵。 */
     public static final DeferredItem<SoulItem> DUALITY_SOUL = soul("duality_soul",
             "entity.northstar_planet_addon.janus");

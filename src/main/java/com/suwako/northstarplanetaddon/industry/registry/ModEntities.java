@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.industry.registry;
 
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
+import com.suwako.northstarplanetaddon.industry.entity.MessengerShieldEntity;
 import com.suwako.northstarplanetaddon.industry.orbital.OrbitalFlareEntity;
 import com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity;
 import com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity;
@@ -96,6 +97,16 @@ public final class ModEntities {
                     .updateInterval(1)
                     .fireImmune()
                     .build("orbital_sentry_gun"));
+
+    /** 信使魂灵防护罩（纯表现实体，跟随玩家；碰撞盒很小，模型由渲染器绘制）。 */
+    public static final DeferredHolder<EntityType<?>, EntityType<MessengerShieldEntity>> MESSENGER_SHIELD =
+            ENTITY_TYPES.register("messenger_shield", () -> EntityType.Builder
+                    .<MessengerShieldEntity>of(MessengerShieldEntity::new, MobCategory.MISC)
+                    .sized(0.1F, 0.1F)
+                    .clientTrackingRange(10)
+                    .updateInterval(1)
+                    .fireImmune()
+                    .build("messenger_shield"));
 
     private ModEntities() {
     }

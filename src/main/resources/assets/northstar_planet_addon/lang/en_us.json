@@ -717,6 +717,8 @@
   "tooltip.northstar_planet_addon.soul.dormant": "Its power has not yet awakened...",
   "tooltip.northstar_planet_addon.soul.effect.sleeping_moon": "While worn: damaging a target calls down Moon Rain (at most once every 10 seconds)",
   "tooltip.northstar_planet_addon.soul.effect.molten_core": "While worn: when this armor piece loses durability, 30% chance to summon an allied Demon Moth (max 2, each lasts 12 seconds)",
+  "tooltip.northstar_planet_addon.soul.effect.messenger": "While worn: taking 3 or more damage in one hit raises a shield that blocks all damage for 3.5 seconds (at most once every 20 seconds)",
+  "effect.northstar_planet_addon.messenger_shield": "Messenger's Shield",
   "northstar_planet_addon.ponder.shuttle_dock.header": "Refueling Dock",
   "northstar_planet_addon.ponder.shuttle_platform.header": "Rocket Loading Platform",
   "northstar_planet_addon.ponder.shared.dock_1": "The Refueling Dock is the landing pad and docking anchor: the rocket lands directly above it.",

@@ -3635,6 +3635,89 @@ public final class NorthstarPlanetAddonGameTests {
         helper.succeed();
     }
 
+    /**
+     * 信使魂灵：单次伤害 ≥3 才展开 70 tick 护罩；护罩期间免疫伤害；20 秒冷却；
+     * 只在实际穿着镶嵌信使魂灵的宇宙合金装备时生效。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void messengerSoulShield(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var messenger = com.suwako.northstarplanetaddon.industry.registry.ModItems.MESSENGER_SOUL.get();
+        var shieldEffect = com.suwako.northstarplanetaddon.industry.registry.ModMobEffects.MESSENGER_SHIELD;
+        com.suwako.northstarplanetaddon.industry.soul.MessengerSoulEffect.resetCooldowns();
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.soul.MessengerSoulEffect.SHIELD_DURATION_TICKS == 70,
+                "信使护罩持续时间必须是 3.5 秒 = 70 tick");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.soul.MessengerSoulEffect.COOLDOWN_TICKS == 400L,
+                "信使魂灵冷却必须是 20 秒 = 400 tick");
+
+        var owner = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        owner.setPos(net.minecraft.world.phys.Vec3.atCenterOf(
+                helper.absolutePos(new net.minecraft.core.BlockPos(8, 3, 8))));
+        var chest = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_CHESTPLATE.get());
+        com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.setSoul(chest, new ItemStack(messenger));
+        // 只放背包不生效
+        owner.getInventory().setItem(0, chest.copy());
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.wearsSoul(owner, messenger),
+                "信使魂灵装备放在背包里不应生效");
+        owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, chest.copy());
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.wearsSoul(owner, messenger),
+                "穿着带信使魂灵的宇宙合金装备时必须生效");
+
+        // 单次伤害 <3：不触发
+        com.suwako.northstarplanetaddon.industry.soul.CosmicAlloySoulEvents.onPlayerDamaged(
+                new net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post(owner,
+                        new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                                level.damageSources().generic(), 2.9F)));
+        helper.assertFalse(owner.hasEffect(shieldEffect), "单次伤害 <3 不应展开信使护罩");
+        helper.assertTrue(level.getEntities(com.suwako.northstarplanetaddon.industry.registry.ModEntities.MESSENGER_SHIELD.get(),
+                e -> owner.getUUID().equals(e.getOwnerUuid())).isEmpty(), "未触发时不应生成护罩实体");
+
+        // 单次伤害 =3：展开 70 tick 护罩
+        com.suwako.northstarplanetaddon.industry.soul.CosmicAlloySoulEvents.onPlayerDamaged(
+                new net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post(owner,
+                        new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                                level.damageSources().generic(), 3.0F)));
+        var shieldInstance = owner.getEffect(shieldEffect);
+        helper.assertTrue(shieldInstance != null, "单次受到 ≥3 点伤害必须展开信使护罩");
+        helper.assertTrue(shieldInstance.getDuration() == 70,
+                "信使护罩初始持续时间必须为 70 tick，实际=" + shieldInstance.getDuration());
+        var shields = level.getEntities(com.suwako.northstarplanetaddon.industry.registry.ModEntities.MESSENGER_SHIELD.get(),
+                e -> owner.getUUID().equals(e.getOwnerUuid()));
+        helper.assertTrue(shields.size() == 1, "展开护罩时必须生成 1 个 Blockbench 护罩实体，实际=" + shields.size());
+        helper.assertTrue(shields.get(0).getLifeTicks() == 70,
+                "护罩实体寿命应与效果同步为 70 tick");
+
+        // 护罩期间免疫任何伤害（/kill 的 generic_kill 除外）
+        var container = new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                level.damageSources().generic(), 10.0F);
+        var incoming = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(owner, container);
+        com.suwako.northstarplanetaddon.industry.soul.CosmicAlloySoulEvents.onIncomingDamage(incoming);
+        helper.assertTrue(incoming.isCanceled(), "信使护罩持续期间必须取消一切受到的伤害");
+        var killIncoming = new net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent(owner,
+                new net.neoforged.neoforge.common.damagesource.DamageContainer(level.damageSources().genericKill(), 999.0F));
+        com.suwako.northstarplanetaddon.industry.soul.CosmicAlloySoulEvents.onIncomingDamage(killIncoming);
+        helper.assertFalse(killIncoming.isCanceled(), "/kill（generic_kill）不应被信使护罩挡下");
+
+        // 20 秒冷却：手动清掉效果与护罩实体后再次受到 ≥3 伤害，同一 tick 内不得再次触发
+        owner.removeEffect(shieldEffect);
+        shields.forEach(net.minecraft.world.entity.Entity::discard);
+        com.suwako.northstarplanetaddon.industry.soul.CosmicAlloySoulEvents.onPlayerDamaged(
+                new net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post(owner,
+                        new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                                level.damageSources().generic(), 6.0F)));
+        helper.assertFalse(owner.hasEffect(shieldEffect), "20 秒冷却内不得再次展开信使护罩");
+
+        // 没穿信使魂灵装备的玩家（用独立冷却记录）：即使 20 秒冷却已过也不触发
+        var bare = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        bare.getInventory().setItem(0, chest.copy());
+        com.suwako.northstarplanetaddon.industry.soul.CosmicAlloySoulEvents.onPlayerDamaged(
+                new net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post(bare,
+                        new net.neoforged.neoforge.common.damagesource.DamageContainer(
+                                level.damageSources().generic(), 8.0F)));
+        helper.assertFalse(bare.hasEffect(shieldEffect), "未实际穿着信使魂灵装备时不应展开护罩");
+        helper.succeed();
+    }
+
     private NorthstarPlanetAddonGameTests() {
     }
 }

@@ -11,6 +11,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.ArmorHurtEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
 /**
  * 宇宙合金装备上魂灵效果的事件入口。
@@ -45,6 +46,32 @@ public final class CosmicAlloySoulEvents {
             return;
         }
         SleepingMoonSoulEffect.onPlayerDealtDamage(level, caster, event.getEntity());
+    }
+
+    /**
+     * 信使魂灵：玩家受到单次 ≥3 点伤害后展开防护罩（20 秒冷却、持续 3.5 秒）。
+     */
+    @SubscribeEvent
+    public static void onPlayerDamaged(LivingDamageEvent.Post event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        if (!(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+        if (event.getNewDamage() < MessengerSoulEffect.MIN_DAMAGE) {
+            return;
+        }
+        if (!CosmicAlloySouls.wearsSoul(player, ModItems.MESSENGER_SOUL.get())) {
+            return;
+        }
+        MessengerSoulEffect.onPlayerDamaged(level, player, event.getNewDamage());
+    }
+
+    /** 信使魂灵：防护罩持续期间免疫任何伤害（/kill 除外）。 */
+    @SubscribeEvent
+    public static void onIncomingDamage(LivingIncomingDamageEvent event) {
+        MessengerSoulEffect.onIncomingDamage(event);
     }
 
     /**

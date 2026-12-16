@@ -117,5 +117,7 @@ public final class IndustryClientSetup {
                 com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalPayloadDropRenderer::new);
         event.registerEntityRenderer(ModEntities.ORBITAL_SENTRY_GUN.get(),
                 com.suwako.northstarplanetaddon.industry.client.renderer.OrbitalSentryGunRenderer::new);
+        event.registerEntityRenderer(ModEntities.MESSENGER_SHIELD.get(),
+                com.suwako.northstarplanetaddon.industry.client.renderer.MessengerShieldRenderer::new);
     }
 }
