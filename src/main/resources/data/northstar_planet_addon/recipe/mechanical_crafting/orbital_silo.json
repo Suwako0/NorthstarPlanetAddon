@@ -9,9 +9,6 @@
     "T": {
       "item": "northstar:titanium_ingot"
     },
-    "C": {
-      "item": "northstar_planet_addon:cosmic_alloy_ingot"
-    },
     "B": {
       "item": "create:brass_casing"
     },
@@ -24,7 +21,7 @@
   },
   "pattern": [
     "W W",
-    "TCT",
+    "TTT",
     "BMB",
     "TST"
   ],

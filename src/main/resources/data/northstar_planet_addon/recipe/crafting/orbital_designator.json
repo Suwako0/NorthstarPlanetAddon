@@ -5,14 +5,14 @@
     "R": {
       "item": "minecraft:redstone_torch"
     },
-    "S": {
-      "item": "northstar_planet_addon:sulfur_crystal"
+    "W": {
+      "item": "northstar:tungsten_sheet"
     },
     "G": {
       "item": "minecraft:spyglass"
     },
-    "P": {
-      "item": "northstar_planet_addon:pre_civilization_alloy"
+    "T": {
+      "item": "northstar:titanium_ingot"
     },
     "M": {
       "item": "create:precision_mechanism"
@@ -20,8 +20,8 @@
   },
   "pattern": [
     " R ",
-    "SGS",
-    "PMP"
+    "WGW",
+    "TMT"
   ],
   "result": {
     "count": 1,

@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "key": {
+    "W": {
+      "item": "northstar:tungsten_sheet"
+    },
+    "T": {
+      "item": "northstar:titanium_ingot"
+    },
+    "C": {
+      "item": "create:brass_casing"
+    }
+  },
+  "pattern": [
+    "WTW",
+    "TCT",
+    "WTW"
+  ],
+  "result": {
+    "count": 4,
+    "id": "northstar_planet_addon:orbital_silo_wall"
+  }
+}

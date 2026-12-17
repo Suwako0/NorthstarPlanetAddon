@@ -2469,6 +2469,17 @@ public final class NorthstarPlanetAddonGameTests {
         helper.assertTrue(siloResult.is(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_SILO.get()),
                 "发射井配方产物必须为 orbital_silo，实际=" + siloResult);
 
+        // 2b. 轨道发射井井壁工作台配方（每次 4 块，与发射井本体同挂在钨板获取时间上）
+        var wallRecipeId = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                NorthstarPlanetAddon.MODID, "crafting/orbital_silo_wall");
+        var wallHolder = recipeManager.byKey(wallRecipeId).orElse(null);
+        helper.assertTrue(wallHolder != null, "轨道发射井井壁配方必须被加载：" + wallRecipeId);
+        var wallResult = wallHolder.value().getResultItem(server.registryAccess());
+        helper.assertTrue(wallResult.is(com.suwako.northstarplanetaddon.industry.registry.ModItems.ORBITAL_SILO_WALL.get()),
+                "井壁配方产物必须为 orbital_silo_wall，实际=" + wallResult);
+        helper.assertTrue(wallResult.getCount() == 4,
+                "井壁配方每次必须产出 4 块，实际=" + wallResult.getCount());
+
         // 3. 轨道定位信标工作台配方
         var designatorRecipeId = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
                 NorthstarPlanetAddon.MODID, "crafting/orbital_designator");
