@@ -51,8 +51,11 @@ public final class OrbitalScannerSurvey {
     private static final TagKey<Block> COMMON_ORES = BlockTags.create(
             ResourceLocation.fromNamespaceAndPath("c", "ores"));
 
-    /** 一条矿脉：聚类中心坐标 + 矿石方块 + 该聚类内的矿石数量。 */
-    public record OreVein(BlockPos pos, Block block, int count) {
+    /** 一条矿脉：聚类中心坐标 + 矿石方块 + 该聚类内的矿石数量 + 实际矿石方块坐标列表（供透视高亮）。 */
+    public record OreVein(BlockPos pos, Block block, int count, List<BlockPos> blocks) {
+        public OreVein(BlockPos pos, Block block, int count) {
+            this(pos, block, count, List.of(pos));
+        }
     }
 
     /** 一处遗迹（世界生成结构）：中心坐标 + 结构注册名 + 与勘探柱的直线距离（格）。 */
@@ -150,7 +153,8 @@ public final class OrbitalScannerSurvey {
                     Math.round(accumulator.sumX / (float) accumulator.count),
                     Math.round(accumulator.sumY / (float) accumulator.count),
                     Math.round(accumulator.sumZ / (float) accumulator.count));
-            result.add(new OreVein(pos, entry.getKey().block(), accumulator.count));
+            result.add(new OreVein(pos, entry.getKey().block(), accumulator.count,
+                    List.copyOf(accumulator.blocks)));
         }
         result.sort(Comparator.comparingDouble(
                 vein -> Vec3.atCenterOf(vein.pos()).distanceToSqr(center)));
@@ -167,20 +171,53 @@ public final class OrbitalScannerSurvey {
         return path.contains("ore") || path.equals("ancient_debris");
     }
 
+    /** 按矿石类型返回透视高亮颜色（便于一眼区分高价值矿脉）。 */
+    public static int highlightColorFor(Block block) {
+        ResourceLocation id = BuiltInRegistries.BLOCK.getKey(block);
+        String path = id.getPath();
+        if (path.contains("diamond") || path.contains("titanium") || path.contains("lapis") || path.contains("cobalt")) {
+            return 0x5CE6FF;
+        }
+        if (path.contains("emerald") || path.contains("uranium") || path.contains("acid") || path.contains("jade")) {
+            return 0x52E06A;
+        }
+        if (path.contains("redstone") || path.contains("ruby") || path.contains("cinnabar")) {
+            return 0xFF5454;
+        }
+        if (path.contains("ancient_debris") || path.contains("cosmic") || path.contains("amethyst") || path.contains("quartz")) {
+            return 0xC88CFF;
+        }
+        if (path.contains("gold") || path.contains("copper") || path.contains("sulfur") || path.contains("amber")) {
+            return 0xFFC845;
+        }
+        if (path.contains("iron") || path.contains("tungsten") || path.contains("zinc") || path.contains("tin") || path.contains("silver")) {
+            return 0xF0D8A8;
+        }
+        if (path.contains("coal") || path.contains("oil")) {
+            return 0xA8B6CC;
+        }
+        return 0xFFC13B;
+    }
+
     private record VeinCell(Block block, int cellX, int cellY, int cellZ) {
     }
 
     private static final class VeinAccumulator {
+        private static final int MAX_RECORDED_BLOCKS = 24;
         private int count;
         private int sumX;
         private int sumY;
         private int sumZ;
+        private final List<BlockPos> blocks = new ArrayList<>();
 
         private void add(int x, int y, int z) {
             this.count++;
             this.sumX += x;
             this.sumY += y;
             this.sumZ += z;
+            if (this.blocks.size() < MAX_RECORDED_BLOCKS) {
+                this.blocks.add(new BlockPos(x, y, z));
+            }
         }
     }
 

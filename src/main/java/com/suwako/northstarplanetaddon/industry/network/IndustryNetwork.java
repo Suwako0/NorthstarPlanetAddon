@@ -1,6 +1,8 @@
 package com.suwako.northstarplanetaddon.industry.network;
 
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
+import com.suwako.northstarplanetaddon.industry.client.OrbitalClientPacketHandler;
+import com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem;
 import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleControllerService;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -52,6 +54,22 @@ public final class IndustryNetwork {
                 (payload, context) -> context.enqueueWork(() -> {
                     if (context.player() instanceof ServerPlayer player) {
                         ShuttleControllerService.handleAction(player, payload);
+                    }
+                }));
+
+        // 轨道声呐勘探柱：服务端 → 客户端 3D 透视矿物高亮
+        registrar.playToClient(OrbitalOreHighlightPayload.TYPE, OrbitalOreHighlightPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> OrbitalClientPacketHandler.handleOreHighlight(payload)));
+
+        // 轨道定位信标：服务端 → 客户端打开轮盘界面（附带实时轨道库存）
+        registrar.playToClient(OpenOrbitalWheelPayload.TYPE, OpenOrbitalWheelPayload.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> OrbitalClientPacketHandler.handleOpenWheel(payload)));
+
+        // 轨道定位信标：客户端 → 服务端确认轮盘选中的载荷
+        registrar.playToServer(SelectOrbitalPayloadPacket.TYPE, SelectOrbitalPayloadPacket.STREAM_CODEC,
+                (payload, context) -> context.enqueueWork(() -> {
+                    if (context.player() instanceof ServerPlayer player) {
+                        OrbitalDesignatorItem.handleWheelSelection(player, payload.hand(), payload.payloadId());
                     }
                 }));
     }

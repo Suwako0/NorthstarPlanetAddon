@@ -58,6 +58,8 @@ public record TechVfxPayload(
     public static final byte KIND_PHOSPHOROS_ACID_POOL = 31;
     public static final byte KIND_PHOSPHOROS_ASTROLABE_DOMAIN = 32;
     public static final byte KIND_PHOSPHOROS_NOVA_FLARE = 33;
+    public static final byte KIND_THERMOBARIC_BLAST = 34;
+    public static final byte KIND_CLUSTER_SUBMUNITION = 35;
 
     public static final CustomPacketPayload.Type<TechVfxPayload> TYPE =
             new CustomPacketPayload.Type<>(

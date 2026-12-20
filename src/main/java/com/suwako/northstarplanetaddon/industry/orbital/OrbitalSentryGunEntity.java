@@ -111,6 +111,14 @@ public class OrbitalSentryGunEntity extends Entity implements GeoEntity {
         this.setNoGravity(true);
     }
 
+    /** 供 Ponder 演示场景直接进入战斗待机态。 */
+    public void configureForPonder(float aimYaw) {
+        this.entityData.set(DATA_STATE, STATE_ACTIVE);
+        this.entityData.set(DATA_STATE_TICKS, 20);
+        this.entityData.set(DATA_AIM_YAW, aimYaw);
+        this.entityData.set(DATA_AIM_PITCH, 0.0F);
+    }
+
     /** 在轨道定位信标解析出的落点生成一台哨戒机枪。 */
     public static OrbitalSentryGunEntity create(ServerLevel level, Vec3 target, @Nullable UUID ownerUuid) {
         OrbitalSentryGunEntity entity = new OrbitalSentryGunEntity(ModEntities.ORBITAL_SENTRY_GUN.get(), level);

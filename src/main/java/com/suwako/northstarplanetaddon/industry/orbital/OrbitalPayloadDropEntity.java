@@ -4,7 +4,10 @@ import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
 import com.suwako.northstarplanetaddon.fx.network.VfxNetwork;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
+import com.suwako.northstarplanetaddon.industry.network.OrbitalOreHighlightPayload;
 import com.suwako.northstarplanetaddon.industry.registry.ModEntities;
+import net.minecraft.core.BlockPos;
+import net.neoforged.neoforge.network.PacketDistributor;
 import com.suwako.northstarplanetaddon.industry.registry.ModItems;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -205,6 +208,13 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
         this.kind = Kind.of(type);
     }
 
+    /** 供 Ponder 演示场景直接进入部署展开态（含庇护穹顶半径可视化）。 */
+    public void configureForPonder(float shelterRadius) {
+        this.entityData.set(DATA_STATE, STATE_DEPLOYED);
+        this.entityData.set(DATA_STATE_TICKS, 20);
+        this.entityData.set(DATA_SHELTER_RADIUS, shelterRadius);
+    }
+
     /** 在轨道定位信标解析出的落点生成支援载荷实体。 */
     public static OrbitalPayloadDropEntity create(ServerLevel level, Kind kind, Vec3 target, @Nullable UUID ownerUuid) {
         EntityType<? extends OrbitalPayloadDropEntity> type = switch (kind) {
@@ -311,20 +321,24 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
         switch (this.kind) {
             case CLUSTER_MISSILE -> {
                 double radius = IndustryConfig.orbitalClusterRadius();
-                float waveRadius = (float) Math.max(2.0D, radius * 1.6D);
-                VfxNetwork.shockwave(serverLevel, x, y + 0.15D, z,
-                        1.0F, waveRadius, 1.6F, 18, 0xFF6A1E, 0xC8E03B, 0.65F, 36.0F);
+                float waveRadius = (float) Math.max(2.5D, radius * 1.75D);
+                float plumeHeight = (float) Math.max(8.0D, radius * 2.2D);
+                VfxNetwork.thermobaricBlast(serverLevel, x, y + 0.15D, z,
+                        waveRadius, plumeHeight, 34, 0xFF5A16, 0xC8E03B, 0.85F, 42.0F);
                 VfxNetwork.forceParticles(serverLevel, ParticleTypes.EXPLOSION_EMITTER,
-                        x, y + 0.6D, z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                        x, y + 0.8D, z, 2, 0.6D, 0.3D, 0.6D, 0.0D);
                 VfxNetwork.forceParticles(serverLevel, ParticleTypes.FLAME,
-                        x, y + 0.4D, z, 36, waveRadius * 0.35D, 0.5D, waveRadius * 0.35D, 0.06D);
-                VfxNetwork.forceParticles(serverLevel, ParticleTypes.LARGE_SMOKE,
-                        x, y + 0.8D, z, 24, waveRadius * 0.4D, 0.6D, waveRadius * 0.4D, 0.03D);
+                        x, y + 0.6D, z, 48, waveRadius * 0.38D, 1.2D, waveRadius * 0.38D, 0.08D);
+                VfxNetwork.forceParticles(serverLevel, ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                        x, y + 1.8D, z, 26, waveRadius * 0.32D, 1.8D, waveRadius * 0.32D, 0.04D);
                 VfxNetwork.forceParticles(serverLevel,
-                        TechParticleOptions.spark(0xFFF4D2, 0xFF6A1E, 0.32F, 0.05F, 24, 0.05F),
-                        x, y + 0.8D, z, 28, waveRadius * 0.4D, 0.5D, waveRadius * 0.4D, 0.12D);
+                        TechParticleOptions.spark(0xFFF7DC, 0xFF5A16, 0.36F, 0.05F, 28, 0.04F),
+                        x, y + 1.0D, z, 42, waveRadius * 0.42D, 1.2D, waveRadius * 0.42D, 0.16D);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.glow(0xC8E03B, 0xFF6A1E, 0.30F, 0.05F, 22, 0.03F),
+                        x, y + 1.5D, z, 24, waveRadius * 0.35D, 1.0D, waveRadius * 0.35D, 0.10D);
                 serverLevel.playSound(null, x, y, z,
-                        SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 2.0F, 0.55F);
+                        SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 2.2F, 0.50F);
             }
             case SHELTER_POD -> {
                 double radius = IndustryConfig.orbitalShelterRadius();
@@ -367,7 +381,7 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
         double z = this.getZ();
         switch (this.kind) {
             case CLUSTER_MISSILE -> {
-                // 落点周围多连子母弹爆裂（发数/间隔/伤害/半径/散布全部来自配置；零方块破坏、不打 Boss）
+                // 落点周围多连子母弹爆裂（除玩家外所有存活生物均受伤害，零方块破坏）
                 int burstCount = IndustryConfig.orbitalClusterBurstCount();
                 int firstBurst = IndustryConfig.orbitalClusterFirstBurstTicks();
                 int interval = Math.max(1, IndustryConfig.orbitalClusterBurstIntervalTicks());
@@ -381,28 +395,27 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
                     double dist = scatterMin + this.random.nextDouble() * Math.max(0.0D, scatterMax - scatterMin);
                     double bx = x + Math.cos(angle) * dist;
                     double bz = z + Math.sin(angle) * dist;
-                    VfxNetwork.shockwave(serverLevel, bx, y + 0.15D, bz,
-                            0.8F, (float) Math.max(1.0D, hitRadius * 1.05D), 1.2F, 12,
-                            0xFF6A1E, 0xC8E03B, 0.4F, (float) Math.max(12.0D, hitRadius * 5.0D));
+                    VfxNetwork.clusterSubmunition(serverLevel, x, z, bx, y + 0.15D, bz,
+                            (float) Math.max(1.4D, hitRadius * 1.15D), 22,
+                            0xFF5A16, 0xC8E03B, 0.48F, (float) Math.max(16.0D, hitRadius * 5.5D));
                     VfxNetwork.forceParticles(serverLevel, ParticleTypes.EXPLOSION,
-                            bx, y + 0.6D, bz, 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                            bx, y + 0.7D, bz, 2, 0.35D, 0.25D, 0.35D, 0.0D);
                     VfxNetwork.forceParticles(serverLevel, ParticleTypes.FLAME,
-                            bx, y + 0.4D, bz, 16, hitRadius * 0.3D, 0.4D, hitRadius * 0.3D, 0.05D);
-                    VfxNetwork.forceParticles(serverLevel, ParticleTypes.LARGE_SMOKE,
-                            bx, y + 0.7D, bz, 10, hitRadius * 0.3D, 0.5D, hitRadius * 0.3D, 0.02D);
+                            bx, y + 0.5D, bz, 24, hitRadius * 0.34D, 0.7D, hitRadius * 0.34D, 0.07D);
+                    VfxNetwork.forceParticles(serverLevel, ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                            bx, y + 1.0D, bz, 10, hitRadius * 0.28D, 0.8D, hitRadius * 0.28D, 0.03D);
                     VfxNetwork.forceParticles(serverLevel,
-                            TechParticleOptions.spark(0xFF6A1E, 0xC8E03B, 0.30F, 0.04F, 18, 0.03F),
-                            bx, y + 1.0D, bz, 20, 1.6D, 0.8D, 1.6D, 0.16D);
+                            TechParticleOptions.spark(0xFFF7DC, 0xFF5A16, 0.34F, 0.04F, 20, 0.03F),
+                            bx, y + 1.1D, bz, 26, 1.8D, 1.0D, 1.8D, 0.18D);
                     serverLevel.playSound(null, bx, y, bz,
-                            SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 0.9F, 1.1F);
+                            SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 1.05F, 1.05F);
                     AABB box = new AABB(bx - hitRadius, y - 2.0D, bz - hitRadius,
-                            bx + hitRadius, y + 4.0D, bz + hitRadius);
+                            bx + hitRadius, y + 4.5D, bz + hitRadius);
                     DamageSource source = serverLevel.damageSources().explosion(this,
                             this.ownerUuid != null ? serverLevel.getEntity(this.ownerUuid) : null);
                     if (damage > 0.0D) {
                         for (LivingEntity target : serverLevel.getEntitiesOfClass(LivingEntity.class, box,
-                                t -> t.isAlive() && t instanceof Enemy && !(t instanceof Player)
-                                        && !(t instanceof com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity)
+                                t -> t.isAlive() && !(t instanceof Player)
                                         && Math.hypot(t.getX() - bx, t.getZ() - bz) <= hitRadius)) {
                             target.hurt(source, (float) damage);
                         }
@@ -518,8 +531,8 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
     }
 
     /**
-     * 遗迹 + 矿脉勘探：结果写入 {@link #lastSurvey}，在遗迹处画一道信标光柱、
-     * 在矿脉处撒一簇火花，并把最近的发现逐条播报给附近玩家（聊天栏）。
+     * 遗迹 + 矿脉勘探：结果写入 {@link #lastSurvey}，在遗迹处画一道信标光柱，
+     * 并把探测到的全部矿石方块坐标发往附近客户端做 3D 穿墙透视高亮（不再向聊天栏输出矿脉坐标）。
      */
     private void runScannerSurvey(ServerLevel serverLevel) {
         this.lastSurvey = OrbitalScannerSurvey.survey(serverLevel, this.position());
@@ -528,14 +541,35 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
                     ruin.pos().getX() + 0.5D, ruin.pos().getY(), ruin.pos().getZ() + 0.5D,
                     2.5F, 16.0F, 60, 0xFFC13B, 0xFFF0A8);
         }
+
+        List<BlockPos> orePositions = new ArrayList<>();
+        List<Integer> oreColors = new ArrayList<>();
         for (OrbitalScannerSurvey.OreVein vein : this.lastSurvey.veins()) {
+            int color = OrbitalScannerSurvey.highlightColorFor(vein.block());
+            for (BlockPos orePos : vein.blocks()) {
+                orePositions.add(orePos);
+                oreColors.add(color);
+            }
             VfxNetwork.forceParticles(serverLevel,
-                    TechParticleOptions.spark(0xFFF0A8, 0xFFC13B, 0.24F, 0.04F, 14, 0.02F),
+                    TechParticleOptions.spark(0xFFF0A8, color, 0.24F, 0.04F, 14, 0.02F),
                     vein.pos().getX() + 0.5D, vein.pos().getY() + 0.5D, vein.pos().getZ() + 0.5D,
-                    8, 0.5D, 0.5D, 0.5D, 0.03D);
+                    6, 0.5D, 0.5D, 0.5D, 0.03D);
         }
+
+        int highlightTicks = IndustryConfig.orbitalScannerSurveyIntervalTicks() + 40;
+        OrbitalOreHighlightPayload highlightPayload = orePositions.isEmpty()
+                ? null
+                : new OrbitalOreHighlightPayload(orePositions, oreColors, highlightTicks);
+
         double notify = IndustryConfig.orbitalScannerNotifyRadius();
         for (ServerPlayer player : serverLevel.getPlayers(p -> p.distanceToSqr(this) <= notify * notify)) {
+            if (highlightPayload != null) {
+                PacketDistributor.sendToPlayer(player, highlightPayload);
+                player.displayClientMessage(
+                        Component.translatable("message.northstar_planet_addon.orbital_scanner_veins_highlighted",
+                                        this.lastSurvey.veins().size(), orePositions.size())
+                                .withStyle(net.minecraft.ChatFormatting.AQUA), true);
+            }
             for (OrbitalScannerSurvey.RuinSpot ruin : this.lastSurvey.ruins()) {
                 player.displayClientMessage(
                         Component.translatable("message.northstar_planet_addon.orbital_scanner_ruin",
@@ -544,17 +578,10 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
                                         ruin.pos().getX(), ruin.pos().getY(), ruin.pos().getZ())
                                 .withStyle(net.minecraft.ChatFormatting.GOLD), false);
             }
-            for (OrbitalScannerSurvey.OreVein vein : this.lastSurvey.veins()) {
-                player.displayClientMessage(
-                        Component.translatable("message.northstar_planet_addon.orbital_scanner_vein",
-                                        vein.block().getName(), vein.count(),
-                                        vein.pos().getX(), vein.pos().getY(), vein.pos().getZ())
-                                .withStyle(net.minecraft.ChatFormatting.AQUA), false);
-            }
             if (this.lastSurvey.isEmpty()) {
                 player.displayClientMessage(
                         Component.translatable("message.northstar_planet_addon.orbital_scanner_none")
-                                .withStyle(net.minecraft.ChatFormatting.GRAY), false);
+                                .withStyle(net.minecraft.ChatFormatting.GRAY), true);
             }
         }
     }

@@ -58,7 +58,9 @@ public final class TechVfxManager {
         PHOSPHOROS_STAR_LANCE,
         PHOSPHOROS_ACID_POOL,
         PHOSPHOROS_ASTROLABE_DOMAIN,
-        PHOSPHOROS_NOVA_FLARE
+        PHOSPHOROS_NOVA_FLARE,
+        THERMOBARIC_BLAST,
+        CLUSTER_SUBMUNITION
     }
 
     public static final class Instance {

@@ -1,8 +1,10 @@
 package com.suwako.northstarplanetaddon.industry.item;
 
+import com.suwako.northstarplanetaddon.industry.network.OpenOrbitalWheelPayload;
 import com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloads;
 import com.suwako.northstarplanetaddon.industry.orbital.OrbitalStockSavedData;
 import com.suwako.northstarplanetaddon.industry.registry.ModDataComponents;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -112,12 +114,16 @@ public class OrbitalDesignatorItem extends Item {
 
         OrbitalStockSavedData stock = OrbitalStockSavedData.get(serverLevel.getServer());
 
-        // 潜行右键：循环切换选中载荷，动作条提示当前选中名称与所有载荷余量（不触发冷却、不消耗载荷）
+        // 潜行右键：下发实时轨道库存并打开客户端科技风轮盘选取界面（不触发冷却、不消耗载荷）
         if (player.isShiftKeyDown()) {
-            ResourceLocation selected = cyclePayload(stack);
-            player.displayClientMessage(buildChannelMessage(stock, selected), true);
+            java.util.Map<ResourceLocation, Integer> stockMap = new java.util.LinkedHashMap<>();
+            for (ResourceLocation id : OrbitalPayloads.ids()) {
+                stockMap.put(id, stock.getCount(id));
+            }
+            PacketDistributor.sendToPlayer(serverPlayer, new OpenOrbitalWheelPayload(
+                    hand, selectedPayload(stack), stockMap, stock.getMaxCapacity()));
             serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.6F, 1.4F);
+                    SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.5F, 1.3F);
             return InteractionResultHolder.success(stack);
         }
 
@@ -148,6 +154,27 @@ public class OrbitalDesignatorItem extends Item {
         serverLevel.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.85F, 1.55F);
         return InteractionResultHolder.success(stack);
+    }
+
+    /** 处理客户端轮盘确认切弹包（服务端校验手持物品与载荷 ID 合法性）。 */
+    public static void handleWheelSelection(ServerPlayer player, InteractionHand hand, ResourceLocation payloadId) {
+        if (!OrbitalPayloads.contains(payloadId)) {
+            return;
+        }
+        ItemStack stack = player.getItemInHand(hand);
+        if (!(stack.getItem() instanceof OrbitalDesignatorItem)) {
+            return;
+        }
+        setSelectedPayload(stack, payloadId);
+        OrbitalStockSavedData stock = OrbitalStockSavedData.get(player.serverLevel().getServer());
+        player.displayClientMessage(
+                Component.translatable("message.northstar_planet_addon.orbital_designator.channel_prefix")
+                        .append(Component.translatable("message.northstar_planet_addon.orbital_designator.channel_selected",
+                                payloadName(payloadId), stock.getCount(payloadId)))
+                        .withStyle(ChatFormatting.AQUA),
+                true);
+        player.serverLevel().playSound(null, player.getX(), player.getY(), player.getZ(),
+                SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.6F, 1.45F);
     }
 
     /** 动作条：{@code [轨道频道] 轨道照明弹 (余弹: 4) | 轨道穿甲弹头: 2}。 */

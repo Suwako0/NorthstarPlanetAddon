@@ -99,6 +99,8 @@ public final class TechVfxRenderer {
                 case PHOSPHOROS_ACID_POOL -> renderPhosphorosAcidPool(poseStack, vc, inst, progress);
                 case PHOSPHOROS_ASTROLABE_DOMAIN -> renderPhosphorosAstrolabeDomain(poseStack, vc, inst, progress);
                 case PHOSPHOROS_NOVA_FLARE -> renderPhosphorosNovaFlare(poseStack, vc, inst, progress);
+                case THERMOBARIC_BLAST -> renderThermobaricBlast(poseStack, vc, inst, progress);
+                case CLUSTER_SUBMUNITION -> renderClusterSubmunition(poseStack, vc, inst, progress);
             }
             poseStack.popPose();
         }
@@ -3419,6 +3421,201 @@ public final class TechVfxRenderer {
                 dx * r1 + px, y, dz * r1 + pz,
                 dx * r0 + px, y, dz * r0 + pz,
                 rgb, alpha);
+    }
+
+    // ------------------------------------------------------------------ 34. 轨道集束温压弹 · 主弹温压核爆
+
+    /**
+     * paramA = 爆发最大半径, paramB = 温压火柱/蘑菇云高度
+     */
+    private static void renderThermobaricBlast(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float maxR = Math.max(2.0F, inst.paramA);
+        float plumeH = inst.paramB > 0.5F ? inst.paramB : maxR * 1.45F;
+        float ease = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+        float alpha = (1.0F - t) * (1.0F - t * 0.25F);
+        int fireCol = inst.primaryColor;
+        int accentCol = inst.secondaryColor;
+        int whiteHot = 0xFFF7DC;
+        Matrix4f m = ps.last().pose();
+
+        // 1. 瞬时白热闪爆半球穹顶（前 45% 极速膨胀并化为橙焰过压壳）
+        if (t < 0.65F) {
+            float domeT = Mth.clamp(t / 0.65F, 0.0F, 1.0F);
+            float domeEase = 1.0F - (1.0F - domeT) * (1.0F - domeT);
+            float domeR = maxR * (0.18F + 0.72F * domeEase);
+            float domeAlpha = (1.0F - domeT) * (1.0F - domeT);
+            drawHemisphere(m, vc, 0.0F, domeR, domeR * 0.85F, 24, 5, fireCol, domeAlpha * 0.42F);
+            drawHemisphere(m, vc, 0.0F, domeR * 0.62F, domeR * 0.56F, 18, 4, whiteHot, domeAlpha * 0.68F);
+        }
+
+        // 2. 升腾温压蘑菇云火柱（中柱 + 膨大翻涌的蘑菇火冠）
+        float stemH = plumeH * Mth.clamp(t * 2.1F, 0.0F, 1.0F);
+        float stemR = maxR * (0.20F + 0.10F * ease) * (1.0F - 0.35F * t);
+        drawCylinder(m, vc, 0.0F, stemH, stemR, 14, fireCol, alpha * 0.68F, alpha * 0.45F);
+        drawCylinder(m, vc, 0.0F, stemH * 0.96F, stemR * 0.52F, 10, whiteHot, alpha * 0.90F, alpha * 0.28F);
+
+        // 蘑菇火冠（多层叠环 + 半球顶罩）
+        float capY = stemH * 0.78F;
+        float capR = maxR * (0.24F + 0.48F * ease);
+        drawHemisphere(m, vc, capY, capR, capR * 0.52F, 24, 5, fireCol, alpha * 0.50F);
+        drawHemisphere(m, vc, capY + 0.1F, capR * 0.68F, capR * 0.38F, 18, 4, accentCol, alpha * 0.55F);
+        drawRing(m, vc, capY, Math.max(0.1F, capR * 0.55F), capR * 1.12F, 32, fireCol, alpha * 0.62F);
+        drawRing(m, vc, capY + 0.25F, Math.max(0.1F, capR * 0.78F), capR * 1.02F, 28, whiteHot, alpha * 0.75F);
+
+        // 3. 三层沿火柱疾升的马赫冷凝压力环
+        for (int k = 0; k < 3; k++) {
+            float ringT = (t * 1.9F + k * 0.33F) % 1.0F;
+            float ry = 0.4F + ringT * stemH * 0.92F;
+            float rr = stemR * (1.55F + 1.15F * ringT);
+            drawRing(m, vc, ry, Math.max(0.08F, rr - 0.34F), rr, 28,
+                    k == 1 ? accentCol : whiteHot, alpha * (1.0F - ringT) * 0.82F);
+        }
+
+        // 4. 贴地双层热浪冲击墙 + 16 向锯齿状等离子裂焰
+        float waveR = maxR * (0.14F + 1.02F * ease);
+        float bandW = Math.max(0.35F, maxR * 0.16F * (1.0F - t * 0.4F));
+        drawRing(m, vc, 0.10F, Math.max(0.05F, waveR - bandW), waveR, 40, fireCol, alpha * 0.85F);
+        drawRing(m, vc, 0.15F, Math.max(0.05F, waveR - bandW * 0.30F), waveR + 0.08F, 40, whiteHot, alpha * 0.95F);
+        drawCylinder(m, vc, 0.04F, 2.2F * (1.0F - t * 0.55F), waveR, 32, fireCol, alpha * 0.55F, 0.0F);
+        // 酸绿/熔金内层二次冲击环
+        float innerWaveR = maxR * (0.08F + 0.76F * ease);
+        drawSegmentedRing(m, vc, 0.22F, Math.max(0.05F, innerWaveR - 0.35F), innerWaveR, 12, 0.72F,
+                t * 2.4F, accentCol, alpha * 0.88F);
+
+        // 16 道放射状地面爆裂焰刺
+        for (int i = 0; i < 16; i++) {
+            float ang = i * (Mth.TWO_PI / 16.0F) + (i % 2) * 0.05F;
+            float r0 = waveR * 0.25F;
+            float r1 = waveR * (i % 2 == 0 ? 1.16F : 0.94F);
+            drawRadialBar(m, vc, 0.18F, r0, r1, 0.10F * (1.0F - t * 0.5F), ang,
+                    i % 2 == 0 ? whiteHot : accentCol, alpha * 0.84F);
+        }
+
+        // 5. 双倾斜过压能量环（强化太空科技武器质感）
+        for (int i = 0; i < 2; i++) {
+            ps.pushPose();
+            ps.translate(0.0F, 1.4F + ease * 1.6F, 0.0F);
+            ps.mulPose(Axis.YP.rotationDegrees(i * 90.0F + t * 135.0F));
+            ps.mulPose(Axis.XP.rotationDegrees(i == 0 ? 32.0F : -32.0F));
+            float or = waveR * (0.72F - i * 0.12F);
+            drawSegmentedRing(ps.last().pose(), vc, 0.0F, Math.max(0.08F, or - 0.26F), or, 10, 0.68F,
+                    (i == 0 ? 1.0F : -1.0F) * t * 3.2F, i == 0 ? fireCol : accentCol, alpha * 0.78F);
+            ps.popPose();
+        }
+    }
+
+    // ------------------------------------------------------------------ 35. 轨道集束温压弹 · 子母弹抛射弧光 + 二次温压爆裂
+
+    /**
+     * (x,y,z) = 子母弹落点, paramA = 伤害半径, paramB = 母弹相对X偏移(originX - bx), paramC = 母弹相对Z偏移(originZ - bz)
+     */
+    private static void renderClusterSubmunition(PoseStack ps, VertexConsumer vc, TechVfxManager.Instance inst, float t) {
+        float hitR = Math.max(1.2F, inst.paramA);
+        float srcX = inst.paramB;
+        float srcZ = inst.paramC;
+        int fireCol = inst.primaryColor;
+        int acidCol = inst.secondaryColor;
+        int whiteHot = 0xFFF7DC;
+        Matrix4f m = ps.last().pose();
+
+        // 1. 前 42%：从母弹体抛射而出的高能弧形等离子迫击轨（清晰看见每颗子母弹的弹道！）
+        if (t < 0.45F) {
+            float arcAlpha = (1.0F - t / 0.45F);
+            int segs = 12;
+            float peakH = Math.max(3.2F, Mth.sqrt(srcX * srcX + srcZ * srcZ) * 0.65F + 2.0F);
+            float ribbonW = 0.16F * arcAlpha;
+            for (int i = 0; i < segs; i++) {
+                float u0 = i / (float) segs;
+                float u1 = (i + 1) / (float) segs;
+                float x0 = Mth.lerp(u0, srcX, 0.0F);
+                float z0 = Mth.lerp(u0, srcZ, 0.0F);
+                float y0 = Mth.lerp(u0, 2.2F, 0.15F) + 4.0F * peakH * u0 * (1.0F - u0);
+                float x1 = Mth.lerp(u1, srcX, 0.0F);
+                float z1 = Mth.lerp(u1, srcZ, 0.0F);
+                float y1 = Mth.lerp(u1, 2.2F, 0.15F) + 4.0F * peakH * u1 * (1.0F - u1);
+                putQuad(m, vc,
+                        x0 - ribbonW, y0, z0,
+                        x0 + ribbonW, y0, z0,
+                        x1 + ribbonW, y1, z1,
+                        x1 - ribbonW, y1, z1,
+                        acidCol, arcAlpha * 0.85F);
+                putQuad(m, vc,
+                        x0, y0 - ribbonW, z0,
+                        x0, y0 + ribbonW, z0,
+                        x1, y1 + ribbonW, z1,
+                        x1, y1 - ribbonW, z1,
+                        whiteHot, arcAlpha * 0.92F);
+            }
+        }
+
+        // 2. 聚能温压子母爆裂（球形白热穹顶 + 焰柱 + 双色冲击波 + 8 向爆裂刺）
+        float ease = 1.0F - (1.0F - t) * (1.0F - t) * (1.0F - t);
+        float alpha = (1.0F - t) * (1.0F - t * 0.28F);
+        float r = hitR * (0.16F + 0.92F * ease);
+
+        // 炽白核心球顶 + 橙焰外罩
+        if (t < 0.75F) {
+            float dT = t / 0.75F;
+            float dAlpha = (1.0F - dT) * (1.0F - dT);
+            drawHemisphere(m, vc, 0.0F, r * 0.72F, r * 0.68F, 18, 4, fireCol, dAlpha * 0.48F);
+            drawHemisphere(m, vc, 0.0F, r * 0.42F, r * 0.42F, 14, 3, whiteHot, dAlpha * 0.78F);
+        }
+
+        // 升腾短焰柱 + 顶部火环
+        float pillarH = Math.max(3.0F, hitR * 1.15F) * Mth.clamp(t * 2.4F, 0.0F, 1.0F);
+        float pillarR = hitR * 0.24F * (1.0F - 0.55F * t);
+        drawCylinder(m, vc, 0.0F, pillarH, pillarR, 10, fireCol, alpha * 0.70F, 0.05F);
+        drawCylinder(m, vc, 0.0F, pillarH * 0.92F, pillarR * 0.48F, 8, whiteHot, alpha * 0.92F, 0.0F);
+        drawRing(m, vc, pillarH * 0.85F, Math.max(0.06F, r * 0.26F), r * 0.52F, 24, acidCol, alpha * 0.65F);
+
+        // 地面双色冲击波环（橙焰主波 + 酸绿热压前缘）
+        float w = Math.max(0.24F, hitR * 0.16F * (1.0F - t * 0.45F));
+        drawRing(m, vc, 0.10F, Math.max(0.04F, r - w), r, 32, fireCol, alpha * 0.86F);
+        drawRing(m, vc, 0.15F, Math.max(0.04F, r - w * 0.32F), r + 0.05F, 32, acidCol, alpha * 0.95F);
+        drawCylinder(m, vc, 0.04F, 1.35F * (1.0F - t * 0.5F), r, 24, fireCol, alpha * 0.48F, 0.0F);
+
+        // 8 道放射爆裂火刺
+        for (int i = 0; i < 8; i++) {
+            float ang = i * (Mth.TWO_PI / 8.0F) + t * 0.4F;
+            drawRadialBar(m, vc, 0.16F, r * 0.20F, r * 1.15F, 0.075F * (1.0F - t * 0.45F), ang,
+                    i % 2 == 0 ? whiteHot : fireCol, alpha * 0.88F);
+        }
+
+        // 倾斜高速扩散过压环
+        ps.pushPose();
+        ps.translate(0.0F, 0.85F + ease * 0.8F, 0.0F);
+        ps.mulPose(Axis.YP.rotationDegrees(t * 160.0F));
+        ps.mulPose(Axis.XP.rotationDegrees(26.0F));
+        drawSegmentedRing(ps.last().pose(), vc, 0.0F, Math.max(0.06F, r * 0.65F - 0.18F), r * 0.65F,
+                8, 0.72F, -t * 3.0F, acidCol, alpha * 0.82F);
+        ps.popPose();
+    }
+
+    private static void drawHemisphere(Matrix4f m, VertexConsumer vc, float yBase, float radius, float height,
+                                       int segments, int rows, int rgb, float alpha) {
+        if (alpha <= 0.01F || radius <= 0.02F) {
+            return;
+        }
+        for (int row = 0; row < rows; row++) {
+            float phi0 = (row / (float) rows) * Mth.HALF_PI;
+            float phi1 = ((row + 1) / (float) rows) * Mth.HALF_PI;
+            float y0 = yBase + height * Mth.sin(phi0);
+            float y1 = yBase + height * Mth.sin(phi1);
+            float r0 = radius * Mth.cos(phi0);
+            float r1 = radius * Mth.cos(phi1);
+            for (int i = 0; i < segments; i++) {
+                float a0 = i * Mth.TWO_PI / segments;
+                float a1 = (i + 1) * Mth.TWO_PI / segments;
+                float c0 = Mth.cos(a0), s0 = Mth.sin(a0);
+                float c1 = Mth.cos(a1), s1 = Mth.sin(a1);
+                putQuad(m, vc,
+                        c0 * r0, y0, s0 * r0,
+                        c0 * r1, y1, s0 * r1,
+                        c1 * r1, y1, s1 * r1,
+                        c1 * r0, y0, s1 * r0,
+                        rgb, alpha);
+            }
+        }
     }
 
     private static void drawCylinder(Matrix4f m, VertexConsumer vc, float yBottom, float height,

@@ -317,6 +317,24 @@ public final class VfxNetwork {
                 x, y, z, maxRadius, pillarHeight, phase, duration, primaryColor, accentColor, shakeIntensity, shakeRadius));
     }
 
+    /** 轨道集束温压弹 · 主弹温压核爆（白热闪爆穹顶 + 升腾温压蘑菇云火柱 + 三层马赫环 + 16 向烈焰冲击波 + 倾角过压环）。 */
+    public static void thermobaricBlast(ServerLevel level, double x, double y, double z,
+                                        float maxRadius, float plumeHeight, int duration,
+                                        int primaryColor, int accentColor, float shakeIntensity, float shakeRadius) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_THERMOBARIC_BLAST,
+                x, y, z, maxRadius, plumeHeight, 0.0F, duration, primaryColor, accentColor, shakeIntensity, shakeRadius));
+    }
+
+    /** 轨道集束温压弹 · 子母弹抛射弧光 + 二次聚能温压爆裂（弧形等离子抛射轨 + 球形白热穹顶 + 双色冲击环 + 8 向爆裂火刺）。 */
+    public static void clusterSubmunition(ServerLevel level, double originX, double originZ,
+                                          double bx, double by, double bz,
+                                          float hitRadius, int duration,
+                                          int primaryColor, int accentColor, float shakeIntensity, float shakeRadius) {
+        send(level, new TechVfxPayload(TechVfxPayload.KIND_CLUSTER_SUBMUNITION,
+                bx, by, bz, hitRadius, (float) (originX - bx), (float) (originZ - bz),
+                duration, primaryColor, accentColor, shakeIntensity, shakeRadius));
+    }
+
     /** force 通道远距粒子分发（避免 32 格 Boss 战粒子被原版裁剪）。 */
     public static void forceParticles(ServerLevel level, ParticleOptions option,
                                       double x, double y, double z,

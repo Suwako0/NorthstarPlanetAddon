@@ -116,6 +116,13 @@ public class OrbitalPiercerEntity extends Entity implements GeoEntity {
         this.setNoGravity(true);
     }
 
+    /** 供 Ponder 演示场景直接进入锚定展开态（无服务端结算）。 */
+    public void configureForPonder() {
+        this.entityData.set(DATA_STATE, STATE_ANCHORED);
+        this.entityData.set(DATA_STATE_TICKS, HEAT_COOLING_TICKS);
+        this.entityData.set(DATA_TILT_PITCH, 4.5F);
+    }
+
     public static OrbitalPiercerEntity create(ServerLevel level, Vec3 pos, @Nullable UUID ownerUuid) {
         OrbitalPiercerEntity entity = new OrbitalPiercerEntity(ModEntities.ORBITAL_PIERCER.get(), level);
         entity.setPos(pos.x, pos.y, pos.z);

@@ -70,11 +70,11 @@ public class OrbitalPiercerRenderer extends GeoEntityRenderer<OrbitalPiercerEnti
         float t = anchoredTicks / (float) OrbitalPiercerEntity.HEAT_COOLING_TICKS;
         int argb;
         if (t < 0.5F) {
-            // 白热 → 熔橙
-            argb = lerpRgb(0xFFFFFFFF, 0xFFFF8A30, t / 0.5F);
+            // 宇宙合金落地余辉：星白 → 星云紫
+            argb = lerpRgb(0xFFFFFFFF, 0xFFD69BFF, t / 0.5F);
         } else {
-            // 熔橙 → 暗红
-            argb = lerpRgb(0xFFFF8A30, 0xFF7A1E12, (t - 0.5F) / 0.5F);
+            // 星云紫 → 宇宙合金本色
+            argb = lerpRgb(0xFFD69BFF, 0xFFFFFFFF, (t - 0.5F) / 0.5F);
         }
         return Color.ofOpaque(argb);
     }

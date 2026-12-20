@@ -31,6 +31,7 @@ public final class IndustryPonderPlugin implements PonderPlugin {
         VacuumPumpPonderScene.register(helper);
         CentrifugePonderScene.register(helper);
         PureMinerPonderScene.register(helper);
+        OrbitalPonderScenes.register(helper);
     }
 
     @Override
@@ -49,5 +50,6 @@ public final class IndustryPonderPlugin implements PonderPlugin {
     public void registerSharedText(SharedTextRegistrationHelper helper) {
         ShuttlePonderText.registerDefaults(helper);
         MachinePonderText.registerDefaults(helper);
+        OrbitalPonderText.registerDefaults(helper);
     }
 }

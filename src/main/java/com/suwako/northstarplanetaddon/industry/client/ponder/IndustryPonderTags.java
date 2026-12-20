@@ -20,6 +20,9 @@ public final class IndustryPonderTags {
     /** “工业机器 / Industry Machines”分类。 */
     public static final ResourceLocation INDUSTRY_MACHINES = IndustryModule.id("industry_machines");
 
+    /** “轨道打击 / Orbital Strike”分类。 */
+    public static final ResourceLocation ORBITAL_STRIKE = IndustryModule.id("orbital_strike");
+
     public static void register(PonderTagRegistrationHelper<ResourceLocation> helper) {
         helper.registerTag(SHUTTLE_ROUTES)
                 .addToIndex()
@@ -47,6 +50,26 @@ public final class IndustryPonderTags {
                 .add(IndustryModule.id("vacuum_sensor"))
                 .add(IndustryModule.id("titanium_centrifuge"))
                 .add(IndustryModule.id("pure_miner"));
+
+        helper.registerTag(ORBITAL_STRIKE)
+                .addToIndex()
+                .item(ModBlocks.ORBITAL_SILO.get(), true, true)
+                .title("Orbital Strike")
+                .description("Orbital Silo launch shaft, Designator and all orbital warhead payloads.")
+                .register();
+
+        helper.addToTag(ORBITAL_STRIKE)
+                .add(IndustryModule.id("orbital_silo"))
+                .add(IndustryModule.id("orbital_silo_wall"))
+                .add(IndustryModule.id("orbital_designator"))
+                .add(IndustryModule.id("orbital_piercer_rod"))
+                .add(IndustryModule.id("orbital_flare_pod"))
+                .add(IndustryModule.id("orbital_cluster_missile"))
+                .add(IndustryModule.id("orbital_shelter_pod"))
+                .add(IndustryModule.id("orbital_supply_pod"))
+                .add(IndustryModule.id("orbital_weather_rod"))
+                .add(IndustryModule.id("orbital_scanner_pod"))
+                .add(IndustryModule.id("orbital_sentry_gun"));
     }
 
     private IndustryPonderTags() {

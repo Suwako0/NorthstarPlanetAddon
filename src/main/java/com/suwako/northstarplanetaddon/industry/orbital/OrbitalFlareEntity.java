@@ -125,6 +125,12 @@ public class OrbitalFlareEntity extends Entity implements GeoEntity {
         this.setNoGravity(true);
     }
 
+    /** 供 Ponder 演示场景直接进入高空展开悬停态。 */
+    public void configureForPonder() {
+        this.entityData.set(DATA_STATE, STATE_DEPLOYED);
+        this.entityData.set(DATA_STATE_TICKS, 20);
+    }
+
     /** 在目标点上方的高空净空处生成照明弹（露天与洞穴自适应）。 */
     public static OrbitalFlareEntity create(ServerLevel level, Vec3 target, @Nullable UUID ownerUuid) {
         OrbitalFlareEntity entity = new OrbitalFlareEntity(ModEntities.ORBITAL_FLARE.get(), level);

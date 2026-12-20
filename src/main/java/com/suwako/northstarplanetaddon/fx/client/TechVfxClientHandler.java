@@ -43,6 +43,8 @@ public final class TechVfxClientHandler {
             case TechVfxPayload.KIND_PHOSPHOROS_ACID_POOL -> TechVfxManager.Kind.PHOSPHOROS_ACID_POOL;
             case TechVfxPayload.KIND_PHOSPHOROS_ASTROLABE_DOMAIN -> TechVfxManager.Kind.PHOSPHOROS_ASTROLABE_DOMAIN;
             case TechVfxPayload.KIND_PHOSPHOROS_NOVA_FLARE -> TechVfxManager.Kind.PHOSPHOROS_NOVA_FLARE;
+            case TechVfxPayload.KIND_THERMOBARIC_BLAST -> TechVfxManager.Kind.THERMOBARIC_BLAST;
+            case TechVfxPayload.KIND_CLUSTER_SUBMUNITION -> TechVfxManager.Kind.CLUSTER_SUBMUNITION;
             default -> null;
         };
         if (kind != null) {
