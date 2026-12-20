@@ -1,299 +1,257 @@
 {
-    "format_version":  "1.8.0",
-    "animations":  {
-                       "deploy":  {
-                                      "loop":  false,
-                                      "animation_length":  0.8,
-                                      "bones":  {
-                                                    "leg_right":  {
-                                                                      "rotation":  {
-                                                                                       "0.55":  {
-                                                                                                    "vector":  [
-                                                                                                                   0,
-                                                                                                                   0,
-                                                                                                                   4
-                                                                                                               ],
-                                                                                                    "easing":  "catmullrom"
-                                                                                                },
-                                                                                       "0.0":  {
-                                                                                                   "vector":  [
-                                                                                                                  0,
-                                                                                                                  0,
-                                                                                                                  -35
-                                                                                                              ],
-                                                                                                   "easing":  "catmullrom"
-                                                                                               },
-                                                                                       "0.8":  {
-                                                                                                   "vector":  [
-                                                                                                                  0,
-                                                                                                                  0,
-                                                                                                                  0
-                                                                                                              ],
-                                                                                                   "easing":  "linear"
-                                                                                               }
-                                                                                   }
-                                                                  },
-                                                    "leg_front":  {
-                                                                      "rotation":  {
-                                                                                       "0.55":  {
-                                                                                                    "vector":  [
-                                                                                                                   4,
-                                                                                                                   0,
-                                                                                                                   0
-                                                                                                               ],
-                                                                                                    "easing":  "catmullrom"
-                                                                                                },
-                                                                                       "0.0":  {
-                                                                                                   "vector":  [
-                                                                                                                  -35,
-                                                                                                                  0,
-                                                                                                                  0
-                                                                                                              ],
-                                                                                                   "easing":  "catmullrom"
-                                                                                               },
-                                                                                       "0.8":  {
-                                                                                                   "vector":  [
-                                                                                                                  0,
-                                                                                                                  0,
-                                                                                                                  0
-                                                                                                              ],
-                                                                                                   "easing":  "linear"
-                                                                                               }
-                                                                                   }
-                                                                  },
-                                                    "leg_left":  {
-                                                                     "rotation":  {
-                                                                                      "0.55":  {
-                                                                                                   "vector":  [
-                                                                                                                  0,
-                                                                                                                  0,
-                                                                                                                  -4
-                                                                                                              ],
-                                                                                                   "easing":  "catmullrom"
-                                                                                               },
-                                                                                      "0.0":  {
-                                                                                                  "vector":  [
-                                                                                                                 0,
-                                                                                                                 0,
-                                                                                                                 35
-                                                                                                             ],
-                                                                                                  "easing":  "catmullrom"
-                                                                                              },
-                                                                                      "0.8":  {
-                                                                                                  "vector":  [
-                                                                                                                 0,
-                                                                                                                 0,
-                                                                                                                 0
-                                                                                                             ],
-                                                                                                  "easing":  "linear"
-                                                                                              }
-                                                                                  }
-                                                                 },
-                                                    "base":  {
-                                                                 "position":  {
-                                                                                  "0.8":  {
-                                                                                              "vector":  [
-                                                                                                             0,
-                                                                                                             0,
-                                                                                                             0
-                                                                                                         ],
-                                                                                              "easing":  "linear"
-                                                                                          },
-                                                                                  "0.0":  {
-                                                                                              "vector":  [
-                                                                                                             0,
-                                                                                                             4,
-                                                                                                             0
-                                                                                                         ],
-                                                                                              "easing":  "catmullrom"
-                                                                                          },
-                                                                                  "0.5":  {
-                                                                                              "vector":  [
-                                                                                                             0,
-                                                                                                             -0.6,
-                                                                                                             0
-                                                                                                         ],
-                                                                                              "easing":  "catmullrom"
-                                                                                          }
-                                                                              }
-                                                             }
-                                                }
-                                  },
-                       "idle":  {
-                                    "loop":  true,
-                                    "animation_length":  2,
-                                    "bones":  {
-                                                  "leg_right":  {
-                                                                    "rotation":  {
-                                                                                     "2.0":  {
-                                                                                                 "vector":  [
-                                                                                                                0,
-                                                                                                                0,
-                                                                                                                0
-                                                                                                            ],
-                                                                                                 "easing":  "catmullrom"
-                                                                                             },
-                                                                                     "0.0":  {
-                                                                                                 "vector":  [
-                                                                                                                0,
-                                                                                                                0,
-                                                                                                                0
-                                                                                                            ],
-                                                                                                 "easing":  "catmullrom"
-                                                                                             },
-                                                                                     "1.0":  {
-                                                                                                 "vector":  [
-                                                                                                                0,
-                                                                                                                0,
-                                                                                                                3
-                                                                                                            ],
-                                                                                                 "easing":  "catmullrom"
-                                                                                             }
-                                                                                 }
-                                                                },
-                                                  "leg_front":  {
-                                                                    "rotation":  {
-                                                                                     "2.0":  {
-                                                                                                 "vector":  [
-                                                                                                                0,
-                                                                                                                0,
-                                                                                                                0
-                                                                                                            ],
-                                                                                                 "easing":  "catmullrom"
-                                                                                             },
-                                                                                     "0.0":  {
-                                                                                                 "vector":  [
-                                                                                                                0,
-                                                                                                                0,
-                                                                                                                0
-                                                                                                            ],
-                                                                                                 "easing":  "catmullrom"
-                                                                                             },
-                                                                                     "1.0":  {
-                                                                                                 "vector":  [
-                                                                                                                3,
-                                                                                                                0,
-                                                                                                                0
-                                                                                                            ],
-                                                                                                 "easing":  "catmullrom"
-                                                                                             }
-                                                                                 }
-                                                                },
-                                                  "leg_left":  {
-                                                                   "rotation":  {
-                                                                                    "2.0":  {
-                                                                                                "vector":  [
-                                                                                                               0,
-                                                                                                               0,
-                                                                                                               0
-                                                                                                           ],
-                                                                                                "easing":  "catmullrom"
-                                                                                            },
-                                                                                    "0.0":  {
-                                                                                                "vector":  [
-                                                                                                               0,
-                                                                                                               0,
-                                                                                                               0
-                                                                                                           ],
-                                                                                                "easing":  "catmullrom"
-                                                                                            },
-                                                                                    "1.0":  {
-                                                                                                "vector":  [
-                                                                                                               0,
-                                                                                                               0,
-                                                                                                               -3
-                                                                                                           ],
-                                                                                                "easing":  "catmullrom"
-                                                                                            }
-                                                                                }
-                                                               },
-                                                  "base":  {
-                                                               "position":  {
-                                                                                "2.0":  {
-                                                                                            "vector":  [
-                                                                                                           0,
-                                                                                                           0,
-                                                                                                           0
-                                                                                                       ],
-                                                                                            "easing":  "catmullrom"
-                                                                                        },
-                                                                                "1.5":  {
-                                                                                            "vector":  [
-                                                                                                           0,
-                                                                                                           -0.6,
-                                                                                                           0
-                                                                                                       ],
-                                                                                            "easing":  "catmullrom"
-                                                                                        },
-                                                                                "0.0":  {
-                                                                                            "vector":  [
-                                                                                                           0,
-                                                                                                           0,
-                                                                                                           0
-                                                                                                       ],
-                                                                                            "easing":  "catmullrom"
-                                                                                        },
-                                                                                "1.0":  {
-                                                                                            "vector":  [
-                                                                                                           0,
-                                                                                                           0,
-                                                                                                           0
-                                                                                                       ],
-                                                                                            "easing":  "catmullrom"
-                                                                                        },
-                                                                                "0.5":  {
-                                                                                            "vector":  [
-                                                                                                           0,
-                                                                                                           0.8,
-                                                                                                           0
-                                                                                                       ],
-                                                                                            "easing":  "catmullrom"
-                                                                                        }
-                                                                            },
-                                                               "rotation":  {
-                                                                                "2.0":  {
-                                                                                            "vector":  [
-                                                                                                           0,
-                                                                                                           0,
-                                                                                                           0
-                                                                                                       ],
-                                                                                            "easing":  "catmullrom"
-                                                                                        },
-                                                                                "1.5":  {
-                                                                                            "vector":  [
-                                                                                                           0,
-                                                                                                           0,
-                                                                                                           -1.5
-                                                                                                       ],
-                                                                                            "easing":  "catmullrom"
-                                                                                        },
-                                                                                "0.0":  {
-                                                                                            "vector":  [
-                                                                                                           0,
-                                                                                                           0,
-                                                                                                           0
-                                                                                                       ],
-                                                                                            "easing":  "catmullrom"
-                                                                                        },
-                                                                                "1.0":  {
-                                                                                            "vector":  [
-                                                                                                           0,
-                                                                                                           0,
-                                                                                                           0
-                                                                                                       ],
-                                                                                            "easing":  "catmullrom"
-                                                                                        },
-                                                                                "0.5":  {
-                                                                                            "vector":  [
-                                                                                                           0,
-                                                                                                           0,
-                                                                                                           1.5
-                                                                                                       ],
-                                                                                            "easing":  "catmullrom"
-                                                                                        }
-                                                                            }
-                                                           }
-                                              }
-                                }
-                   }
+  "format_version": "1.8.0",
+  "animations": {
+    "deploy": {
+      "loop": false,
+      "animation_length": 0.8,
+      "bones": {
+        "base": {
+          "position": {
+            "0.0": {
+              "vector": [
+                0,
+                4.5,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                0,
+                -0.7,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.8": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "leg_front": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -36,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.55": {
+              "vector": [
+                4,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.8": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "leg_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                36
+              ],
+              "easing": "catmullrom"
+            },
+            "0.55": {
+              "vector": [
+                0,
+                0,
+                -4
+              ],
+              "easing": "catmullrom"
+            },
+            "0.8": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "leg_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                -36
+              ],
+              "easing": "catmullrom"
+            },
+            "0.55": {
+              "vector": [
+                0,
+                0,
+                4
+              ],
+              "easing": "catmullrom"
+            },
+            "0.8": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        }
+      }
+    },
+    "idle": {
+      "loop": true,
+      "animation_length": 2,
+      "bones": {
+        "base": {
+          "position": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "0.5": {
+              "vector": [
+                0,
+                0.7,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                0,
+                -0.5,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "2.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_front": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                3,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "2.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_left": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0,
+                0,
+                -3
+              ],
+              "easing": "catmullrom"
+            },
+            "2.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "leg_right": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0,
+                0,
+                3
+              ],
+              "easing": "catmullrom"
+            },
+            "2.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        }
+      }
+    }
+  }
 }

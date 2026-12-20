@@ -13,6 +13,7 @@ import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
+import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 /**
  * 轨道支援载荷空投实体渲染器。
@@ -36,6 +37,7 @@ public class OrbitalPayloadDropRenderer extends GeoEntityRenderer<OrbitalPayload
     public OrbitalPayloadDropRenderer(EntityRendererProvider.Context context) {
         super(context, new OrbitalPayloadDropModel());
         this.shadowRadius = 1.0F;
+        this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
     }
 
     @Override

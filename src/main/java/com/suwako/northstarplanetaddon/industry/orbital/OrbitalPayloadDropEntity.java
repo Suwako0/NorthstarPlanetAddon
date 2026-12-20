@@ -37,6 +37,10 @@ import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.ArrayList;
@@ -166,6 +170,8 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
 
     private static final ResourceLocation ANIMATION_RESOURCE =
             IndustryModule.id("animations/entity/orbital_payloads.animation.json");
+    private static final RawAnimation ANIM_FALLING = RawAnimation.begin().thenLoop("falling");
+    private static final RawAnimation ANIM_DEPLOYED = RawAnimation.begin().thenLoop("deployed");
 
     private static final EntityDataAccessor<Integer> DATA_STATE =
             SynchedEntityData.defineId(OrbitalPayloadDropEntity.class, EntityDataSerializers.INT);
@@ -710,13 +716,26 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
         return IndustryModule.id("textures/entity/" + this.kind.id + ".png");
     }
 
+    public ResourceLocation kindAnimationResource() {
+        return IndustryModule.id("animations/entity/" + this.kind.id + ".animation.json");
+    }
+
     public static ResourceLocation animationResource() {
         return ANIMATION_RESOURCE;
     }
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        // 支援载荷是静态几何 + 渲染器下落位移，不挂动画控制器。
+        controllers.add(new AnimationController<>(this, "main", 2, this::animationPredicate));
+    }
+
+    private PlayState animationPredicate(AnimationState<OrbitalPayloadDropEntity> state) {
+        if (this.getDropState() == STATE_FALLING) {
+            state.getController().setAnimation(ANIM_FALLING);
+        } else {
+            state.getController().setAnimation(ANIM_DEPLOYED);
+        }
+        return PlayState.CONTINUE;
     }
 
     @Override

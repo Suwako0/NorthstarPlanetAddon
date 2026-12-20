@@ -8,11 +8,9 @@ import com.suwako.northstarplanetaddon.mercury.boss.JanusEntity;
 import com.suwako.northstarplanetaddon.mercury.client.JanusClientFx;
 import com.suwako.northstarplanetaddon.mercury.client.model.JanusModel;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -38,7 +36,6 @@ import java.util.Set;
  * <ul>
  *   <li>{@link BoneTrackerLayer}：每帧捕获胸核、光环、长枪尖端、浮空石座、肩甲与金链末端的实时世界坐标，
  *       驱动 {@link JanusClientFx} 精确发射火焰与雪花粒子；</li>
- *   <li>{@link DualCoreGlowLayer}：按昼/夜形态与破防状态为日轮核心、头部眼缝、光环、长枪与石座叠加全亮自发光；</li>
  *   <li>{@link DualElementHaloLayer}：背部悬浮冰火交织 3D 光轮（昼面主日冕烈焰 + 副霜雪环；夜面主六角晶雪 + 副熔金环），
  *       并在施法与形态切换时点亮枪尖元素冠与石座冰火底座环。</li>
  * </ul>
@@ -55,7 +52,6 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
         super(context, new JanusModel());
         this.shadowRadius = SHADOW_RADIUS;
         this.addRenderLayer(new BoneTrackerLayer(this));
-        this.addRenderLayer(new DualCoreGlowLayer(this));
         this.addRenderLayer(new DualElementHaloLayer(this));
     }
 
@@ -130,83 +126,6 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
     }
 
     /**
-     * 昼夜双面核心与光环动态自发光层：
-     * 昼面燃起熔金烈焰呼吸辉光，夜面绽放冰青寒霜清辉，破防时呈冰火交替热冲击急闪。
-     */
-    private static final class DualCoreGlowLayer extends GeoRenderLayer<JanusEntity> {
-
-        private static final Set<String> GLOW_BONES = Set.of("chest", "head", "halo", "spear", "base_ring");
-
-        DualCoreGlowLayer(GeoRenderer<JanusEntity> renderer) {
-            super(renderer);
-        }
-
-        @Override
-        public void renderForBone(PoseStack poseStack, JanusEntity animatable, GeoBone bone, RenderType renderType,
-                                  MultiBufferSource bufferSource, VertexConsumer buffer, float partialTick,
-                                  int packedLight, int packedOverlay) {
-            if (!animatable.isAlive() || animatable.isInvisible()) {
-                return;
-            }
-            String name = bone.getName();
-            if (!GLOW_BONES.contains(name)) {
-                return;
-            }
-
-            float time = animatable.tickCount + partialTick;
-            boolean day = animatable.isDayFormSynced();
-            boolean exposed = animatable.isExposedSynced();
-            int action = animatable.getAction();
-            boolean switching = action == JanusEntity.ACTION_FORM_SWITCH;
-            boolean casting = action != JanusEntity.ACTION_NONE;
-
-            boolean highPriorityBone = "halo".equals(name) || "chest".equals(name) || "head".equals(name);
-            int r, g, b, alpha;
-            if (switching) {
-                // 昼夜切换瞬间：冰青与熔金高频交替脉动
-                float blend = 0.5F + 0.5F * Mth.sin(time * 0.95F);
-                r = Math.round(Mth.lerp(blend, 0x7C, 0xFF));
-                g = Math.round(Mth.lerp(blend, 0xE6, 0xA8));
-                b = Math.round(Mth.lerp(blend, 0xFF, 0x36));
-                alpha = highPriorityBone ? 185 : 135;
-            } else if (exposed) {
-                // 破防热冲击：不稳定闪烁的白热与冰火裂隙光
-                float flicker = 0.35F + 0.55F * Math.max(0.0F, Mth.sin(time * 0.85F) * Mth.cos(time * 1.9F));
-                boolean frostFlash = Mth.sin(time * 0.65F) > 0.0F;
-                r = frostFlash ? 0xB8 : 0xFF;
-                g = frostFlash ? 0xF2 : 0xCC;
-                b = frostFlash ? 0xFF : 0x88;
-                alpha = Math.round((highPriorityBone ? 175 : 115) * flicker);
-            } else if (day) {
-                // 昼面烈焰熔金呼吸
-                float pulse = 0.62F + 0.38F * Mth.sin(time * (casting ? 0.36F : 0.14F));
-                r = 0xFF;
-                g = "halo".equals(name) ? 0xC8 : 0x8E;
-                b = "halo".equals(name) ? 0x4C : 0x26;
-                int baseAlpha = "halo".equals(name) ? 165 : ("spear".equals(name) ? (casting ? 160 : 78) : 112);
-                alpha = Math.round(baseAlpha * pulse);
-            } else {
-                // 夜面冰青霜雪清辉
-                float pulse = 0.62F + 0.38F * Mth.sin(time * (casting ? 0.34F : 0.12F));
-                r = "halo".equals(name) ? 0xC8 : 0x78;
-                g = "halo".equals(name) ? 0xF4 : 0xE2;
-                b = 0xFF;
-                int baseAlpha = "halo".equals(name) ? 170 : ("spear".equals(name) ? (casting ? 165 : 82) : 118);
-                alpha = Math.round(baseAlpha * pulse);
-            }
-
-            if (alpha <= 6) {
-                return;
-            }
-            int argb = (Mth.clamp(alpha, 0, 255) << 24) | (r << 16) | (g << 8) | b;
-            ResourceLocation tex = this.getTextureResource(animatable);
-            VertexConsumer glowBuf = bufferSource.getBuffer(RenderType.entityTranslucentEmissive(tex));
-            this.renderer.renderCubesOfBone(poseStack, bone, glowBuf,
-                    LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, argb);
-        }
-    }
-
-    /**
      * 冰与火交织 3D 几何光效层：
      * <ol>
      *   <li>背部悬浮双面光轮：昼形态以旋转烈焰日冕为主、淡雅六角雪花反向嵌套；
@@ -274,9 +193,9 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
                 fireAlpha = 0.92F;
                 frostAlpha = 0.92F;
             } else if (exposed) {
-                float flicker = 0.45F + 0.40F * Math.abs(Mth.sin(time * 0.55F));
-                fireAlpha = flicker;
-                frostAlpha = flicker;
+                float steady = 0.68F + 0.12F * Mth.sin(time * 0.14F);
+                fireAlpha = steady;
+                frostAlpha = steady;
             } else if (day) {
                 fireAlpha = (casting ? 0.94F : 0.82F) * pulse;
                 frostAlpha = (casting ? 0.36F : 0.28F) * pulse;

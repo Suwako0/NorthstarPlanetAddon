@@ -35,6 +35,10 @@ import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.LinkedHashSet;
@@ -97,7 +101,9 @@ public class OrbitalFlareEntity extends Entity implements GeoEntity {
     private static final ResourceLocation GEO_RESOURCE = IndustryModule.id("geo/entity/orbital_flare.geo.json");
     private static final ResourceLocation TEXTURE_RESOURCE = IndustryModule.id("textures/entity/orbital_flare.png");
     private static final ResourceLocation ANIMATION_RESOURCE =
-            IndustryModule.id("animations/entity/orbital_payloads.animation.json");
+            IndustryModule.id("animations/entity/orbital_flare.animation.json");
+    private static final RawAnimation ANIM_DESCENDING = RawAnimation.begin().thenLoop("descending");
+    private static final RawAnimation ANIM_DEPLOYED = RawAnimation.begin().thenLoop("deployed");
 
     private static final String TAG_STATE = "FlareState";
     private static final String TAG_STATE_TICKS = "FlareStateTicks";
@@ -456,7 +462,16 @@ public class OrbitalFlareEntity extends Entity implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        // 照明弹的降落/摇摆由渲染器按状态位移与旋转，不挂动画控制器。
+        controllers.add(new AnimationController<>(this, "main", 2, this::animationPredicate));
+    }
+
+    private PlayState animationPredicate(AnimationState<OrbitalFlareEntity> state) {
+        if (this.getFlareState() == STATE_DESCENDING) {
+            state.getController().setAnimation(ANIM_DESCENDING);
+        } else {
+            state.getController().setAnimation(ANIM_DEPLOYED);
+        }
+        return PlayState.CONTINUE;
     }
 
     @Override

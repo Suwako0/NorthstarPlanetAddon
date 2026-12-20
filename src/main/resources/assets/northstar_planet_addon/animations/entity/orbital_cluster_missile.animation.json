@@ -1,0 +1,305 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "falling": {
+      "loop": true,
+      "animation_length": 0.5,
+      "bones": {
+        "warhead_carousel": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "0.5": {
+              "vector": [
+                0,
+                360,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "reactor_ring": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "0.5": {
+              "vector": [
+                0,
+                -360,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "fin_n": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                22,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "0.5": {
+              "vector": [
+                22,
+                0,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "fin_s": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -22,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "0.5": {
+              "vector": [
+                -22,
+                0,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "fin_e": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                -22
+              ],
+              "easing": "linear"
+            },
+            "0.5": {
+              "vector": [
+                0,
+                0,
+                -22
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "fin_w": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                22
+              ],
+              "easing": "linear"
+            },
+            "0.5": {
+              "vector": [
+                0,
+                0,
+                22
+              ],
+              "easing": "linear"
+            }
+          }
+        }
+      }
+    },
+    "deployed": {
+      "loop": true,
+      "animation_length": 2,
+      "bones": {
+        "warhead_carousel": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "1.0": {
+              "vector": [
+                0,
+                180,
+                0
+              ],
+              "easing": "linear"
+            },
+            "2.0": {
+              "vector": [
+                0,
+                360,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "reactor_ring": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "1.0": {
+              "vector": [
+                0,
+                -180,
+                0
+              ],
+              "easing": "linear"
+            },
+            "2.0": {
+              "vector": [
+                0,
+                -360,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "fin_n": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -8,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                -14,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "2.0": {
+              "vector": [
+                -8,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "fin_s": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                8,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                14,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "2.0": {
+              "vector": [
+                8,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "fin_e": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                8
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0,
+                0,
+                14
+              ],
+              "easing": "catmullrom"
+            },
+            "2.0": {
+              "vector": [
+                0,
+                0,
+                8
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        },
+        "fin_w": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                -8
+              ],
+              "easing": "catmullrom"
+            },
+            "1.0": {
+              "vector": [
+                0,
+                0,
+                -14
+              ],
+              "easing": "catmullrom"
+            },
+            "2.0": {
+              "vector": [
+                0,
+                0,
+                -8
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        }
+      }
+    }
+  }
+}

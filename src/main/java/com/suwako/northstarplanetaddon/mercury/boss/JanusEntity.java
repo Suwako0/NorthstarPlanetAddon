@@ -396,22 +396,16 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             server.playSound(null, this.blockPosition(), MNASounds.JANUS_CRACK.get(), SoundSource.HOSTILE, 1.2F,
                     this.dayForm ? 1.4F : 0.7F);
             server.playSound(null, this.blockPosition(), SoundEvents.GLASS_BREAK, SoundSource.HOSTILE, 0.8F, 0.6F);
-            // 温度错配热冲击：冰火对冲共鸣 + 护壳碎裂波纹 + 反向元素侵入粒子
+            // 温度错配热冲击：冰火对冲共鸣 + 反向元素侵入粒子
             double midY = this.getY() + this.getBbHeight() * 0.5D;
             VfxNetwork.dualConvergence(server, this.getX(), this.getY() + 0.15D, this.getZ(),
                     5.5F, 7.5F, 22, COLOR_SOLAR_FLAME, COLOR_FROST_CYAN, 0.50F, 26.0F);
-            VfxNetwork.shieldRipple(server, this.getX(), midY, this.getZ(),
-                    2.4F, 18, this.dayForm ? COLOR_FROST_CYAN : COLOR_SOLAR_FLAME, 0xFFFFFF);
-            VfxNetwork.forceParticles(server,
-                    TechParticleOptions.arc(0xFFFFFF, this.dayForm ? COLOR_FROST_CYAN : COLOR_SOLAR_GOLD, 0.72F, 8),
-                    this.getX(), midY, this.getZ(),
-                    14, 0.9D, 1.1D, 0.9D, 0.04D);
             VfxNetwork.forceParticles(server,
                     this.dayForm
                             ? TechParticleOptions.snowflake(COLOR_FROST_WHITE, COLOR_FROST_CYAN, 0.30F, 0.05F, 20, 0.008F)
                             : TechParticleOptions.flame(COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.30F, 0.05F, 16, -0.018F),
                     this.getX(), midY, this.getZ(),
-                    24, 0.85D, 0.95D, 0.85D, 0.10D);
+                    28, 0.85D, 0.95D, 0.85D, 0.10D);
         }
     }
 

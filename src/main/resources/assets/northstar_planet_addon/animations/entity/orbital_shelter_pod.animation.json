@@ -1,0 +1,267 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "falling": {
+      "loop": true,
+      "animation_length": 0.6,
+      "bones": {
+        "leg_n": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -32,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "0.6": {
+              "vector": [
+                -32,
+                0,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "leg_s": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                32,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "0.6": {
+              "vector": [
+                32,
+                0,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "leg_e": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                -32
+              ],
+              "easing": "linear"
+            },
+            "0.6": {
+              "vector": [
+                0,
+                0,
+                -32
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "leg_w": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                32
+              ],
+              "easing": "linear"
+            },
+            "0.6": {
+              "vector": [
+                0,
+                0,
+                32
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "emitter_ring_outer": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "0.6": {
+              "vector": [
+                0,
+                360,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "emitter_ring_inner": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "0.6": {
+              "vector": [
+                0,
+                -360,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "aegis_core": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "0.6": {
+              "vector": [
+                0,
+                180,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        }
+      }
+    },
+    "deployed": {
+      "loop": true,
+      "animation_length": 3,
+      "bones": {
+        "emitter_ring_outer": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                12,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "1.5": {
+              "vector": [
+                12,
+                180,
+                0
+              ],
+              "easing": "linear"
+            },
+            "3.0": {
+              "vector": [
+                12,
+                360,
+                0
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "emitter_ring_inner": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                -18,
+                0,
+                12
+              ],
+              "easing": "linear"
+            },
+            "1.5": {
+              "vector": [
+                -18,
+                -180,
+                12
+              ],
+              "easing": "linear"
+            },
+            "3.0": {
+              "vector": [
+                -18,
+                -360,
+                12
+              ],
+              "easing": "linear"
+            }
+          }
+        },
+        "aegis_core": {
+          "rotation": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "linear"
+            },
+            "1.5": {
+              "vector": [
+                0,
+                180,
+                0
+              ],
+              "easing": "linear"
+            },
+            "3.0": {
+              "vector": [
+                0,
+                360,
+                0
+              ],
+              "easing": "linear"
+            }
+          },
+          "position": {
+            "0.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "1.5": {
+              "vector": [
+                0,
+                2.2,
+                0
+              ],
+              "easing": "catmullrom"
+            },
+            "3.0": {
+              "vector": [
+                0,
+                0,
+                0
+              ],
+              "easing": "catmullrom"
+            }
+          }
+        }
+      }
+    }
+  }
+}

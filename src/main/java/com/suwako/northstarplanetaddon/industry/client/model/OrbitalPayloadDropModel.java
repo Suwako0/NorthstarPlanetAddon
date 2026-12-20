@@ -24,11 +24,11 @@ public class OrbitalPayloadDropModel extends GeoModel<OrbitalPayloadDropEntity> 
 
     @Override
     public ResourceLocation getAnimationResource(OrbitalPayloadDropEntity animatable) {
-        return OrbitalPayloadDropEntity.animationResource();
+        return animatable.kindAnimationResource();
     }
 
     @Override
     public Animation getAnimation(OrbitalPayloadDropEntity animatable, String name) {
-        return GeckoSelfLoad.resolve(OrbitalPayloadDropEntity.animationResource(), name);
+        return GeckoSelfLoad.resolve(animatable.kindAnimationResource(), name);
     }
 }

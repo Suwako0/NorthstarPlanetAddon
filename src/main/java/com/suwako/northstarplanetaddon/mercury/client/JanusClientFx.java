@@ -194,39 +194,29 @@ public final class JanusClientFx {
 
     private static void emitExposedThermalShock(ClientLevel level, RandomSource rand, JanusEntity janus,
                                                 Vec3 chestPos, Vec3 headPos, boolean day) {
-        // 高对比度冰火对冲电弧（提示玩家当前为破防输出窗口）
+        // 破防热冲击冷热蒸汽（柔和上腾，不做刺眼频闪）
         if (janus.tickCount % 3 == 0) {
             Vec3 origin = rand.nextBoolean() ? chestPos : headPos;
-            int c0 = rand.nextBoolean() ? JanusEntity.COLOR_FROST_CYAN : JanusEntity.COLOR_SOLAR_GOLD;
             level.addParticle(
-                    TechParticleOptions.arc(0xFFFFFF, c0, 0.58F + rand.nextFloat() * 0.25F, 6),
-                    origin.x + (rand.nextDouble() - 0.5D) * 1.1D,
-                    origin.y + (rand.nextDouble() - 0.5D) * 0.9D,
-                    origin.z + (rand.nextDouble() - 0.5D) * 1.1D,
-                    0.0D, 0.03D, 0.0D);
+                    TechParticleOptions.glowTranslucent(0xE8F8FF, 0xFFD9A6, 0.24F, 0.50F, 18, -0.022F),
+                    origin.x + (rand.nextDouble() - 0.5D) * 0.9D,
+                    origin.y + (rand.nextDouble() - 0.5D) * 0.7D,
+                    origin.z + (rand.nextDouble() - 0.5D) * 0.9D,
+                    (rand.nextDouble() - 0.5D) * 0.04D, 0.05D, (rand.nextDouble() - 0.5D) * 0.04D);
         }
-        // 热冲击冷热蒸汽
-        if (janus.tickCount % 2 == 0) {
-            level.addParticle(
-                    TechParticleOptions.glowTranslucent(0xE8F8FF, 0xFFD9A6, 0.24F, 0.52F, 16, -0.025F),
-                    chestPos.x + (rand.nextDouble() - 0.5D) * 0.9D,
-                    chestPos.y + (rand.nextDouble() - 0.5D) * 0.7D,
-                    chestPos.z + (rand.nextDouble() - 0.5D) * 0.9D,
-                    (rand.nextDouble() - 0.5D) * 0.05D, 0.06D, (rand.nextDouble() - 0.5D) * 0.05D);
-        }
-        // 反向元素侵入碎屑（昼面破防渗出冰晶，夜面破防渗出火焰）
+        // 反向元素侵入碎屑（昼面破防渗出雪花，夜面破防渗出火焰）
         if (janus.tickCount % 4 == 0) {
             double ang = rand.nextDouble() * Math.PI * 2.0D;
             TechParticleOptions counterOpt = day
                     ? TechParticleOptions.snowflake(JanusEntity.COLOR_FROST_WHITE, JanusEntity.COLOR_FROST_CYAN,
-                    0.24F, 0.04F, 14, 0.015F)
+                    0.24F, 0.04F, 16, 0.012F)
                     : TechParticleOptions.flame(JanusEntity.COLOR_SOLAR_CORE, JanusEntity.COLOR_SOLAR_FLAME,
-                    0.24F, 0.04F, 12, -0.02F);
+                    0.24F, 0.04F, 14, -0.018F);
             level.addParticle(counterOpt,
                     chestPos.x + Math.cos(ang) * 0.55D,
                     chestPos.y + (rand.nextDouble() - 0.5D) * 0.5D,
                     chestPos.z + Math.sin(ang) * 0.55D,
-                    Math.cos(ang) * 0.09D, 0.06D, Math.sin(ang) * 0.09D);
+                    Math.cos(ang) * 0.08D, 0.05D, Math.sin(ang) * 0.08D);
         }
     }
 
