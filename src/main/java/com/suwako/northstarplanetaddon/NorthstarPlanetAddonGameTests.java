@@ -1,5 +1,9 @@
 package com.suwako.northstarplanetaddon;
 
+import com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import com.suwako.northstarplanetaddon.mars.registry.ModItems;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -3226,7 +3230,7 @@ public final class NorthstarPlanetAddonGameTests {
      *
      * <p>验证三件事：</p>
      * <ol>
-     *   <li>八个魂灵都注册成了 {@code SoulItem}；</li>
+     *   <li>七个魂灵都注册成了 {@code SoulItem}；</li>
      *   <li>打开魂灵插槽菜单后，Shift 点击可以把魂灵从背包放进装备，再取回来；非魂灵放不进去；</li>
      *   <li>装备的 tooltip 在镶嵌后能读到魂灵名称，取走后恢复为空 —— 这验证「不管装备在哪都看得到插槽信息」。</li>
      * </ol>
@@ -3239,7 +3243,6 @@ public final class NorthstarPlanetAddonGameTests {
                 com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get(),
                 com.suwako.northstarplanetaddon.industry.registry.ModItems.MESSENGER_SOUL.get(),
                 com.suwako.northstarplanetaddon.industry.registry.ModItems.DUALITY_SOUL.get(),
-                com.suwako.northstarplanetaddon.industry.registry.ModItems.SCORCHING_SUN_SOUL.get(),
                 com.suwako.northstarplanetaddon.industry.registry.ModItems.MOLTEN_CORE_SOUL.get(),
                 com.suwako.northstarplanetaddon.industry.registry.ModItems.CLOUD_WHALE_SOUL.get(),
                 com.suwako.northstarplanetaddon.industry.registry.ModItems.FORGE_HEART_SOUL.get(),
@@ -3729,6 +3732,225 @@ public final class NorthstarPlanetAddonGameTests {
         helper.succeed();
     }
 
+    /**
+     * 云鲸魂灵：穿着才授予创造飞行；飞行时每格水平位移消耗 0.2 饥饿（奔跑 0.1 的 2 倍）；
+     * 卸下后撤销飞行能力；摔落伤害减免 80%。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void cloudWhaleSoulCreativeFlight(GameTestHelper helper) {
+        var cloudSoul = com.suwako.northstarplanetaddon.industry.registry.ModItems.CLOUD_WHALE_SOUL.get();
+        var chest = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_CHESTPLATE.get());
+        com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.setSoul(chest, new ItemStack(cloudSoul));
+
+        var owner = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        float originalFlySpeed = owner.getAbilities().getFlyingSpeed();
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.resetTracking();
+        // 只放背包不生效
+        owner.getInventory().setItem(0, chest.copy());
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.onPlayerTick(owner);
+        helper.assertFalse(owner.getAbilities().mayfly, "云鲸魂灵放在背包里不应授予创造飞行");
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.hasSoul(owner),
+                "云鲸魂灵放在背包里不算穿着");
+
+        // 实际穿上：立即获得创造飞行（mayfly）
+        owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, chest.copy());
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.onPlayerTick(owner);
+        helper.assertTrue(owner.getAbilities().mayfly, "穿着云鲸魂灵必须获得创造飞行（abilities.mayfly）");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.hasSoul(owner),
+                "穿着带云鲸魂灵的宇宙合金装备应识别为生效");
+        helper.assertTrue(Math.abs(owner.getAbilities().getFlyingSpeed() - originalFlySpeed * 0.5F) < 1.0E-5F,
+                "云鲸魂灵应把生存飞行的飞行速度调整为原来的一半，实际=" + owner.getAbilities().getFlyingSpeed());
+
+        // 摔落伤害倍率 ×0.2（减免 80%）
+        var fall = new net.neoforged.neoforge.event.entity.living.LivingFallEvent(owner, 12.0F, 1.0F);
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.onLivingFall(fall);
+        helper.assertTrue(Math.abs(fall.getDamageMultiplier() - 0.2F) < 1.0E-4F,
+                "云鲸魂灵应把摔落伤害倍率降为 0.2（减免 80%），实际=" + fall.getDamageMultiplier());
+        helper.assertTrue(Math.abs(com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.FALL_DAMAGE_REDUCTION - 0.8F) < 1.0E-6F,
+                "摔落减免常量必须是 80%");
+
+        // 飞行饥饿：1 格水平位移 = 0.2（= 0.1 奔跑 × 2）
+        helper.assertTrue(Math.abs(com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.FLIGHT_EXHAUSTION_PER_BLOCK
+                        - com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.SPRINT_EXHAUSTION_PER_BLOCK * 2.0F) < 1.0E-6F,
+                "飞行饥饿消耗必须正好是正常奔跑的 2 倍");
+        owner.getAbilities().flying = true;
+        owner.setOnGround(false);
+        owner.setPos(20.0D, 120.0D, 20.0D);
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.onPlayerTick(owner); // 记录起点
+        float before = owner.getFoodData().getExhaustionLevel();
+        owner.setPos(21.0D, 120.5D, 20.0D);
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.onPlayerTick(owner);
+        float delta = owner.getFoodData().getExhaustionLevel() - before;
+        helper.assertTrue(Math.abs(delta - 0.2F) < 0.002F,
+                "飞行 1 格水平位移应消耗 0.2 饥饿（正常奔跑 0.1 的 2 倍），实际=" + delta);
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.isFlightActive(owner),
+                "穿着魂灵且 abilities.flying 时飞行特效判定应为 true");
+        var flightEffect = owner.getEffect(com.suwako.northstarplanetaddon.industry.registry.ModMobEffects.CLOUD_WHALE_FLIGHT);
+        helper.assertTrue(flightEffect != null && flightEffect.isInfiniteDuration() && flightEffect.isVisible(),
+                "飞行时应挂上无限时长的「云鲸御风」状态效果（HUD 图标 + 跨玩家同步）");
+
+        // 非飞行模式：同样的位移不应再收飞行额外饥饿
+        owner.getAbilities().flying = false;
+        owner.setPos(22.0D, 120.5D, 20.0D);
+        before = owner.getFoodData().getExhaustionLevel();
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.onPlayerTick(owner);
+        helper.assertTrue(Math.abs(owner.getFoodData().getExhaustionLevel() - before) < 1.0E-5F,
+                "未处于飞行模式时不应收取飞行饥饿");
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.isFlightActive(owner),
+                "非飞行模式时不应显示环绕特效");
+        helper.assertFalse(owner.hasEffect(com.suwako.northstarplanetaddon.industry.registry.ModMobEffects.CLOUD_WHALE_FLIGHT),
+                "结束飞行后应移除「云鲸御风」状态效果");
+
+        // 无饥饿值：无法维持飞行；暂时收回飞行能力，吃到食物后恢复
+        owner.getFoodData().setFoodLevel(0);
+        owner.getAbilities().flying = true;
+        owner.getAbilities().mayfly = true;
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.onPlayerTick(owner);
+        helper.assertFalse(owner.getAbilities().flying, "饥饿值为 0 时必须立即结束飞行模式");
+        helper.assertFalse(owner.getAbilities().mayfly, "饥饿值为 0 时应暂时收回云鲸魂灵授予的飞行能力");
+        helper.assertTrue(Math.abs(owner.getAbilities().getFlyingSpeed() - originalFlySpeed) < 1.0E-5F,
+                "饥饿值为 0 无法飞行时应恢复原飞行速度");
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.isFlightActive(owner),
+                "饥饿值为 0 时不应显示云鲸环绕特效");
+        helper.assertFalse(owner.hasEffect(com.suwako.northstarplanetaddon.industry.registry.ModMobEffects.CLOUD_WHALE_FLIGHT),
+                "饥饿值为 0 结束飞行后应移除「云鲸御风」");
+        helper.assertFalse(com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.canSustainFlight(owner),
+                "生存模式饥饿值为 0 时不能维持飞行");
+        owner.getFoodData().setFoodLevel(1);
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.onPlayerTick(owner);
+        helper.assertTrue(owner.getAbilities().mayfly, "吃到食物、饥饿值恢复后应重新获得飞行能力");
+        helper.assertTrue(Math.abs(owner.getAbilities().getFlyingSpeed() - originalFlySpeed * 0.5F) < 1.0E-5F,
+                "恢复飞行能力后飞行速度应重新减半");
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.canSustainFlight(owner),
+                "生存模式饥饿值 >0 时可以维持飞行");
+
+        // 卸下魂灵：撤销我们授予的 mayfly，并结束飞行；也不再减免摔落伤害
+        owner.getAbilities().flying = true;
+        owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY);
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.onPlayerTick(owner);
+        helper.assertFalse(owner.getAbilities().mayfly, "卸下云鲸魂灵后应撤销本模组授予的创造飞行");
+        helper.assertFalse(owner.getAbilities().flying, "卸下云鲸魂灵时应结束当前飞行");
+        helper.assertTrue(Math.abs(owner.getAbilities().getFlyingSpeed() - originalFlySpeed) < 1.0E-5F,
+                "卸下云鲸魂灵后应恢复原飞行速度");
+        var fallNoSoul = new net.neoforged.neoforge.event.entity.living.LivingFallEvent(owner, 12.0F, 1.0F);
+        com.suwako.northstarplanetaddon.industry.soul.CloudWhaleSoulEffect.onLivingFall(fallNoSoul);
+        helper.assertTrue(Math.abs(fallNoSoul.getDamageMultiplier() - 1.0F) < 1.0E-4F,
+                "没穿云鲸魂灵时不应减免摔落伤害");
+        helper.succeed();
+    }
+
+    /**
+     * 双面魂灵：夜间提供饱和 +5 护甲；白天移除；日间攻击召唤雅努斯同款日冕光环，
+     * 20 秒冷却，光环每 40 tick 结算一次 6 点伤害。
+     */
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 120)
+    public static void dualitySoulNightBoonAndDayCorona(GameTestHelper helper) {
+        var level = helper.getLevel();
+        long originalTime = level.getDayTime();
+        var dualitySoul = com.suwako.northstarplanetaddon.industry.registry.ModItems.DUALITY_SOUL.get();
+        var chest = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_CHESTPLATE.get());
+        com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls.setSoul(chest, new ItemStack(dualitySoul));
+
+        var owner = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        double baseArmor = owner.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR);
+        com.suwako.northstarplanetaddon.industry.soul.DualitySoulEffect.resetCooldowns();
+
+        // ---- 夜间：饱和效果 + 2 点护甲
+        level.setDayTime(18000L);
+        helper.assertFalse(com.suwako.northstarplanetaddon.mercury.world.SunbathManager.isDaytime(level),
+                "测试场景应处于夜间");
+        owner.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, chest.copy());
+        com.suwako.northstarplanetaddon.industry.soul.DualitySoulEffect.onPlayerTick(owner);
+        helper.assertTrue(owner.hasEffect(net.minecraft.world.effect.MobEffects.SATURATION),
+                "夜间穿着双面魂灵应获得原版饱和效果");
+        helper.assertTrue(Math.abs(owner.getAttributeValue(
+                                net.minecraft.world.entity.ai.attributes.Attributes.ARMOR) - (baseArmor + 5.0D)) < 1.0E-4D,
+                "夜间穿着双面魂灵应额外获得 5 点护甲");
+        // 只放背包未穿装备时不提供效果
+        var unarmored = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        unarmored.getInventory().setItem(0, chest.copy());
+        com.suwako.northstarplanetaddon.industry.soul.DualitySoulEffect.onPlayerTick(unarmored);
+        helper.assertFalse(unarmored.hasEffect(net.minecraft.world.effect.MobEffects.SATURATION),
+                "双面魂灵放在背包里不应提供夜间饱和");
+        helper.assertTrue(Math.abs(unarmored.getAttributeValue(
+                                net.minecraft.world.entity.ai.attributes.Attributes.ARMOR) - baseArmor) < 1.0E-4D,
+                "双面魂灵放在背包里不应提供额外护甲");
+
+        // ---- 白天：夜间增益移除
+        level.setDayTime(6000L);
+        helper.assertTrue(com.suwako.northstarplanetaddon.mercury.world.SunbathManager.isDaytime(level),
+                "测试场景应处于日间");
+        com.suwako.northstarplanetaddon.industry.soul.DualitySoulEffect.onPlayerTick(owner);
+        helper.assertFalse(owner.hasEffect(net.minecraft.world.effect.MobEffects.SATURATION),
+                "天亮后应移除双面魂灵提供的饱和效果");
+        helper.assertTrue(Math.abs(owner.getAttributeValue(
+                                net.minecraft.world.entity.ai.attributes.Attributes.ARMOR) - baseArmor) < 1.0E-4D,
+                "天亮后应移除双面魂灵的 5 点额外护甲");
+
+        // ---- 日间攻击：召唤日冕光环，20 秒冷却
+        var golem = helper.spawn(net.minecraft.world.entity.EntityType.IRON_GOLEM,
+                new net.minecraft.world.phys.Vec3(8.5D, 3.0D, 8.5D));
+        golem.setNoAi(true);
+        golem.setHealth(golem.getMaxHealth());
+        float golemBefore = golem.getHealth();
+        helper.assertTrue(com.suwako.northstarplanetaddon.industry.soul.DualitySoulEffect.CORONA_COOLDOWN_TICKS == 400L,
+                "日冕光环冷却必须为 20 秒 = 400 tick");
+        boolean first = com.suwako.northstarplanetaddon.industry.soul.DualitySoulEffect.onPlayerDealtDamage(level, owner, golem);
+        boolean second = com.suwako.northstarplanetaddon.industry.soul.DualitySoulEffect.onPlayerDealtDamage(level, owner, golem);
+        helper.assertTrue(first, "日间攻击实体应召唤日冕光环");
+        helper.assertFalse(second, "20 秒冷却内第二次攻击不应重复召唤日冕光环");
+
+        helper.runAfterDelay(45, () -> {
+            level.setDayTime(originalTime);
+            helper.assertTrue(golem.isAlive() && golem.getHealth() <= golemBefore - 5.0F,
+                    "日冕光环应在 40 tick 时对范围内的目标造成 6 点伤害，实际血量=" + golem.getHealth());
+            helper.succeed();
+        });
+    }
+
     private NorthstarPlanetAddonGameTests() {
+    }
+
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void forgeHeartEnchantmentLevels(GameTestHelper helper) {
+        var lookup = helper.getLevel().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+        var protection = lookup.getOrThrow(Enchantments.PROTECTION);
+        var unbreaking = lookup.getOrThrow(Enchantments.UNBREAKING);
+        var helmet = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_HELMET.get());
+        var soul = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.FORGE_HEART_SOUL.get());
+        helmet.enchant(protection, 4);
+        var other = helmet.copy();
+        CosmicAlloySouls.setSoul(helmet, soul);
+        helper.assertTrue(helmet.getEnchantmentLevel(unbreaking) == 0, "炉心不能凭空增加附魔");
+        helmet.enchant(unbreaking, 3);
+        for (int i = 0; i < 2; i++) {
+            var levels = helmet.getAllEnchantments(lookup);
+            helper.assertTrue(helmet.getEnchantmentLevel(protection) == 8 && levels.getLevel(protection) == 8
+                    && levels.getLevel(unbreaking) == 6, "炉心应只翻倍一次，且单项与全量查询一致");
+        }
+        helper.assertTrue(other.getEnchantmentLevel(protection) == 4 && helmet.getTagEnchantments().getLevel(protection) == 4,
+                "炉心不能影响其他装备或改写原始附魔");
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, helmet);
+        var source = helper.getLevel().damageSources().generic();
+        var context = net.minecraft.world.item.Item.TooltipContext.of(helper.getLevel());
+        var flag = net.minecraft.world.item.TooltipFlag.NORMAL;
+        var lines = helmet.getTooltipLines(context, player, flag);
+        helper.assertTrue(lines.contains(Enchantment.getFullname(protection, 8))
+                && lines.contains(Enchantment.getFullname(unbreaking, 6))
+                && !lines.contains(Enchantment.getFullname(protection, 4)), "炉心提示应显示保护 VIII、耐久 VI");
+        helper.assertTrue(EnchantmentHelper.getDamageProtection(helper.getLevel(), player, source) == 8,
+                "穿戴后减伤计算应使用保护 VIII");
+        CosmicAlloySouls.removeSoul(helmet);
+        helper.assertTrue(helmet.getTooltipLines(context, player, flag).contains(Enchantment.getFullname(protection, 4))
+                && EnchantmentHelper.getDamageProtection(helper.getLevel(), player, source) == 4,
+                "取下炉心后提示和减伤应恢复为保护 IV");
+        helper.assertTrue(helmet.getEnchantmentLevel(protection) == 4 && helmet.getAllEnchantments(lookup).getLevel(unbreaking) == 3,
+                "取下炉心后必须恢复原等级");
+        CosmicAlloySouls.setSoul(helmet, soul);
+        helmet.enchant(unbreaking, 200);
+        helper.assertTrue(helmet.getEnchantmentLevel(unbreaking) == 255 && helmet.getAllEnchantments(lookup).getLevel(unbreaking) == 255,
+                "超高等级附魔应限制到 255");
+        helper.succeed();
     }
 }

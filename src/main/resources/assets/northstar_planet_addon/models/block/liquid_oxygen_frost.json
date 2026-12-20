@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:block/cube_all",
   "textures": {
-    "all": "minecraft:block/blue_ice"
+    "all": "northstar_planet_addon:block/liquid_oxygen_frost"
   }
 }

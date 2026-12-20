@@ -1,8 +1,8 @@
 {
   "parent": "minecraft:block/cube_bottom_top",
   "textures": {
-    "top": "minecraft:block/polished_blackstone",
-    "bottom": "minecraft:block/iron_block",
-    "side": "minecraft:block/iron_block"
+    "top": "northstar_planet_addon:block/tungsten_heater_off",
+    "bottom": "northstar_planet_addon:block/tungsten_heater_side",
+    "side": "northstar_planet_addon:block/tungsten_heater_side"
   }
 }

@@ -40,7 +40,8 @@ public final class MoltenCoreSoulEffect {
      * @return 是否真的召唤出了新的恶魔蛾
      */
     public static boolean trySummonAllyMoth(ServerLevel level, Player owner) {
-        if (countAllyMoths(level.getServer(), owner.getUUID()) >= MAX_ALIVE) {
+        if (!owner.isAlive() || owner.level() != level || owner.isSpectator()
+                || countAllyMoths(level.getServer(), owner.getUUID()) >= MAX_ALIVE) {
             return false;
         }
         DemonMothEntity moth = ModEntities.DEMON_MOTH.get().create(level);
@@ -55,7 +56,9 @@ public final class MoltenCoreSoulEffect {
         moth.moveTo(x, y, z, level.random.nextFloat() * 360.0F, 0.0F);
         moth.markAllySummoned(owner);
         moth.setPhantomSize(3);
-        level.addFreshEntity(moth);
+        if (!level.addFreshEntity(moth)) {
+            return false;
+        }
 
         // 与阿瑞斯 summonMoths 同款的召唤特效：光子传送柱 + 双色环
         VfxNetwork.plasmaPillar(level, x, owner.getY() + 0.05D, z,

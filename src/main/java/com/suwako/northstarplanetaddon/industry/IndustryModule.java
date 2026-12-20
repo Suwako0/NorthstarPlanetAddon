@@ -72,6 +72,9 @@ public final class IndustryModule {
         ModItems.ITEMS.register(modBus);
         ModBlockEntities.BLOCK_ENTITY_TYPES.register(modBus);
         ModEntities.ENTITY_TYPES.register(modBus);
+        modBus.addListener((net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent event) ->
+                event.put(ModEntities.SULFUR_CLONE.get(),
+                        com.suwako.northstarplanetaddon.industry.entity.SulfurCloneEntity.createAttributes().build()));
         ModMenus.MENUS.register(modBus);
         ModRecipes.RECIPE_TYPES.register(modBus);
         ModRecipes.RECIPE_SERIALIZER.register(modBus);

@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.industry.registry;
 
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
+import com.suwako.northstarplanetaddon.industry.entity.SulfurCloneEntity;
 import com.suwako.northstarplanetaddon.industry.entity.MessengerShieldEntity;
 import com.suwako.northstarplanetaddon.industry.orbital.OrbitalFlareEntity;
 import com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity;
@@ -107,6 +108,12 @@ public final class ModEntities {
                     .updateInterval(1)
                     .fireImmune()
                     .build("messenger_shield"));
+
+    public static final DeferredHolder<EntityType<?>, EntityType<SulfurCloneEntity>> SULFUR_CLONE =
+            ENTITY_TYPES.register("sulfur_clone", () -> EntityType.Builder
+                    .of(SulfurCloneEntity::new, MobCategory.MISC)
+                    .sized(.6F, 1.8F).eyeHeight(1.62F).clientTrackingRange(10).updateInterval(2)
+                    .noSave().noSummon().build("sulfur_clone"));
 
     private ModEntities() {
     }

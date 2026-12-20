@@ -124,8 +124,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
     // P2 反应釜涨潮
     private static final int P2_VENT_CD = 105;
     private static final int P2_VENT_WINDUP = 18;
-    private static final float P2_VENT_DAMAGE = 11.0F;
-    private static final double P2_VENT_REACH = 11.0D;
+    private static final double P2_VENT_REACH = AphroditeSkills.P2_VENT_REACH;
 
     private static final int P2_ORB_CD = 135;
     private static final int P2_ORB_WINDUP = 14;
@@ -147,7 +146,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
 
     private static final int P3_BARRAGE_CD = 125;
     private static final int P3_BARRAGE_WINDUP = 16;
-    private static final float P3_BARRAGE_DAMAGE = 8.0F;
 
     private static final int P3_WARP_CD = 150;
 
@@ -235,7 +233,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
     private final List<AcidPool> acidPools = new ArrayList<>();
 
     // P3 星芒散射弹幕
-    private final List<StarBolt> starBolts = new ArrayList<>();
+    private final AphroditeSkills skills = new AphroditeSkills();
 
     // 悬停绕行方向
     private int strafeDir = 1;
@@ -422,7 +420,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         if (this.level() instanceof ServerLevel serverLevel) {
             this.tickHomingOrbs(serverLevel);
             this.tickAcidPools(serverLevel);
-            this.tickStarBolts(serverLevel);
+            skills.tick(serverLevel, this, this::isValidCombatVictim);
         }
         if (this.getY() < this.level().getMinBuildHeight() + 2.0D) {
             this.setPos(this.getX(), this.level().getMinBuildHeight() + 6.0D, this.getZ());
@@ -1004,39 +1002,8 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             return;
         }
         Vec3 forward = this.lockedCastDir.lengthSqr() > 1.0E-4D ? this.lockedCastDir : this.horizontalLook();
-        double baseAngle = Math.atan2(forward.z, forward.x);
         double gy = this.findGroundY(this.getX(), this.getY(), this.getZ()) + 0.25D;
-        AABB area = this.getBoundingBox().inflate(P2_VENT_REACH);
-        List<LivingEntity> candidates = serverLevel.getEntitiesOfClass(LivingEntity.class, area,
-                this::isValidCombatVictim);
-
-        for (int i = 0; i < 3; i++) {
-            double ang = baseAngle + i * (Math.PI * 2.0D / 3.0D);
-            double dx = Math.cos(ang);
-            double dz = Math.sin(ang);
-            float yawDeg = (float) (Mth.atan2(-dx, dz) * Mth.RAD_TO_DEG);
-            VfxNetwork.acidWaveArc(serverLevel, this.getX(), gy, this.getZ(),
-                    yawDeg, (float) P2_VENT_REACH, 58.0F, 18,
-                    COLOR_SULFUR_CHARTREUSE, COLOR_TARNISHED_GOLD, 0.26F);
-            SkillFx.waveArc(serverLevel,
-                    TechParticleOptions.steam(COLOR_TOXIC_MIST, COLOR_SULFUR_CHARTREUSE, 0.68F, 1.55F, 20, -0.012F),
-                    this.getX(), gy + 0.9D, this.getZ(),
-                    P2_VENT_REACH, dx, dz, 54.0D, 9, 6);
-
-            for (LivingEntity victim : candidates) {
-                Vec3 rel = new Vec3(victim.getX() - this.getX(), 0.0D, victim.getZ() - this.getZ());
-                double dist = rel.length();
-                if (dist <= P2_VENT_REACH && dist > 1.0E-4D
-                        && (rel.x * dx + rel.z * dz) / dist >= 0.82D) {
-                    victim.hurt(ModDamageSources.acid(serverLevel, this), P2_VENT_DAMAGE);
-                    victim.addEffect(new MobEffectInstance(ModEffects.CORROSION, 180, 1));
-                }
-            }
-        }
-        serverLevel.playSound(null, this.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
-                SoundSource.HOSTILE, 2.5F, 0.65F);
-        serverLevel.playSound(null, this.blockPosition(), SoundEvents.LAVA_EXTINGUISH,
-                SoundSource.HOSTILE, 2.2F, 0.85F);
+        AphroditeSkills.vent(serverLevel, this, forward, gy, this::isValidCombatVictim);
     }
 
     /** 发射 2 枚追踪硫火球（纯服务端轨迹，绝不破坏方块）。 */
@@ -1212,57 +1179,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         Vec3 baseDir = this.lockedCastDir.lengthSqr() > 1.0E-4D
                 ? new Vec3(this.lockedCastDir.x, Mth.clamp(toTarget.y / Math.max(4.0D, toTarget.length()), -0.45D, 0.35D), this.lockedCastDir.z).normalize()
                 : (toTarget.lengthSqr() > 1.0E-4D ? toTarget.normalize() : this.getLookAngle());
-        for (int i = -3; i <= 3; i++) {
-            double ang = Math.toRadians(i * 12.0D);
-            double cos = Math.cos(ang);
-            double sin = Math.sin(ang);
-            Vec3 dir = new Vec3(
-                    baseDir.x * cos - baseDir.z * sin,
-                    baseDir.y * 0.85D,
-                    baseDir.x * sin + baseDir.z * cos).normalize();
-            this.starBolts.add(new StarBolt(origin, dir.scale(0.85D), 48));
-        }
-        VfxNetwork.forceParticles(serverLevel,
-                TechParticleOptions.star(COLOR_STAR_WHITE, COLOR_PHOSPHOROS_GOLD, 0.42F, 0.05F, 14, 0.0F),
-                origin.x, origin.y, origin.z, 18, 1.2D, 0.8D, 1.2D, 0.16D);
-        serverLevel.playSound(null, this.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
-                SoundSource.HOSTILE, 2.4F, 1.55F);
-    }
-
-    private void tickStarBolts(ServerLevel serverLevel) {
-        if (this.starBolts.isEmpty()) {
-            return;
-        }
-        Iterator<StarBolt> it = this.starBolts.iterator();
-        while (it.hasNext()) {
-            StarBolt bolt = it.next();
-            bolt.lifeTicks--;
-            bolt.pos = bolt.pos.add(bolt.vel);
-            if (bolt.lifeTicks % 2 == 0) {
-                VfxNetwork.forceParticles(serverLevel,
-                        TechParticleOptions.star(COLOR_STAR_WHITE, COLOR_PHOSPHOROS_CYAN, 0.36F, 0.06F, 12, 0.0F),
-                        bolt.pos.x, bolt.pos.y, bolt.pos.z, 3, 0.10D, 0.10D, 0.10D, 0.015D);
-                VfxNetwork.forceParticles(serverLevel,
-                        TechParticleOptions.glow(COLOR_PHOSPHOROS_GOLD, COLOR_PHOSPHOROS_CYAN, 0.22F, 0.04F, 8, 0.0F),
-                        bolt.pos.x, bolt.pos.y, bolt.pos.z, 1, 0.06D, 0.06D, 0.06D, 0.01D);
-            }
-            List<LivingEntity> hitTargets = serverLevel.getEntitiesOfClass(LivingEntity.class,
-                    new AABB(bolt.pos, bolt.pos).inflate(1.25D), this::isValidCombatVictim);
-            if (!hitTargets.isEmpty()) {
-                for (LivingEntity victim : hitTargets) {
-                    victim.hurt(serverLevel.damageSources().indirectMagic(this, this), P3_BARRAGE_DAMAGE);
-                }
-                VfxNetwork.forceParticles(serverLevel,
-                        TechParticleOptions.spark(COLOR_STAR_WHITE, COLOR_PHOSPHOROS_GOLD, 0.34F, 0.05F, 14, 0.01F),
-                        bolt.pos.x, bolt.pos.y, bolt.pos.z, 14, 0.35D, 0.35D, 0.35D, 0.16D);
-                it.remove();
-                continue;
-            }
-            BlockPos bp = BlockPos.containing(bolt.pos);
-            if (bolt.lifeTicks <= 0 || !serverLevel.getBlockState(bp).getCollisionShape(serverLevel, bp).isEmpty()) {
-                it.remove();
-            }
-        }
+        skills.barrage(serverLevel, this, origin, baseDir);
     }
 
     /** P3 短距跃迁拉距（启明星盘星门起止特效，安全校验无碰撞方块，绝不卡墙、绝不破方块）。 */
@@ -1373,7 +1290,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
         return super.debugLines() + " aphroditePhase=" + this.getPhase()
                 + " orbs=" + this.homingOrbs.size()
                 + " pools=" + this.acidPools.size()
-                + " bolts=" + this.starBolts.size();
+                + " bolts=" + skills.boltCount();
     }
 
     // ------------------------------------------------------------------ 轻量内部投射物/区域数据结构
@@ -1401,18 +1318,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             this.center = center;
             this.telegraphTicks = telegraphTicks;
             this.activeTicks = activeTicks;
-        }
-    }
-
-    private static final class StarBolt {
-        Vec3 pos;
-        final Vec3 vel;
-        int lifeTicks;
-
-        StarBolt(Vec3 pos, Vec3 vel, int lifeTicks) {
-            this.pos = pos;
-            this.vel = vel;
-            this.lifeTicks = lifeTicks;
         }
     }
 }

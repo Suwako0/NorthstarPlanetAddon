@@ -163,8 +163,8 @@ public final class SleepingMoonSoulEffect {
      *
      * <p>不伤召唤者本人、同队队友、召唤者的宠物与友方恶魔蛾；也不会波及无关的玩家或被动生物。</p>
      */
-    private static boolean isSoulAreaTarget(@Nullable Player caster, LivingEntity entity,
-                                            @Nullable LivingEntity primaryTarget) {
+    static boolean isSoulAreaTarget(@Nullable Player caster, LivingEntity entity,
+                                    @Nullable LivingEntity primaryTarget) {
         if (!entity.isAlive()) {
             return false;
         }

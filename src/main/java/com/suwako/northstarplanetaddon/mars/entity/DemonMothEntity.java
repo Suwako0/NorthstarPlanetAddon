@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon.mars.entity;
 
 import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
+import com.suwako.northstarplanetaddon.industry.entity.SulfurCloneEntity;
 import com.suwako.northstarplanetaddon.mars.registry.ModEffects;
 import com.suwako.northstarplanetaddon.mars.registry.ModItems;
 import com.suwako.northstarplanetaddon.moon.entity.MoonDeerEntity;
@@ -25,7 +26,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.SpawnGroupData;
-import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -362,6 +363,13 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
 
     @Override
     public void tick() {
+        if (this.allySummoned && !level().isClientSide) {
+            Player owner = getAllyOwner();
+            if (owner == null || !owner.isAlive() || owner.isSpectator()) {
+                discard();
+                return;
+            }
+        }
         super.tick();
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
@@ -529,25 +537,24 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
      * 主人本人、主人自己的宠物、其它友方恶魔蛾一律不是目标。
      */
     private boolean isValidAllyTarget(@Nullable LivingEntity target) {
-        if (target == null || target == this || !target.isAlive()) {
+        if (target == null || target == this || !target.isAlive() || target.level() != level()
+                || target instanceof SulfurCloneEntity || target.getUUID().equals(allyOwner)) {
             return false;
         }
         if (target instanceof DemonMothEntity other && other.allySummoned) {
             return false;
         }
         Player owner = this.getAllyOwner();
+        if (owner == null || owner.isAlliedTo(target) || target.isAlliedTo(owner)) return false;
         if (target instanceof Player player) {
             // 主人本人永远不是目标；只有正在攻击主人的其他玩家（PvP）才是
-            if (owner == null || player == owner) {
+            if (player.isCreative() || player.isSpectator() || !owner.canHarmPlayer(player)) {
                 return false;
             }
             return isAttackingOwner(player, owner);
         }
-        if (owner != null) {
-            // 主人自己的宠物不攻击
-            if (target instanceof TamableAnimal tame && owner.getUUID().equals(tame.getOwnerUUID())) {
-                return false;
-            }
+        if (target instanceof OwnableEntity pet && owner.getUUID().equals(pet.getOwnerUUID())) {
+            return false;
         }
         if (target instanceof Enemy || target instanceof AresEntity || target instanceof MoonDeerEntity) {
             return true;
@@ -619,8 +626,19 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
 
     // ------------------------------------------------------------------ v1.10：Boss 召唤物不掉落
 
+    /** 临时友军不随区块保存，避免重载后突破单人数量上限。 */
+    @Override
+    public boolean shouldBeSaved() {
+        return !allySummoned && super.shouldBeSaved();
+    }
+
     /** 存档标记键：由阿瑞斯召唤出来的个体。 */
     private static final String TAG_SUMMONED = "SummonedByAres";
+
+    @Override
+    public boolean saveAsPassenger(CompoundTag tag) {
+        return !allySummoned && super.saveAsPassenger(tag);
+    }
     /** 存档标记键：由玩家魂灵召唤出来的友方个体。 */
     private static final String TAG_ALLY_SUMMONED = "AllySummoned";
     private static final String TAG_ALLY_OWNER = "AllyOwner";
@@ -643,6 +661,7 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
      */
     public void markAllySummoned(Player owner) {
         this.allySummoned = true;
+        this.setPersistenceRequired();
         this.allyOwner = owner.getUUID();
         this.allyOwnerRef = owner;
         this.allyLifeTicks = ALLY_LIFETIME_TICKS;
@@ -715,6 +734,9 @@ public class DemonMothEntity extends Phantom implements GeoEntity {
         // 友军保护：野生的 / 阿瑞斯召唤的恶魔蛾绝不伤害阿瑞斯；
         // 玩家魂灵召唤的友方个体例外 —— 阿瑞斯是它的敌对目标。
         if (!this.allySummoned && target instanceof AresEntity) {
+            return false;
+        }
+        if (allySummoned && (!(target instanceof LivingEntity victim) || !isValidAllyTarget(victim))) {
             return false;
         }
         boolean hurt = super.doHurtTarget(target);

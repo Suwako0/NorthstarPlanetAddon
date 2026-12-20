@@ -3,7 +3,11 @@ package com.suwako.northstarplanetaddon.industry.item;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
 import com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls;
 import com.suwako.northstarplanetaddon.industry.menu.SoulSlotMenu;
+import com.suwako.northstarplanetaddon.industry.registry.ModItems;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.HolderLookup.RegistryLookup;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,6 +37,31 @@ import java.util.Locale;
  * 而且提示里只出现「秒」，不出现 tick。</p>
  */
 public class CosmicAlloyArmorItem extends ArmorItem {
+
+    // 仅修改 NeoForge 查询的生效等级。原始组件留给铁砧、砂轮和存档，避免重复翻倍。
+    private static int forgeHeartLevel(int level) {
+        return Math.min(level * 2, 255); // ItemEnchantments 的硬上限
+    }
+
+    @Override
+    public int getEnchantmentLevel(ItemStack stack, Holder<Enchantment> enchantment) {
+        int level = super.getEnchantmentLevel(stack, enchantment);
+        return level > 0 && CosmicAlloySouls.hasSoul(stack, ModItems.FORGE_HEART_SOUL.get())
+                ? forgeHeartLevel(level) : level;
+    }
+
+    @Override
+    public ItemEnchantments getAllEnchantments(ItemStack stack, RegistryLookup<Enchantment> lookup) {
+        var base = super.getAllEnchantments(stack, lookup);
+        if (base.isEmpty() || !CosmicAlloySouls.hasSoul(stack, ModItems.FORGE_HEART_SOUL.get())) {
+            return base;
+        }
+        var effective = new ItemEnchantments.Mutable(base);
+        for (var enchantment : base.keySet()) {
+            effective.set(enchantment, forgeHeartLevel(base.getLevel(enchantment)));
+        }
+        return effective.toImmutable();
+    }
 
     public CosmicAlloyArmorItem(Holder<ArmorMaterial> material, ArmorItem.Type type,
                                 Item.Properties properties) {
@@ -87,6 +116,13 @@ public class CosmicAlloyArmorItem extends ArmorItem {
             tooltip.add(Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.soul_slot",
                             soul.getHoverName())
                     .withStyle(ChatFormatting.GOLD));
+            if (soul.is(ModItems.SULFUR_FLAME_SOUL.get())) {
+                tooltip.add(Component.translatable(soul.getDescriptionId() + ".desc")
+                        .withStyle(ChatFormatting.YELLOW));
+            } else if (soul.is(ModItems.FORGE_HEART_SOUL.get())) {
+                tooltip.add(Component.translatable("tooltip.northstar_planet_addon.soul.effect.forge_heart")
+                        .withStyle(ChatFormatting.YELLOW));
+            }
         } else {
             tooltip.add(Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.soul_slot",
                             Component.translatable("tooltip.northstar_planet_addon.cosmic_alloy.soul_slot.empty"))
