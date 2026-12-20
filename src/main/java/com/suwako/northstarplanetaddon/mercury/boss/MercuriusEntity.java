@@ -89,6 +89,8 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
             RawAnimation.begin().then("throw_beacon", Animation.LoopType.PLAY_ONCE);
     private static final RawAnimation ANIM_COIL =
             RawAnimation.begin().then("coil", Animation.LoopType.PLAY_ONCE);
+    private static final RawAnimation ANIM_STAFF_STRIKE =
+            RawAnimation.begin().then("staff_strike", Animation.LoopType.PLAY_ONCE);
     private static final RawAnimation ANIM_STEAL =
             RawAnimation.begin().then("steal", Animation.LoopType.PLAY_ONCE);
     private static final RawAnimation ANIM_DEATH =
@@ -108,6 +110,7 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
     public static final int ACTION_BEACON = 4;
     public static final int ACTION_COIL = 5;
     public static final int ACTION_STEAL = 6;
+    public static final int ACTION_STAFF_STRIKE = 7;
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(MercuriusEntity.class, EntityDataSerializers.INT);
@@ -210,7 +213,7 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         // 单控制器：多控制器会按注册顺序叠在同一批骨骼上，表现为「只有手尖在动」
-        controllers.add(new AnimationController<>(this, "main", 3, this::mainController));
+        controllers.add(new AnimationController<>(this, "main", 2, this::mainController));
     }
 
     /** 优先级：死亡 &gt; 一次性动作 &gt; 跑 / 走 / 待机。 */
@@ -226,6 +229,7 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
             case ACTION_BEACON -> ANIM_BEACON;
             case ACTION_COIL -> ANIM_COIL;
             case ACTION_STEAL -> ANIM_STEAL;
+            case ACTION_STAFF_STRIKE -> ANIM_STAFF_STRIKE;
             default -> null;
         };
         if (action != null) {
@@ -234,11 +238,20 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
         }
         double speedSqr = this.getDeltaMovement().horizontalDistanceSqr();
         RawAnimation movement = speedSqr > 0.02D ? ANIM_RUN : (speedSqr > 4.0E-4D ? ANIM_WALK : ANIM_IDLE);
-        state.getController().setAnimationSpeed(1.0D).setAnimation(movement);
+        double pace = movement == ANIM_IDLE ? 1 : Math.clamp(0.75 + Math.sqrt(speedSqr) * 1.65, 0.8, 1.45);
+        state.getController().setAnimationSpeed(pace).setAnimation(movement);
         return PlayState.CONTINUE;
     }
 
     /** 触发一次性动作（只走服务端，实体数据自动同步到客户端）。 */
+    @Override
+    public boolean doHurtTarget(net.minecraft.world.entity.Entity target) {
+        if (!level().isClientSide && getAction() == ACTION_NONE) {
+            playAction(ACTION_STAFF_STRIKE, 12);
+        }
+        return super.doHurtTarget(target);
+    }
+
     private void playAction(int action, int ticks) {
         if (!this.level().isClientSide) {
             this.entityData.set(DATA_ACTION, action);
@@ -833,11 +846,15 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
         }
 
         @Override
+        protected void onWindup(LivingEntity target, int elapsed) {
+            if (elapsed == 1) this.mercurius.playAction(ACTION_BEACON, 26);
+        }
+
+        @Override
         protected void cast(LivingEntity target) {
             if (!(this.mercurius.level() instanceof ServerLevel server)) {
                 return;
             }
-            this.mercurius.playAction(ACTION_BEACON, 16);
             Vec3 eye = this.mercurius.getEyePosition();
             Vec3 aim = target.getEyePosition().subtract(eye);
             Vec3 flat = new Vec3(aim.x, 0.0D, aim.z);
@@ -893,7 +910,7 @@ public class MercuriusEntity extends MercuryBossEntity implements GeoEntity {
             }
             if (elapsed == 1) {
                 // 缠绕前摇 1.5 秒：杖举过头顶 → 砸地，地面展开半径 5 机械齿轮法阵预警
-                this.mercurius.playAction(ACTION_COIL, 30);
+                this.mercurius.playAction(ACTION_COIL, 42);
                 VfxNetwork.clockworkSigil(server,
                         this.mercurius.getX(), this.mercurius.getY() + 0.06D, this.mercurius.getZ(),
                         (float) RADIUS, 0.0F, 30, COLOR_BRASS_GOLD, COLOR_AETHER_CYAN);

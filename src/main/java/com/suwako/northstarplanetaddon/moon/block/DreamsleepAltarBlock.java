@@ -98,6 +98,7 @@ public class DreamsleepAltarBlock extends Block {
         }
 
         deer.moveTo(pos.getX() + 0.5D, pos.getY() + 1.0D, pos.getZ() + 0.5D, player.getYRot() + 180.0F, 0.0F);
+        deer.beginArrival(player);
         deer.setPersistenceRequired();
         serverLevel.addFreshEntity(deer);
         deer.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, player.position());

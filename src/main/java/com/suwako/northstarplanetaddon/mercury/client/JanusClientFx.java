@@ -143,7 +143,7 @@ public final class JanusClientFx {
 
         // 3. 招式动作专属骨骼粒子
         switch (action) {
-            case JanusEntity.ACTION_CORONA -> emitCoronaActionFx(level, rand, janus, chestPos, spearTip, baseRing);
+            case JanusEntity.ACTION_CORONA, JanusEntity.ACTION_STORM -> emitCoronaActionFx(level, rand, janus, chestPos, spearTip, baseRing);
             case JanusEntity.ACTION_METEOR -> emitMeteorActionFx(level, rand, janus, spearTip, haloPos);
             case JanusEntity.ACTION_FREEZE -> emitFreezeActionFx(level, rand, janus, chestPos, spearTip, baseRing);
             case JanusEntity.ACTION_ICE_SPIKE -> emitIceSpikeActionFx(level, rand, janus, spearTip, chestPos);

@@ -118,9 +118,9 @@ public final class MoonDeerClientFx {
         }
 
         BoneCache bones = CACHE.get(deer.getId());
-        Vec3 crownPos = bones != null && bones.crown != null ? bones.crown : base.add(0.0D, 3.1D, 0.0D);
-        Vec3 antlerL = bones != null && bones.antlerL != null ? bones.antlerL : crownPos.add(-0.65D, 0.45D, 0.0D);
-        Vec3 antlerR = bones != null && bones.antlerR != null ? bones.antlerR : crownPos.add(0.65D, 0.45D, 0.0D);
+        Vec3 crownPos = bones != null && bones.crown != null ? bones.crown : base.add(0.0D, 3.53D, 0.0D);
+        Vec3 antlerL = bones != null && bones.antlerL != null ? bones.antlerL : crownPos.add(-1.18D, 0.0D, 0.0D);
+        Vec3 antlerR = bones != null && bones.antlerR != null ? bones.antlerR : crownPos.add(1.18D, 0.0D, 0.0D);
         Vec3 runePos = bones != null && bones.rune != null ? bones.rune : base.add(0.0D, 1.55D, 0.0D);
 
         int phase = deer.getSyncedPhase(); // 0=新月, 1=上弦, 2=满月, 3=月蚀

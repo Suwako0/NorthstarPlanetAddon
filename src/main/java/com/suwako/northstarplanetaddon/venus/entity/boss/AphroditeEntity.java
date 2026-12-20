@@ -171,6 +171,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
     public static final int ACTION_HALO_BEAM = 8;
     public static final int ACTION_STAR_BARRAGE = 9;
 
+    private static final RawAnimation ANIM_DORMANT = RawAnimation.begin().thenLoop("dormant");
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation ANIM_FLOAT = RawAnimation.begin().thenLoop("float");
     private static final RawAnimation ANIM_RECOVERING = RawAnimation.begin().thenLoop("recovering");
@@ -317,12 +318,16 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 4, this::mainController));
+        controllers.add(new AnimationController<>(this, "main", 2, this::mainController));
     }
 
     private PlayState mainController(AnimationState<AphroditeEntity> state) {
         if (this.isDeadOrDying()) {
             state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_DEATH);
+            return PlayState.CONTINUE;
+        }
+        if (isDormant()) {
+            state.getController().setAnimationSpeed(1).setAnimation(ANIM_DORMANT);
             return PlayState.CONTINUE;
         }
         RawAnimation action = switch (this.entityData.get(DATA_ACTION)) {
@@ -351,7 +356,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
             return PlayState.CONTINUE;
         }
         boolean moving = this.getDeltaMovement().horizontalDistanceSqr() > 4.0E-4D
-                || orbital == OrbitalCycleState.COMBAT;
+                || state.isMoving();
         state.getController().setAnimationSpeed(this.getPhase() >= 3 ? 1.15D : 1.0D)
                 .setAnimation(moving ? ANIM_FLOAT : ANIM_IDLE);
         return PlayState.CONTINUE;
@@ -435,6 +440,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity {
 
     @Override
     protected void onEnterRecoveringState() {
+        this.playAction(ACTION_NONE, 0);
         this.cancelWindup();
         this.needleShotsLeft = 0;
         this.beamShotsLeft = 0;

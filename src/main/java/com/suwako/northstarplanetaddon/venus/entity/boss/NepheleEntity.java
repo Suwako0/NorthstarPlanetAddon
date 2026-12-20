@@ -114,6 +114,10 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
     };
 
     // ------------------------------------------------------------------ 动画
+    private static final RawAnimation ANIM_DORMANT = RawAnimation.begin().thenLoop("dormant");
+    private static final RawAnimation ANIM_VULNERABLE = RawAnimation.begin().thenLoop("vulnerable");
+    private static final RawAnimation ANIM_RECOVERING = RawAnimation.begin().thenLoop("recovering");
+    private static final RawAnimation ANIM_NOVA = RawAnimation.begin().then("nova", Animation.LoopType.PLAY_ONCE);
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation ANIM_FLY = RawAnimation.begin().thenLoop("fly");
     private static final RawAnimation ANIM_BOMB =
@@ -235,13 +239,17 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         // 单控制器（多控制器会抢骨骼，见 minecraft-geckolib-animation-delivery §3）
-        controllers.add(new AnimationController<>(this, "main", 4, this::mainController));
+        controllers.add(new AnimationController<>(this, "main", 2, this::mainController));
     }
 
     /** 优先级：死亡 > 一次性动作 > 阶段循环（P1 用 idle，P2 起用 fly）。 */
     private PlayState mainController(AnimationState<NepheleEntity> state) {
         if (this.isDeadOrDying()) {
             state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_DEATH);
+            return PlayState.CONTINUE;
+        }
+        if (isDormant()) {
+            state.getController().setAnimationSpeed(1).setAnimation(ANIM_DORMANT);
             return PlayState.CONTINUE;
         }
         RawAnimation action = switch (this.entityData.get(DATA_ACTION)) {
@@ -253,12 +261,18 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
             case ACTION_PLATE -> ANIM_PLATE;
             default -> null;
         };
+        if (getOrbitalCycleState() == OrbitalCycleState.RECOVERING) {
+            action = ANIM_RECOVERING;
+        } else if (getOrbitalCycleState() == OrbitalCycleState.VULNERABLE && action == null) {
+            action = ANIM_VULNERABLE;
+        }
+        if (getOrbitalCycleState() == OrbitalCycleState.NOVA_CAST) action = ANIM_NOVA;
         if (action != null) {
             state.getController().setAnimationSpeed(1.0D).setAnimation(action);
             return PlayState.CONTINUE;
         }
         state.getController().setAnimationSpeed(1.0D)
-                .setAnimation(this.getPhase() >= 2 ? ANIM_FLY : ANIM_IDLE);
+                .setAnimation(state.isMoving() || getDeltaMovement().horizontalDistanceSqr() > 0.001 ? ANIM_FLY : ANIM_IDLE);
         return PlayState.CONTINUE;
     }
 
@@ -442,7 +456,7 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         this.entityData.set(DATA_DIVING, false);
         this.windupTicks = 0;
         this.entityData.set(DATA_WINDUP, false);
-        this.playAction(ACTION_PHASE, 26);
+        this.playAction(ACTION_PLATE, 12);
     }
 
     @Override

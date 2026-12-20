@@ -49,6 +49,15 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.AnimationController;
+import software.bernie.geckolib.animation.AnimationState;
+import software.bernie.geckolib.animation.PlayState;
+import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -63,7 +72,74 @@ import java.util.UUID;
  * The fight is entirely entity/particle driven: no regeneration, shields, arena construction,
  * summoned pillars, safe zones or terrain-changing explosions are used.
  */
-public class MoonDeerEntity extends Animal {
+public class MoonDeerEntity extends Animal implements GeoEntity {
+
+    private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
+    private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
+    private static final RawAnimation WALK = RawAnimation.begin().thenLoop("walk");
+    private static final RawAnimation GALLOP = RawAnimation.begin().thenLoop("gallop");
+    private static final RawAnimation STAGGER = RawAnimation.begin().thenLoop("stagger");
+    private static final RawAnimation WEAKENED = RawAnimation.begin().thenLoop("weakened");
+    private static final RawAnimation CUT = RawAnimation.begin().then("antler_cut", Animation.LoopType.PLAY_ONCE);
+    private static final RawAnimation PHASE = hold("phase");
+    private static final RawAnimation DEATH = hold("death");
+
+    private static RawAnimation hold(String name) {
+        return RawAnimation.begin().then(name, Animation.LoopType.HOLD_ON_LAST_FRAME);
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return animationCache;
+    }
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        controllers.add(new DeerController(this));
+    }
+
+    private static final class DeerController extends AnimationController<MoonDeerEntity> {
+        private float partial;
+
+        DeerController(MoonDeerEntity deer) {
+            super(deer, "body", 2, deer::selectMotion);
+        }
+
+        @Override
+        protected PlayState handleAnimationState(AnimationState<MoonDeerEntity> state) {
+            partial = state.getPartialTick();
+            return super.handleAnimationState(state);
+        }
+
+        // Retain GeckoLib's transition clock, but sample running skills on server time.
+        // This also seeks straight to the landing on a short entrance or a late join.
+        @Override
+        protected double adjustTick(double tick) {
+            double local = super.adjustTick(tick);
+            NMACombatAnimation action = animatable.getCombatAnimation();
+            if (getAnimationState() == State.RUNNING && action != NMACombatAnimation.IDLE
+                    && getCurrentRawAnimation() == action.clip) {
+                return animatable.animationAge(partial);
+            }
+            return local;
+        }
+    }
+
+    private PlayState selectMotion(AnimationState<MoonDeerEntity> state) {
+        NMACombatAnimation action = getCombatAnimation();
+        RawAnimation motion;
+        if (isDeadOrDying()) motion = DEATH;
+        else if (action != NMACombatAnimation.IDLE) motion = action.clip;
+        else if (isStunned()) motion = STAGGER;
+        else if (isPhaseInvulnerable()) motion = PHASE;
+        else if (swinging || (state.isCurrentAnimation(CUT) && !state.getController().hasAnimationFinished())) motion = CUT;
+        else if (isWeakened()) motion = WEAKENED;
+        else if (state.isMoving()) motion = Math.abs(state.getLimbSwingAmount()) > 0.65F ? GALLOP : WALK;
+        else motion = IDLE;
+        state.getController().transitionLength(action == NMACombatAnimation.IDLE && motion != CUT ? 2 : 1);
+        state.getController().setAnimation(motion);
+        return PlayState.CONTINUE;
+    }
 
     private static final int PHASE_INVULNERABILITY_TICKS = 20;
     private static final int STUN_TICKS = 60;
@@ -78,9 +154,7 @@ public class MoonDeerEntity extends Animal {
 
     // ------------------------------------------------------------------ 技能时钟
     //
-    // 每个技能的"总时长"与"关键帧"都放在这里，并且是 public：客户端的 MoonDeerModel 直接拿这些
-    // 常量当动画除数，服务端则用它们决定何时结算伤害。两边共用同一份数字，身体语言就不可能再和
-    // 实际判定错位（以前的模型用的是 30/55/60/70 之类手写的除法，和技能真实时长对不上）。
+    // 服务端结算帧与 moon_deer.animation.json 共享 20 tick/s 的时间轴。
 
     /** 冲刺：0–20 蓄力，21–36 冲出。 */
     public static final int DASH_CHARGE_TICKS = 20;
@@ -166,6 +240,14 @@ public class MoonDeerEntity extends Animal {
     private Skill activeSkill = Skill.NONE;
     private Skill lastSkill = Skill.NONE;
     private int skillTicks;
+
+    private static final EntityDataAccessor<Long> ANIMATION_START =
+            SynchedEntityData.defineId(MoonDeerEntity.class, EntityDataSerializers.LONG);
+    public static final int RUN_TICKS = 60;
+    public static final int LAND_TICKS = 18;
+    private Arrival arrival;
+    private int arrivalTick;
+
     private int nextSkillTicks = 45;
     private int phaseInvulnerabilityTicks;
     private int stunnedTicks;
@@ -180,9 +262,118 @@ public class MoonDeerEntity extends Animal {
     @Nullable
     private UUID lastSkillTarget;
 
+    // A descending ribbon of moonlight. The final tangent points at the summoner.
+    record Arrival(Vec3 altar, Vec3 outward) {
+        Vec3 point(int tick) {
+            double t = Math.clamp(tick / (double) RUN_TICKS, 0, 1);
+            double u = t + 0.55 * t * t * (1 - t);
+            double side = 0.18 * Math.sin(2 * Math.PI * u) * Math.sin(Math.PI * u);
+            double height = (1 - u) * outward.length() * 0.26 + 1.6 * Math.sin(Math.PI * u);
+            return altar.add(outward.scale(1 - u)).add(-outward.z * side, height, outward.x * side);
+        }
+    }
+
+    public void beginArrival(Player player) {
+        Vec3 away = position().subtract(player.position()).multiply(1, 0, 1);
+        if (away.lengthSqr() < 0.01) away = Vec3.directionFromRotation(0, player.getYRot());
+        for (int distance : new int[]{36, 24, 14}) {
+            for (int degrees : new int[]{0, 35, -35, 75, -75, 180}) {
+                Arrival route = new Arrival(position(), away.normalize().scale(distance).yRot(degrees * Mth.DEG_TO_RAD));
+                if (!clearRoute(route)) continue;
+                arrival = route;
+                Vec3 start = route.point(0);
+                float yaw = arrivalYaw(route.point(1).subtract(start));
+                moveTo(start.x, start.y, start.z, yaw, 0);
+                yBodyRot = yHeadRot = yaw;
+                setCombatAnimation(NMACombatAnimation.ENTRANCE);
+                return;
+            }
+        }
+        // In a confined room only perform the landing flourish.
+        arrival = new Arrival(position(), Vec3.ZERO);
+        arrivalTick = RUN_TICKS;
+        setCombatAnimation(NMACombatAnimation.ENTRANCE);
+        entityData.set(ANIMATION_START, level().getGameTime() - RUN_TICKS);
+    }
+
+    private boolean clearRoute(Arrival route) {
+        // Loaded border chunks can render but never advance an entity outside simulation distance.
+        if (!(level() instanceof ServerLevel server)) return false;
+        Vec3 previous = route.point(0);
+        for (int i = 1; i <= RUN_TICKS; i++) {
+            Vec3 point = route.point(i);
+            if (!server.isPositionEntityTicking(BlockPos.containing(previous))
+                    || !clearStep(previous, point)) return false;
+            previous = point;
+        }
+        return true;
+    }
+
+    private boolean clearStep(Vec3 start, Vec3 end) {
+        var box = getBoundingBox().move(start.subtract(position())).expandTowards(end.subtract(start));
+        return box.maxY < level().getMaxBuildHeight() && level().getWorldBorder().isWithinBounds(box)
+                && level().hasChunksAt(BlockPos.containing(box.minX, box.minY, box.minZ),
+                                       BlockPos.containing(box.maxX, box.maxY, box.maxZ))
+                && level().noCollision(this, box);
+    }
+
+    private static float arrivalYaw(Vec3 delta) {
+        return (float) (Mth.atan2(-delta.x, delta.z) * Mth.RAD_TO_DEG);
+    }
+
+    private void tickArrival(ServerLevel server) {
+        getNavigation().stop();
+        setDeltaMovement(Vec3.ZERO);
+        fallDistance = 0;
+        if (++arrivalTick <= RUN_TICKS) {
+            Vec3 next = arrival.point(arrivalTick);
+            Vec3 delta = next.subtract(position());
+            if (!clearStep(position(), next)) {
+                // A block was placed across the route. Never teleport through it.
+                endArrival();
+                return;
+            }
+            setPos(next);
+            setYRot(arrivalYaw(delta));
+            yBodyRot = yHeadRot = getYRot();
+            if (arrivalTick % 2 == 0) {
+                VfxNetwork.forceParticles(server,
+                        TechParticleOptions.star(VFX_WHITE, VFX_PALE_BLUE, 0.26F, 0.04F, 18, 0.0F),
+                        getX(), getY() + 0.15, getZ(), 5, 0.55, 0.08, 0.55, 0.02);
+            }
+            if (arrivalTick % 5 == 0) playSound(SoundEvents.HORSE_GALLOP, 0.85F, 1.1F);
+        }
+        // The altar burns away on tick 40. Let the last downward stride settle on its base.
+        if (arrivalTick > RUN_TICKS + 5 && arrivalTick <= RUN_TICKS + 10
+                && arrival.outward.lengthSqr() > 0) {
+            move(net.minecraft.world.entity.MoverType.SELF, new Vec3(0, -0.2, 0));
+        }
+        if (arrivalTick == RUN_TICKS + 10) {
+            VfxNetwork.lunarSigil(server, getX(), getY() + 0.05, getZ(), 4.5F, 12F, 18, VFX_PALE_BLUE, VFX_WHITE);
+            playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 2F, 0.72F);
+        }
+        if (arrivalTick >= RUN_TICKS + LAND_TICKS) endArrival();
+    }
+
+    private void endArrival() {
+        arrival = null;
+        arrivalTick = 0;
+        setCombatAnimation(NMACombatAnimation.IDLE);
+    }
+
+    @Override
+    public boolean isNoGravity() {
+        return arrival != null || super.isNoGravity();
+    }
+
+    public float animationAge(float partialTick) {
+        return Math.max(0, level().getGameTime() - entityData.get(ANIMATION_START) + partialTick);
+    }
+
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(ANIMATION_START, 0L);
         builder.define(COMBAT_ANIMATION, (byte) NMACombatAnimation.IDLE.ordinal());
         builder.define(SYNCED_PHASE, (byte) Phase.NEW_MOON.ordinal());
         builder.define(SYNCED_STATE_FLAGS, (byte) 0);
@@ -202,6 +393,11 @@ public class MoonDeerEntity extends Animal {
         super.addAdditionalSaveData(tag);
         tag.putString("Phase", this.phase.name());
         tag.putBoolean("MeteorUsed", this.meteorUsed);
+        if (arrival != null) {
+            tag.putInt("ArrivalTick", arrivalTick);
+            tag.putDouble("ArrivalX", arrival.outward.x);
+            tag.putDouble("ArrivalZ", arrival.outward.z);
+        }
     }
 
     @Override
@@ -213,6 +409,14 @@ public class MoonDeerEntity extends Animal {
         // 重载后绝不继承"隐身"和"半个技能"：旧版在影袭途中存档会把 invisible 一起写进 NBT，
         // 读档后月鹿永久隐身、也永远走不到结算伤害那一帧。这里强制回到干净状态。
         this.clearTransientSkillState();
+        if (tag.contains("ArrivalTick")) {
+            arrivalTick = Mth.clamp(tag.getInt("ArrivalTick"), 0, RUN_TICKS + LAND_TICKS);
+            Vec3 outward = new Vec3(tag.getDouble("ArrivalX"), 0, tag.getDouble("ArrivalZ"));
+            Vec3 offset = new Arrival(Vec3.ZERO, outward).point(arrivalTick);
+            arrival = new Arrival(position().subtract(offset), outward);
+            setCombatAnimation(NMACombatAnimation.ENTRANCE);
+            entityData.set(ANIMATION_START, level().getGameTime() - arrivalTick);
+        }
     }
 
     /** 存档里的阶段名；缺失或无法识别时按当前血量重新推算，绝不因为旧存档而崩掉。 */
@@ -267,6 +471,8 @@ public class MoonDeerEntity extends Animal {
     }
 
     private void setCombatAnimation(NMACombatAnimation animation) {
+        if (getCombatAnimation() == animation) return;
+        entityData.set(ANIMATION_START, level().getGameTime());
         this.entityData.set(COMBAT_ANIMATION, (byte) animation.ordinal());
     }
 
@@ -300,8 +506,8 @@ public class MoonDeerEntity extends Animal {
                 new MoonDeerPart(this, "chest", 1.00F, 1.30F, 0.0D, 0.80D, 1.00D),
                 new MoonDeerPart(this, "neck", 0.95F, 1.10F, 0.0D, 0.95D, 1.80D),
                 new MoonDeerPart(this, "head", 1.00F, 1.20F, 0.0D, 1.40D, 2.25D),
-                new MoonDeerPart(this, "antler_left", 1.00F, 1.10F, -0.50D, 1.44D, 2.60D),
-                new MoonDeerPart(this, "antler_right", 1.00F, 1.10F, 0.50D, 1.44D, 2.60D),
+                new MoonDeerPart(this, "antler_left", 1.15F, 1.00F, -0.70D, 1.06D, 2.93D),
+                new MoonDeerPart(this, "antler_right", 1.15F, 1.00F, 0.70D, 1.06D, 2.93D),
                 new MoonDeerPart(this, "haunch", 1.00F, 1.30F, 0.0D, -0.55D, 1.00D),
                 new MoonDeerPart(this, "tail", 0.60F, 1.10F, 0.0D, -1.05D, 1.15D)
         };
@@ -393,7 +599,7 @@ public class MoonDeerEntity extends Animal {
     @Override
     public boolean hurt(DamageSource source, float amount) {
         // 处决类伤害（/kill → genericKill）穿透阶段无敌：否则过场无敌帧里 /kill @e 杀不掉它。
-        if (this.phaseInvulnerabilityTicks > 0 && !source.is(DamageTypes.GENERIC_KILL)) {
+        if ((arrival != null || this.phaseInvulnerabilityTicks > 0) && !source.is(DamageTypes.GENERIC_KILL)) {
             return false;
         }
         if (this.stunnedTicks > 0) {
@@ -448,7 +654,7 @@ public class MoonDeerEntity extends Animal {
     @Override
     public void tick() {
         super.tick();
-        this.tickParts();
+        if (arrival == null) this.tickParts();
         if (this.level().isClientSide()) {
             return;
         }
@@ -460,6 +666,11 @@ public class MoonDeerEntity extends Animal {
 
         this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
         this.updateBossBarName();
+        if (arrival != null) {
+            tickArrival((ServerLevel) level());
+            tickParts();
+            return;
+        }
         this.tickCooldowns();
 
         if (this.phaseInvulnerabilityTicks > 0) {
@@ -494,6 +705,7 @@ public class MoonDeerEntity extends Animal {
         }
         double distance = this.distanceTo(target);
         if (distance <= 3.5D && this.meleeCooldown == 0) {
+            this.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
             this.doHurtTarget(target);
             this.meleeCooldown = 20;
             if (this.level() instanceof ServerLevel serverLevel) {

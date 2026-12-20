@@ -2,7 +2,6 @@ package com.suwako.northstarplanetaddon.moon.client;
 
 import com.suwako.northstarplanetaddon.moon.MoonModule;
 import com.suwako.northstarplanetaddon.moon.client.animation.NMAAnimationResources;
-import com.suwako.northstarplanetaddon.moon.client.model.MoonDeerModel;
 import com.suwako.northstarplanetaddon.moon.client.model.MoonRabbitModel;
 import com.suwako.northstarplanetaddon.moon.client.model.MoonShellCrabModel;
 import com.suwako.northstarplanetaddon.moon.client.renderer.MoondustFireflyRenderer;
@@ -247,7 +246,6 @@ public final class NMAClient {
     public static void onRegisterLayerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
         event.registerLayerDefinition(MoonRabbitModel.LAYER_LOCATION, MoonRabbitModel::createBodyLayer);
         event.registerLayerDefinition(MoonShellCrabModel.LAYER_LOCATION, MoonShellCrabModel::createBodyLayer);
-        event.registerLayerDefinition(MoonDeerModel.LAYER_LOCATION, MoonDeerModel::createBodyLayer);
 
         // 告示牌 / 悬挂牌 / 船 / 箱子船的模型层不要在这里注册：LayerDefinitions.createRoots()
         // 本身就会遍历 WoodType.values() 和 Boat.Type.values()，给每个类型各 put 一次。

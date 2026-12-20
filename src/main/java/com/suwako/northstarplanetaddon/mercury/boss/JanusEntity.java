@@ -62,6 +62,10 @@ import java.util.List;
 public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
     // ------------------------------------------------------------------ 动画（GeckoLib）
+    private static final RawAnimation ANIM_GLIDE = RawAnimation.begin().thenLoop("glide");
+    private static final RawAnimation ANIM_NOCTURNE = RawAnimation.begin().thenLoop("nocturne");
+    private static final RawAnimation ANIM_EXPOSED = RawAnimation.begin().thenLoop("exposed");
+    private static final RawAnimation ANIM_STORM = RawAnimation.begin().then("solar_storm", Animation.LoopType.PLAY_ONCE);
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation ANIM_FORM_SWITCH =
             RawAnimation.begin().then("form_switch", Animation.LoopType.PLAY_ONCE);
@@ -95,6 +99,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
     public static final int ACTION_FREEZE = 4;
     public static final int ACTION_ICE_SPIKE = 5;
     public static final int ACTION_BLINK = 6;
+    public static final int ACTION_STORM = 7;
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(JanusEntity.class, EntityDataSerializers.INT);
@@ -167,7 +172,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 4, this::mainController));
+        controllers.add(new AnimationController<>(this, "main", 2, this::mainController));
     }
 
     /** 优先级：死亡 &gt; 一次性招式 &gt; 待机。雅努斯不走路，所以没有 walk / run。 */
@@ -183,10 +188,12 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             case ACTION_FREEZE -> ANIM_FREEZE;
             case ACTION_ICE_SPIKE -> ANIM_ICE_SPIKE;
             case ACTION_BLINK -> ANIM_BLINK;
+            case ACTION_STORM -> ANIM_STORM;
             default -> null;
         };
-        state.getController().setAnimationSpeed(1.0D)
-                .setAnimation(action != null ? action : ANIM_IDLE);
+        RawAnimation base = isExposedSynced() ? ANIM_EXPOSED
+                : state.isMoving() ? ANIM_GLIDE : isDayFormSynced() ? ANIM_IDLE : ANIM_NOCTURNE;
+        state.getController().setAnimationSpeed(1.0D).setAnimation(action != null ? action : base);
         return PlayState.CONTINUE;
     }
 
@@ -504,6 +511,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
         @Override
         protected void onWindup(LivingEntity target, int elapsed) {
+            if (elapsed == 1) this.janus.playAction(this.janus.isDayForm() ? ACTION_CORONA : ACTION_FREEZE, 32);
             if (!(this.janus.level() instanceof ServerLevel server)) {
                 return;
             }
@@ -534,7 +542,6 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
         protected void cast(LivingEntity target) {
             // 场是持续型技能，真正的结算在 onCastTick 里
             boolean day = this.janus.isDayForm();
-            this.janus.playAction(day ? ACTION_CORONA : ACTION_FREEZE, day ? 24 : 28);
             if (this.janus.level() instanceof ServerLevel server) {
                 if (day) {
                     VfxNetwork.shockwave(server, this.janus.getX(), this.janus.getY() + 0.10D, this.janus.getZ(),
@@ -649,6 +656,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
         @Override
         protected void onWindup(LivingEntity target, int elapsed) {
+            if (elapsed == 1) this.janus.playAction(this.janus.isDayForm() ? ACTION_METEOR : ACTION_ICE_SPIKE, windupTicks() + 12);
             if (!(this.janus.level() instanceof ServerLevel server)) {
                 return;
             }
@@ -707,8 +715,6 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             if (!(this.janus.level() instanceof ServerLevel server)) {
                 return;
             }
-            this.janus.playAction(this.janus.isDayForm() ? ACTION_METEOR : ACTION_ICE_SPIKE,
-                    this.janus.isDayForm() ? 32 : 18);
             if (this.janus.isDayForm()) {
                 for (Vec3 point : this.meteorTargets) {
                     SolarStormManager.dropMeteor(server, point.x, point.z);
@@ -890,6 +896,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
         @Override
         protected void onWindup(LivingEntity target, int elapsed) {
+            if (elapsed == 1) this.janus.playAction(ACTION_STORM, 52);
             if (!(this.janus.level() instanceof ServerLevel server)) {
                 return;
             }
@@ -912,7 +919,6 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
         @Override
         protected void cast(LivingEntity target) {
             if (this.janus.level() instanceof ServerLevel server) {
-                this.janus.playAction(ACTION_CORONA, 24);
                 SolarStormManager.start(server.getServer(), 240);
                 VfxNetwork.plasmaPillar(server, this.janus.getX(), this.janus.getY() + 0.05D, this.janus.getZ(),
                         2.5F, 32.0F, 36, COLOR_SOLAR_CORE, COLOR_SOLAR_FLAME, 0.85F);

@@ -1,5 +1,10 @@
 package com.suwako.northstarplanetaddon.moon.entity;
 
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.RawAnimation;
+
+import java.util.Locale;
+
 /**
  * Body language a client model plays for the Moon Deer, kept separate from the entity's private
  * combat {@code Skill} enum on purpose: the model only needs "what is the deer doing", so renaming,
@@ -24,7 +29,11 @@ public enum NMACombatAnimation {
     /** Crouched low, flattened into the dark. */
     SHADOW,
     /** Antlers lowered while lunar dust gathers around every marked player. */
-    MOON_DUST;
+    MOON_DUST,
+    ENTRANCE;
+
+    final RawAnimation clip = RawAnimation.begin().then(name().toLowerCase(Locale.ROOT),
+            Animation.LoopType.HOLD_ON_LAST_FRAME);
 
     private static final NMACombatAnimation[] VALUES = values();
 

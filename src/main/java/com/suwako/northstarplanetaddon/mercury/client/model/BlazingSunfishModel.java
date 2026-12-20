@@ -3,6 +3,8 @@ package com.suwako.northstarplanetaddon.mercury.client.model;
 import com.suwako.northstarplanetaddon.mercury.MercuryModule;
 import com.suwako.northstarplanetaddon.mercury.entity.BlazingSunfishEntity;
 import com.suwako.northstarplanetaddon.mercury.entity.SunfishAttackMode;
+import com.suwako.northstarplanetaddon.mercury.boss.BlazingSunfishKingEntity;
+import com.suwako.northstarplanetaddon.mercury.entity.SunfishCombatSettings;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
@@ -128,6 +130,10 @@ public class BlazingSunfishModel extends SkyfishModel<BlazingSunfishEntity> {
 
     @Override
     protected void applyAttackPose(BlazingSunfishEntity entity, float time, float pitch, SunfishAttackMode mode) {
+        if (entity instanceof BlazingSunfishKingEntity king) {
+            animateKing(king, time, mode);
+            return;
+        }
         super.applyAttackPose(entity, time, pitch, mode);
         if (mode == SunfishAttackMode.RAY) {
             // 射线蓄能：胸核爆亮长大，双鳍全部前张，头冠后压、长须外翻。
@@ -157,5 +163,58 @@ public class BlazingSunfishModel extends SkyfishModel<BlazingSunfishEntity> {
             this.barbelRight.xRot = 0.4F;
             this.crest.xRot = -0.25F;
         }
+    }
+
+    private void animateKing(BlazingSunfishKingEntity king, float time, SunfishAttackMode mode) {
+        float t = king.attackAge(time - king.tickCount);
+        float speed = Mth.clamp((float) king.getDeltaMovement().horizontalDistance() * 3, 0, 1);
+        float bank = Mth.clamp(Mth.wrapDegrees(king.yBodyRot - king.yBodyRotO) * 0.025F, -0.45F, 0.45F);
+        float beat = Mth.sin(time * 0.16F) * (0.12F + speed * 0.16F);
+        body.zRot += bank;
+        finLeft.zRot -= beat;
+        finRight.zRot += beat;
+        tail1.yRot += beat * 0.6F;
+        tail2.yRot += Mth.sin(time * 0.16F - 0.8F) * (0.12F + speed * 0.24F);
+        tail3.yRot += Mth.sin(time * 0.16F - 1.6F) * (0.2F + speed * 0.32F);
+        float scale = core.xScale;
+        if (mode == SunfishAttackMode.DIVE) {
+            float launch = t - SunfishCombatSettings.DIVE_WINDUP;
+            float drive = Mth.clamp(launch / 4, 0, 1);
+            float coil = Mth.clamp(t / SunfishCombatSettings.DIVE_WINDUP, 0, 1) * (1 - drive);
+            body.xRot = -0.52F * coil + 0.65F * drive;
+            neck1.xRot += 0.42F * coil;
+            tail1.xRot -= 0.64F * coil;
+            tail2.xRot -= 0.45F * coil;
+            tail3.xRot += 0.4F * drive * Mth.sin(launch * 0.65F);
+            finLeft.yRot = 0.96F * drive - 0.6F * coil;
+            finRight.yRot = -finLeft.yRot;
+            crest.xRot -= drive * 0.48F;
+            scale += 0.38F * coil - 0.17F * drive;
+        } else if (mode == SunfishAttackMode.RAY) {
+            float since = t - SunfishCombatSettings.RAY_WINDUP;
+            int interval = SunfishCombatSettings.RAY_INTERVAL;
+            float charge = Mth.clamp(t / SunfishCombatSettings.RAY_WINDUP, 0, 1)
+                    * (1 - Mth.clamp((since - interval * SunfishCombatSettings.RAY_SHOTS) / 6, 0, 1));
+            float recoil = since < interval ? 0 : Math.max(0, 1 - (since % interval) / 5);
+            body.xRot -= 0.22F * recoil;
+            neck1.xRot += 0.30F * charge;
+            neck2.xRot -= 0.24F * charge;
+            jaw.xRot += 0.26F * charge + 0.48F * recoil;
+            crest.xRot -= 0.32F * charge;
+            finRight.zRot += 0.64F * charge + 0.33F * recoil;
+            finLeft.zRot -= 0.64F * charge + 0.33F * recoil;
+            finRightTip.zRot += 0.4F * charge;
+            finLeftTip.zRot -= 0.4F * charge;
+            tail1.xRot += 0.24F * recoil;
+            scale += 0.52F * charge - 0.38F * recoil;
+        }
+        if (king.isExposed()) {
+            body.zRot += king.isRegenBlocked() ? 0.38F : Mth.sin(time * 2) * 0.09F;
+            head.xRot += 0.24F;
+            finRight.zRot -= 0.48F;
+            finLeft.zRot += 0.48F;
+            scale *= 0.68F;
+        }
+        core.xScale = core.yScale = core.zScale = scale;
     }
 }

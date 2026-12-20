@@ -89,8 +89,8 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
     public static final int ACTION_BACKHAND = 6;
     public static final int ACTION_PLATE_BREAK = 7;
 
-    /** 招式动画长度（tick，按 ACTION_* 下标）：与 {@code hephaestus.animation.json} 的 animation_length 对齐。 */
-    private static final int[] ACTION_ANIM_TICKS = {0, 20, 20, 26, 32, 44, 52, 16};
+    /** 前摇结束后剩余的收招时长（tick，按 ACTION_* 下标），前摇期间不递减。 */
+    private static final int[] RECOVERY_TICKS = {0, 12, 14, 16, 16, 20, 12, 16};
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(HephaestusEntity.class, EntityDataSerializers.INT);
@@ -111,6 +111,9 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
     private static final EntityDataAccessor<Boolean> DATA_WINDUP =
             SynchedEntityData.defineId(HephaestusEntity.class, EntityDataSerializers.BOOLEAN);
 
+    private static final RawAnimation ANIM_DORMANT = RawAnimation.begin().thenLoop("dormant");
+    private static final RawAnimation ANIM_VULNERABLE = RawAnimation.begin().thenLoop("vulnerable");
+    private static final RawAnimation ANIM_RECOVERING = RawAnimation.begin().thenLoop("recovering");
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation ANIM_IDLE_P2 = RawAnimation.begin().thenLoop("idle_p2");
     private static final RawAnimation ANIM_IDLE_P3 = RawAnimation.begin().thenLoop("idle_p3");
@@ -330,7 +333,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         // 只用一个控制器：两控制器（main + action）在 4.9.x 里会按注册顺序叠在同一批骨骼上，
         // 实测会出现「招式动画只推动了 idle 没动的骨头」（只有拳/脚动一下）的情况。
         // 单控制器 + 优先级分支，任何时刻只有一段动画在驱动骨骼。
-        controllers.add(new AnimationController<>(this, "main", 4, this::mainController));
+        controllers.add(new AnimationController<>(this, "main", 2, this::mainController));
     }
 
     @Override
@@ -352,6 +355,10 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_DEATH);
             return PlayState.CONTINUE;
         }
+        if (isDormant()) {
+            state.getController().setAnimationSpeed(1).setAnimation(ANIM_DORMANT);
+            return PlayState.CONTINUE;
+        }
         RawAnimation action = switch (this.getAction()) {
             case ACTION_PUNCH -> ANIM_PUNCH;
             case ACTION_BACKHAND -> ANIM_BACKHAND;
@@ -362,6 +369,11 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             case ACTION_PLATE_BREAK -> ANIM_PLATE_BREAK;
             default -> null;
         };
+        if (getOrbitalCycleState() == OrbitalCycleState.RECOVERING) {
+            action = ANIM_RECOVERING;
+        } else if (getOrbitalCycleState() == OrbitalCycleState.VULNERABLE && action == null) {
+            action = ANIM_VULNERABLE;
+        }
         if (action != null) {
             state.getController().setAnimationSpeed(1.0D).setAnimation(action);
             return PlayState.CONTINUE;
@@ -476,7 +488,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         this.entityData.set(DATA_WINDUP, false);
         this.haltDirectDrive();
         this.setAction(ACTION_PLATE_BREAK);
-        this.actionTicks = ACTION_ANIM_TICKS[ACTION_PLATE_BREAK];
+        this.actionTicks = RECOVERY_TICKS[ACTION_PLATE_BREAK];
     }
 
     @Override
@@ -676,7 +688,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                 ? (this.meleeLeft ? ACTION_BACKHAND : ACTION_PUNCH)
                 : move + 1;
         this.setAction(action);
-        this.actionTicks = ticks + ACTION_ANIM_TICKS[action];
+        this.actionTicks = RECOVERY_TICKS[action];
         if (this.level() instanceof ServerLevel serverLevel) {
             serverLevel.playSound(null, this.blockPosition(), SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE,
                     2.5F, this.windupMove == 3 ? 1.4F : 0.6F);
@@ -1294,7 +1306,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                 // （甲片会一直显示到死）。现在把所有新碎的板都处理完，动画只插播一次。
                 if (!animPlayed) {
                     this.setAction(ACTION_PLATE_BREAK);
-                    this.actionTicks = ACTION_ANIM_TICKS[ACTION_PLATE_BREAK];
+                    this.actionTicks = RECOVERY_TICKS[ACTION_PLATE_BREAK];
                     animPlayed = true;
                 }
             }

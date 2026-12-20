@@ -1,6 +1,12 @@
 package com.suwako.northstarplanetaddon;
 
 import com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls;
+import com.suwako.northstarplanetaddon.moon.entity.MoonDeerEntity;
+import com.suwako.northstarplanetaddon.moon.entity.NMACombatAnimation;
+import com.suwako.northstarplanetaddon.moon.registry.NMAEntityTypes;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -19,6 +25,60 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
  */
 @GameTestHolder(NorthstarPlanetAddon.MODID)
 public final class NorthstarPlanetAddonGameTests {
+
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 110, batch = "moon_arrival")
+    public static void moonDeerArrival(GameTestHelper helper) {
+        var level = helper.getLevel();
+        // GameTest puts the template one block above its structure block.
+        var altar = helper.absolutePos(new BlockPos(3, 2, 3));
+        helper.assertTrue(level.getBlockState(altar).is(
+                com.suwako.northstarplanetaddon.moon.registry.NMABlocks.DREAMSLEEP_ALTAR.get()), "Missing altar");
+        // GameTest surrounds its 7x3x7 template with barriers. Open only that artificial shell.
+        for (BlockPos pos : BlockPos.betweenClosed(altar.offset(-6, 0, -6), altar.offset(6, 8, 6))) {
+            if (level.getBlockState(pos).is(net.minecraft.world.level.block.Blocks.BARRIER)) {
+                level.removeBlock(pos, false);
+            }
+        }
+        // A GameTest has no real player providing a simulation radius outside the 7x7 structure.
+        var forced = new java.util.ArrayList<net.minecraft.world.level.ChunkPos>();
+        for (int z = 0; z <= 48; z += 16) {
+            for (int x = -16; x <= 16; x += 16) {
+                var chunk = new net.minecraft.world.level.ChunkPos(altar.offset(x, 0, z));
+                if (level.setChunkForced(chunk.x, chunk.z, true)) forced.add(chunk);
+            }
+        }
+        helper.runAfterDelay(6, () -> checkArrival(helper, altar));
+        helper.runAfterDelay(90, () -> {
+            for (var chunk : forced) level.setChunkForced(chunk.x, chunk.z, false);
+            helper.succeed();
+        });
+    }
+
+    private static void checkArrival(GameTestHelper helper, BlockPos altar) {
+        var level = helper.getLevel();
+        var landing = Vec3.atBottomCenterOf(altar.above());
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        player.setPos(landing.add(0, 0, -3));
+        var deer = NMAEntityTypes.MOON_DEER.get().create(level);
+        helper.assertTrue(deer != null, "Moon deer creation");
+        deer.setPos(landing);
+        deer.beginArrival(player);
+        helper.assertTrue(deer.distanceToSqr(landing) > 13 * 13, "Altar must allow a running entrance");
+        helper.assertTrue(level.addFreshEntity(deer), "Moon deer spawn");
+        helper.runAfterDelay(12, () -> {
+            helper.assertTrue(deer.getCombatAnimation() == NMACombatAnimation.ENTRANCE, "Entrance interrupted");
+            helper.assertFalse(deer.hurt(deer.damageSources().generic(), 4), "Entrance protection missing");
+        });
+        helper.runAfterDelay(40, () -> level.destroyBlock(altar, false));
+        helper.runAfterDelay(MoonDeerEntity.RUN_TICKS + 3, () -> {
+            helper.assertTrue(deer.distanceToSqr(landing) < 0.3, "Missed altar: " + deer.position());
+        });
+        helper.runAfterDelay(MoonDeerEntity.RUN_TICKS + MoonDeerEntity.LAND_TICKS + 3, () -> {
+            helper.assertTrue(deer.getCombatAnimation() == NMACombatAnimation.IDLE, "Entrance did not finish");
+            helper.assertTrue(deer.hurt(deer.damageSources().generic(), 4), "Entrance protection stuck");
+            deer.discard();
+        });
+    }
 
     /** 模板名不带命名空间，@GameTestHolder 会自动加前缀。 */
     @GameTest(template = "dreamsleep_alter")

@@ -76,6 +76,19 @@ public class BlazingSunfishKingEntity extends BlazingSunfishEntity {
     private static final EntityDataAccessor<Integer> DATA_REGEN_BLOCKED =
             SynchedEntityData.defineId(BlazingSunfishKingEntity.class, EntityDataSerializers.INT);
 
+    private static final EntityDataAccessor<Long> ATTACK_START =
+            SynchedEntityData.defineId(BlazingSunfishKingEntity.class, EntityDataSerializers.LONG);
+
+    @Override
+    public void setAttackMode(com.suwako.northstarplanetaddon.mercury.entity.SunfishAttackMode mode) {
+        if (mode != getAttackMode()) entityData.set(ATTACK_START, level().getGameTime());
+        super.setAttackMode(mode);
+    }
+
+    public float attackAge(float partialTick) {
+        return Math.max(0, level().getGameTime() - entityData.get(ATTACK_START) + partialTick + 1);
+    }
+
     private int exposedTicks;
     private int regenBlockedTicks;
     /** 连续多少 tick 没有目标：到 {@link #DESPAWN_AFTER_IDLE_TICKS} 就消失。 */
@@ -107,6 +120,7 @@ public class BlazingSunfishKingEntity extends BlazingSunfishEntity {
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
+        builder.define(ATTACK_START, 0L);
         builder.define(DATA_EXPOSED, 0);
         builder.define(DATA_REGEN_BLOCKED, 0);
     }
@@ -235,15 +249,15 @@ public class BlazingSunfishKingEntity extends BlazingSunfishEntity {
     }
 
     public boolean isExposed() {
-        return this.exposedTicks > 0;
+        return getExposedTicks() > 0;
     }
 
     public int getExposedTicks() {
-        return this.exposedTicks;
+        return level().isClientSide ? entityData.get(DATA_EXPOSED) : exposedTicks;
     }
 
     public boolean isRegenBlocked() {
-        return this.regenBlockedTicks > 0;
+        return (level().isClientSide ? entityData.get(DATA_REGEN_BLOCKED) : regenBlockedTicks) > 0;
     }
 
     // ================================================================== 伤害

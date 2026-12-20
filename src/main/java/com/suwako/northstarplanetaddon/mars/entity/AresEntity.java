@@ -206,6 +206,8 @@ public class AresEntity extends IronGolem implements GeoEntity {
     /** 岩浆拳蓄力前摇动作（客户端据此在机械右拳聚集充能粒子）。 */
     public static final byte ACTION_MELEE_WINDUP = 8;
 
+    private static final RawAnimation ANIM_VULNERABLE = RawAnimation.begin().thenLoop("vulnerable");
+    private static final RawAnimation ANIM_DEATH = RawAnimation.begin().then("death", Animation.LoopType.HOLD_ON_LAST_FRAME);
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
     private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("walk");
     private static final RawAnimation ANIM_MELEE_WINDUP =
@@ -558,7 +560,7 @@ public class AresEntity extends IronGolem implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 6, this::mainController));
+        controllers.add(new AnimationController<>(this, "main", 2, this::mainController));
         controllers.add(new AnimationController<>(this, "action", 0, this::actionController));
     }
 
@@ -573,7 +575,11 @@ public class AresEntity extends IronGolem implements GeoEntity {
     }
 
     private PlayState mainController(AnimationState<AresEntity> state) {
-        if (this.getPhase() == 3) {
+        if (isDeadOrDying()) {
+            state.getController().setAnimationSpeed(1).setAnimation(ANIM_DEATH);
+        } else if (isVulnerable()) {
+            state.getController().setAnimationSpeed(1).setAnimation(ANIM_VULNERABLE);
+        } else if (this.getPhase() == 3) {
             if (this.getCountdown() > 0 && this.getCountdown() <= 10) {
                 state.getController().setAnimationSpeed(2.0D).setAnimation(ANIM_SELF_DESTRUCT);
             } else {
@@ -582,7 +588,7 @@ public class AresEntity extends IronGolem implements GeoEntity {
         } else if (this.isHovering()) {
             state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_STORM);
         } else if (state.isMoving() && Math.abs(state.getLimbSwingAmount()) > 0.05F) {
-            double speed = 0.6D + Math.min(1.4D, Math.abs(state.getLimbSwingAmount()) * 2.0D);
+            double speed = 0.78D + Math.min(0.48D, Math.abs(state.getLimbSwingAmount()));
             state.getController().setAnimationSpeed(speed).setAnimation(ANIM_WALK);
         } else {
             state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_IDLE);
@@ -591,6 +597,7 @@ public class AresEntity extends IronGolem implements GeoEntity {
     }
 
     private PlayState actionController(AnimationState<AresEntity> state) {
+        if (isDeadOrDying()) return PlayState.STOP;
         byte action = this.getAction();
         if (action == ACTION_MELEE_WINDUP) {
             state.getController().setAnimation(ANIM_MELEE_WINDUP);
