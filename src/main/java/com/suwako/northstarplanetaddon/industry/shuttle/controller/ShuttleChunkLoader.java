@@ -1,14 +1,23 @@
 package com.suwako.northstarplanetaddon.industry.shuttle.controller;
 
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
+import com.suwako.northstarplanetaddon.industry.IndustryModule;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteSavedData;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.TicketType;
+import net.minecraft.world.level.ChunkPos;
 import net.neoforged.neoforge.common.world.chunk.RegisterTicketControllersEvent;
 import net.neoforged.neoforge.common.world.chunk.TicketController;
+import net.neoforged.neoforge.common.world.chunk.TicketHelper;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * 自动航线用的区块强加载票据（NeoForge {@link TicketController}）。
@@ -24,13 +33,15 @@ import org.jetbrains.annotations.Nullable;
  *   <li><b>owner</b> 取航线控制器方块的坐标 —— 于是每条航线维护自己的强加载集合，
  *       互不影响，释放时也只释放自己的那一份；</li>
  *   <li>票据随存档持久化（{@code ForcedChunksSavedData#getBlockForcedChunks}），
- *       服务器重启后自动恢复。</li>
+ *       服务器重启后自动恢复，并在世界加载时通过回调清理历史残留的孤立票据。</li>
  * </ul>
  *
- * <p>owner 之所以必须是「航线控制器坐标」而不是端点坐标：{@link TicketController#forceChunk}
- * 的 owner 参与票据键的相等比较，释放时必须用<b>同一个</b> owner 才能找到并移除票据。
- * 控制器坐标在航线生命周期内是稳定的（{@code ShuttleRouteData#controllerPos}），
- * 而端点可以被玩家改绑。</p>
+ * <p>同时提供 {@link #ensurePortalDestinationReady(ServerLevel, BlockPos, boolean)}：
+ * Northstar 在 {@code RocketContraptionEntity#tickContraption} 跨维度传送时传入
+ * {@code DimensionTransition.DO_NOTHING}（不挂原版传送门区块票据），无人火箭如果落进一个
+ * 尚未晋升到 {@code ENTITY_TICKING} 的区块，就会被塞进 {@code Visibility.HIDDEN} 的段里，
+ * 既不 tick 降落也不被 {@code getEntity(uuid)} 查到，表现为“两头都找不见火箭”。
+ * 挂上原版 {@link TicketType#PORTAL} 票据并同步推进目标维度的区块状态即可彻底规避。</p>
  */
 public final class ShuttleChunkLoader {
 
@@ -39,10 +50,10 @@ public final class ShuttleChunkLoader {
             ResourceLocation.fromNamespaceAndPath(NorthstarPlanetAddon.MODID, "shuttle");
 
     /**
-     * 没有校验回调：票据的生命周期完全由状态机管理（启用时加、关闭/拆除时释放），
-     * 因此不需要在载入存档时再筛一次。
+     * 世界加载时校验残留票据：如果某条历史航线已被删除（或早期版本因改绑/拆接口泄漏了票据），
+     * 这里在恢复持久化区块时自动回收。
      */
-    private static final TicketController CONTROLLER = new TicketController(CONTROLLER_ID);
+    private static final TicketController CONTROLLER = new TicketController(CONTROLLER_ID, ShuttleChunkLoader::validateTickets);
 
     private ShuttleChunkLoader() {
     }
@@ -52,12 +63,33 @@ public final class ShuttleChunkLoader {
         event.register(CONTROLLER);
     }
 
+    private static void validateTickets(ServerLevel level, TicketHelper helper) {
+        MinecraftServer server = level.getServer();
+        ShuttleRouteSavedData data = ShuttleRouteSavedData.get(server);
+        Set<BlockPos> activeOwners = new HashSet<>();
+        for (ShuttleRouteData route : data.routes()) {
+            GlobalPos controller = route.controllerPos();
+            if (controller != null && (route.enabled() || route.state().inFlightLike())) {
+                activeOwners.add(controller.pos());
+            }
+        }
+        int removed = 0;
+        for (BlockPos owner : helper.getBlockTickets().keySet()) {
+            if (!activeOwners.contains(owner)) {
+                helper.removeAllTickets(owner);
+                removed++;
+            }
+        }
+        if (removed > 0) {
+            IndustryModule.LOGGER.info("[industry] 维度 {} 载入时回收了 {} 组不再活跃的自动航线强加载票据",
+                    level.dimension().location(), removed);
+        }
+    }
+
     /**
      * 强制 / 释放某个端点周围 {@code (2 × radiusChunks + 1)²} 个区块。
      *
-     * @param radiusChunks 半径（区块）。{@code 0} 表示<b>只加载 1×1</b>（端点自己那一块）——
-     *                     旧实现写的是 {@code radiusChunks <= 0 → return}，于是配置成 0
-     *                     反而一个区块都不加载，端点永远不 tick。
+     * @param radiusChunks 半径（区块）。{@code 0} 表示<b>只加载 1×1</b>（端点自己那一块）
      * @param ownerPos     票据 owner（航线控制器坐标）
      * @return 实际改变状态的区块数（用于日志/诊断）
      */
@@ -100,5 +132,35 @@ public final class ShuttleChunkLoader {
         }
         return CONTROLLER.forceChunk(level, ownerPos,
                 pos.pos().getX() >> 4, pos.pos().getZ() >> 4, forced, true);
+    }
+
+    /**
+     * 用原版 {@link TicketType#PORTAL} 票据（300 tick 自动过期，不会永久泄漏）临时保住某个坐标周围 5×5 区块为
+     * {@code ENTITY_TICKING}，并重置该维度的空置计时器。
+     *
+     * <p>专门用于两处关键时机：</p>
+     * <ul>
+     *   <li>火箭跨维度传送前（{@code EntityTravelToDimensionEvent}）：补偿 Northstar 的
+     *       {@code DimensionTransition.DO_NOTHING}，保证 {@code addDuringTeleport} 时目标区块已经处于
+     *       {@code Visibility.TICKING}；</li>
+     *   <li>火箭起飞/飞行期间：就算火箭停在检测半径边缘（跨出接口所在区块），也能保证火箭自身所在区块持续 tick。</li>
+     * </ul>
+     *
+     * @param flushDistanceUpdates 是否立刻推进目标维度的区块距离表（仅在目标维度 != 当前正在 tick 的维度时传 true）
+     */
+    public static void ensurePortalDestinationReady(@Nullable ServerLevel level, @Nullable BlockPos pos,
+                                                    boolean flushDistanceUpdates) {
+        if (level == null || pos == null) {
+            return;
+        }
+        ChunkPos chunkPos = new ChunkPos(pos);
+        // 与原版 Entity#placePortalTicket 完全一致：radius=3（5×5 区块，中心及周围为 ENTITY_TICKING），300 tick 后自动过期。
+        level.getChunkSource().addRegionTicket(TicketType.PORTAL, chunkPos, 3, pos);
+        level.resetEmptyTime();
+        // 同步确保中心区块已加载到 FULL，并在需要时刷新 DistanceManager 以晋升至 ENTITY_TICKING。
+        level.getChunk(chunkPos.x, chunkPos.z);
+        if (flushDistanceUpdates && !level.isPositionEntityTicking(pos)) {
+            level.getChunkSource().tick(() -> false, false);
+        }
     }
 }

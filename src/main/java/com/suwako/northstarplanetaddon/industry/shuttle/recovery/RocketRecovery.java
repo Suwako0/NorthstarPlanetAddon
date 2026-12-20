@@ -2,6 +2,7 @@ package com.suwako.northstarplanetaddon.industry.shuttle.recovery;
 
 import com.lightning.northstar.contraption.rocket.RocketContraptionEntity;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
+import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleTickHandler;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleEndpointSide;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleError;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
@@ -142,14 +143,23 @@ public final class RocketRecovery {
         }
 
         rocket.setUUID(UUID.randomUUID());
+        // 无论快照是不是在飞行中手动拍的，恢复到始发站停机坪时一律重置回地面 WAITING 态。
+        NorthstarRocketAdapter.resetFlightState(rocket);
         level.addFreshEntity(rocket);
 
         ShuttleRouteSavedData data = ShuttleRouteSavedData.get(server);
         route.setRocketIdentity(rocket.getUUID());
+        GlobalPos home = route.endpoint(ShuttleEndpointSide.A);
+        if (home != null && home.dimension().equals(level.dimension())) {
+            route.setCurrentEndpoint(ShuttleEndpointSide.A);
+            route.setNextEndpoint(ShuttleEndpointSide.B);
+        }
         route.setError(ShuttleError.NONE);
-        route.setState(ShuttleState.WAITING_FOR_DOCK);
+        route.setState(route.enabled() ? ShuttleState.WAITING_FOR_DOCK : ShuttleState.DISABLED);
         route.setLaunchRequestPending(false);
         route.setStopAfterReturn(false);
+        route.resetRuntimeState();
+        ShuttleTickHandler.runtimeOf(route.routeId()).reset();
         data.markDirty();
 
         IndustryModule.LOGGER.warn("[industry] 航线 {} 已从快照恢复火箭 {}（{}，{} 个方块 → {} @ {}）",

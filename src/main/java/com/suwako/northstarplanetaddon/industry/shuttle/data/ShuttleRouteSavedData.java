@@ -110,6 +110,23 @@ public final class ShuttleRouteSavedData extends SavedData {
         return null;
     }
 
+    /** 检查某艘火箭是否已经被「其它」航线绑定（一艘火箭同时只能服务一条航线）。 */
+    @Nullable
+    public ShuttleRouteData ownerOfRocket(@Nullable UUID rocketId, @Nullable UUID excludeRouteId) {
+        if (rocketId == null) {
+            return null;
+        }
+        for (ShuttleRouteData route : routes.values()) {
+            if (excludeRouteId != null && excludeRouteId.equals(route.routeId())) {
+                continue;
+            }
+            if (rocketId.equals(route.rocketIdentity())) {
+                return route;
+            }
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------------ 修改
 
     public ShuttleRouteData create(GlobalPos controllerPos, int dwellTicks, int reservePercent) {

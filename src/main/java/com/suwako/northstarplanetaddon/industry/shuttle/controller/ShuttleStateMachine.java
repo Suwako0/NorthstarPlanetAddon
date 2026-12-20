@@ -8,6 +8,7 @@ import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEn
 import com.suwako.northstarplanetaddon.industry.blockentity.RocketLoadingPlatformBlockEntity;
 import com.suwako.northstarplanetaddon.industry.config.IndustryConfig;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.RefuelingDockRegistry;
+import com.suwako.northstarplanetaddon.industry.shuttle.data.RocketLoadingPlatformRegistry;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleEndpointSide;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleError;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
@@ -64,6 +65,11 @@ public final class ShuttleStateMachine {
             return;
         }
 
+        // 若某端接口在飞行途中被拆掉（登记表已注销），等火箭落地后（非飞行态）先释放该端强加载票据再清空端点。
+        if (!route.state().inFlightLike()) {
+            pruneRemovedEndpoints(server, data, route);
+        }
+
         boolean scanning = runtime.tickCounter++ % IndustryConfig.detectionIntervalTicks() == 0;
 
         // 端点区块加载/释放：只在“启用中或飞行中”保持加载，其余情况释放，避免长期占用。
@@ -82,8 +88,13 @@ public final class ShuttleStateMachine {
                 tickIdleRefuel(server, data, route, runtime, scanning, gameTime);
                 return;
             }
-            // 已在飞行：玩家关闭自动往返不强制中断飞行，只继续观察，安全停靠后循环自然停止。
-            tickInFlight(server, data, route, runtime, scanning);
+            // 已在飞行/发射倒计时：玩家关闭自动往返或拆除控制器/接口时不强制中断飞行，
+            // 继续按当前状态观察，安全落地后循环自然停止。
+            if (route.state() == ShuttleState.LAUNCH_REQUESTED) {
+                tickLaunchRequested(server, data, route, runtime, gameTime);
+            } else {
+                tickInFlight(server, data, route, runtime, scanning);
+            }
             return;
         }
 
@@ -162,11 +173,27 @@ public final class ShuttleStateMachine {
                 ? NorthstarRocketAdapter.findByUuid(server, runtime.rocketId)
                 : null;
 
+        // 若缓存的火箭已经不在本端检测盒内：先检查它是否实际停在了另一端（玩家手动飞过去等情况），
+        // 避免缓存的 rocketId 一直挡住下方的自愈逻辑。
+        if (rocket != null && !NorthstarRocketAdapter.isWithinDockBox(rocket, dockPos, radius)) {
+            if (rocket.getUUID().equals(route.rocketIdentity())
+                    && trySwitchToOppositeEndpoint(data, route, runtime, side, radius, rocket)) {
+                return;
+            }
+            runtime.rocketId = null;
+            rocket = null;
+        }
+
         if (rocket == null && scanning) {
             List<RocketContraptionEntity> candidates =
                     NorthstarRocketAdapter.findLandedNear(dockLevel, dockPos.pos(), radius);
             rocket = pick(candidates, route.rocketIdentity());
             if (rocket == null && !candidates.isEmpty() && route.rocketIdentity() != null) {
+                // 先确认绑定火箭是不是其实停在另一端；只有它不在另一端时才判定本端停了错误的火箭。
+                RocketContraptionEntity bound = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
+                if (bound != null && trySwitchToOppositeEndpoint(data, route, runtime, side, radius, bound)) {
+                    return;
+                }
                 manualFail(route, data, ShuttleError.ROCKET_IDENTITY_MISMATCH,
                         "landed rocket is not the bound one");
                 return;
@@ -179,17 +206,7 @@ public final class ShuttleStateMachine {
             // 或者飞行中点了重试），把当前端点翻过来，下一 tick 从那一端继续。
             if (scanning && route.rocketIdentity() != null) {
                 RocketContraptionEntity bound = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
-                ShuttleEndpointSide other = side.opposite();
-                GlobalPos otherEndpoint = route.endpoint(other);
-                if (bound != null && NorthstarRocketAdapter.isLanded(bound)
-                        && otherEndpoint != null
-                        && NorthstarRocketAdapter.isWithinDockBox(bound, otherEndpoint, radius)) {
-                    route.setCurrentEndpoint(other);
-                    route.setNextEndpoint(side);
-                    runtime.rocketId = bound.getUUID();
-                    data.markDirty();
-                    IndustryModule.LOGGER.info("[industry] 航线 {} 的火箭实际停在端点 {}，自动切换当前端点",
-                            route.routeId(), other);
+                if (bound != null && trySwitchToOppositeEndpoint(data, route, runtime, side, radius, bound)) {
                     return;
                 }
             }
@@ -371,8 +388,7 @@ public final class ShuttleStateMachine {
         int moved = RefuelingService.transfer(dock, rocket.getContraption(), fuel, missing,
                 IndustryConfig.transferRateMbPerTick());
         if (moved > 0) {
-            runtime.currentMb += moved;
-            if (runtime.currentMb >= runtime.targetMb) {
+            if (recordRefuelProgressAndShouldBeginDwell(runtime, moved)) {
                 beginDwell(route, data, runtime);
             }
             return;
@@ -386,6 +402,43 @@ public final class ShuttleStateMachine {
         } else {
             autoFail(route, data, ShuttleError.REFUEL_TRANSFER_FAILED);
         }
+    }
+
+    /**
+     * 记录单 tick 注油进展，并返回「是否已同时满足燃料达标与装卸就绪、可以进入停靠倒计时」。
+     *
+     * <p>包级可见供单元测试直接验证：注满燃料时必须更新 {@code runtime.satisfied = true}，
+     * 但在绑定了装卸平台且装卸未完成时绝不能提前跳进 {@code WAITING_FOR_DEPARTURE}。</p>
+     */
+    static boolean recordRefuelProgressAndShouldBeginDwell(ShuttleRuntime runtime, int moved) {
+        if (moved <= 0) {
+            return false;
+        }
+        runtime.currentMb += moved;
+        if (runtime.currentMb >= runtime.targetMb) {
+            runtime.satisfied = true;
+            return loadingReady(runtime);
+        }
+        return false;
+    }
+
+    /**
+     * 服务器在 {@code LAUNCH_REQUESTED} 阶段重启后，内存态 {@code launchTick} 为 {@link Long#MIN_VALUE}；
+     * 补记为当前 {@code gameTime} 并返回已等待时长，保证超时判定在重启后依然有效。
+     */
+    static long elapsedSinceLaunchRequest(ShuttleRuntime runtime, long gameTime) {
+        if (runtime.launchTick == Long.MIN_VALUE) {
+            runtime.launchTick = gameTime;
+        }
+        return gameTime - runtime.launchTick;
+    }
+
+    static boolean isLaunchGraceExpired(ShuttleRuntime runtime, long gameTime) {
+        return elapsedSinceLaunchRequest(runtime, gameTime) > LAUNCH_GRACE_TICKS;
+    }
+
+    static boolean isLaunchLostExpired(ShuttleRuntime runtime, long gameTime) {
+        return elapsedSinceLaunchRequest(runtime, gameTime) > FLIGHT_LOST_TIMEOUT_TICKS;
     }
 
     private static void beginDwell(ShuttleRouteData route, ShuttleRouteSavedData data, ShuttleRuntime runtime) {
@@ -547,6 +600,10 @@ public final class ShuttleStateMachine {
         // 火箭是高价值资产：起飞前留一份完整快照，万一实体在存档往返里丢了还能原样恢复。
         RocketRecovery.snapshotBeforeLaunch(server, route, rocket);
 
+        // 起飞前立刻强加载两端与火箭自身区块，并为目标落点挂上传送门区块票据（防止跨维度落进未 tick 的区块）。
+        ensureInFlightChunks(server, route, rocket);
+        ShuttleChunkLoader.ensurePortalDestinationReady(destinationLevel, target.pos(), destinationLevel != dockLevel);
+
         NorthstarRocketAdapter.LaunchOutcome outcome = NorthstarRocketAdapter.requestNativeLaunch(rocket, target);
         if (!outcome.success()) {
             manualFail(route, data, outcome.error(), outcome.detail());
@@ -570,8 +627,8 @@ public final class ShuttleStateMachine {
                                             ShuttleRuntime runtime, long gameTime) {
         RocketContraptionEntity rocket = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
         if (rocket == null) {
-            if (runtime.launchTick != Long.MIN_VALUE
-                    && gameTime - runtime.launchTick > FLIGHT_LOST_TIMEOUT_TICKS) {
+            if (isLaunchLostExpired(runtime, gameTime)) {
+                route.setLaunchRequestPending(false);
                 manualFail(route, data, ShuttleError.UNEXPECTED_ROCKET_STATE, "rocket disappeared after launch request");
             }
             return;
@@ -588,7 +645,8 @@ public final class ShuttleStateMachine {
         }
 
         // 仍是 WAITING：原生倒计时没有启动，或被玩家取消。
-        if (runtime.launchTick != Long.MIN_VALUE && gameTime - runtime.launchTick > LAUNCH_GRACE_TICKS) {
+        if (isLaunchGraceExpired(runtime, gameTime)) {
+            route.setLaunchRequestPending(false);
             manualFail(route, data, ShuttleError.LAUNCH_REJECTED,
                     "rocket is still WAITING " + LAUNCH_GRACE_TICKS + " ticks after launch request");
         }
@@ -604,10 +662,16 @@ public final class ShuttleStateMachine {
         GlobalPos origin = route.endpoint(route.currentEndpoint());
         int radius = IndustryConfig.detectionRadius();
 
+        // 飞行期间持续保住目标落点与出发端的 PORTAL 票据，防止空维度空置超时或跨维度传送时目标区块未晋升 ENTITY_TICKING。
+        if (destination != null) {
+            ServerLevel destLevel = server.getLevel(destination.dimension());
+            ShuttleChunkLoader.ensurePortalDestinationReady(destLevel, destination.pos(), false);
+        }
+
         RocketContraptionEntity rocket = NorthstarRocketAdapter.findByUuid(server, route.rocketIdentity());
         if (rocket == null) {
             // 实体可能位于未加载区块里 —— 只有目标端点区块已加载且长期找不到才判定丢失。
-            if (scanning && isEndpointLoaded(server, destination)) {
+            if (isEndpointLoaded(server, destination)) {
                 if (runtime.waitingSince == Long.MIN_VALUE) {
                     runtime.waitingSince = server.overworld().getGameTime();
                 } else if (server.overworld().getGameTime() - runtime.waitingSince > FLIGHT_LOST_TIMEOUT_TICKS) {
@@ -616,6 +680,7 @@ public final class ShuttleStateMachine {
                             "[industry] 航线 {} 的火箭实体 {} 在目标端点区块已加载的情况下仍找不到（可能丢失）。"
                                     + "快照存在={}；如确认丢失，用 /northstar_shuttle restore 从快照恢复",
                             route.routeId(), route.rocketIdentity(), backup);
+                    route.setLaunchRequestPending(false);
                     manualFail(route, data, ShuttleError.ROCKET_NOT_FOUND,
                             "rocket entity lost while destination chunk was loaded (backup=" + backup + ")");
                 }
@@ -624,6 +689,11 @@ public final class ShuttleStateMachine {
         }
 
         runtime.waitingSince = Long.MIN_VALUE;
+
+        // 保住火箭当前实际所在区块（哪怕它停靠/升空在接口检测半径边缘、跨出 endpointChunkRadius）。
+        if (rocket.level() instanceof ServerLevel rocketLevel) {
+            ShuttleChunkLoader.ensurePortalDestinationReady(rocketLevel, rocket.blockPosition(), false);
+        }
 
         if (!NorthstarRocketAdapter.isLanded(rocket)) {
             return; // Northstar 还在飞：只观察，绝不改写飞行状态
@@ -662,7 +732,11 @@ public final class ShuttleStateMachine {
             return;
         }
 
-        autoFail(route, data, ShuttleError.DESTINATION_INVALID);
+        // 着陆在两端接口检测盒之外：必须转入 ERROR（DESTINATION_INVALID 需要玩家介入），不能永久留在 IN_FLIGHT 占着区块。
+        route.setLaunchRequestPending(false);
+        manualFail(route, data, ShuttleError.DESTINATION_INVALID,
+                "rocket landed outside both dock boxes at " + rocket.level().dimension().location()
+                        + " @ " + rocket.blockPosition());
     }
 
     // ------------------------------------------------------------------ 燃料计划
@@ -773,24 +847,113 @@ public final class ShuttleStateMachine {
      * 区块卸载它就不动，而状态机又在等它的「装卸完成」结果 —— 那会变成一次永久等待。</p>
      */
     private static void updateEndpointChunkLoading(MinecraftServer server, ShuttleRouteData route) {
-        // 飞行阶段**无条件**保住两端区块：Northstar 的跨维度传送会把火箭实体加进目标区块，
-        // 目标区块若未加载，实体可能只挂在内存里，服务器一存档/重启就消失。
+        // 飞行阶段**无条件**保住两端区块（且至少 3×3）：Northstar 的跨维度传送会把火箭实体加进目标区块，
+        // 目标区块若未加载，实体会落进 Visibility.HIDDEN 的段里不 tick、查不到，服务器存档/重启后还可能丢失。
         // 所以配置只影响“启用中”的常驻加载，飞行中一律强制。
         boolean inFlight = route.state().inFlightLike();
         boolean want = inFlight || (IndustryConfig.loadEndpointChunks() && route.enabled());
-        int radius = IndustryConfig.endpointChunkRadius();
+        int radius = inFlight
+                ? Math.max(1, IndustryConfig.endpointChunkRadius())
+                : IndustryConfig.endpointChunkRadius();
         // 票据 owner = 航线控制器坐标：每条航线的强加载集合彼此独立，
         // 释放时也不会顺手把别的航线（或玩家 /forceload）的区块放掉。
         BlockPos owner = ticketOwnerOf(route);
         if (owner == null) {
             return;
         }
-        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.A), radius, owner, want);
-        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.B), radius, owner, want);
+        int applyRadius = want ? radius : 4;
+        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.A), applyRadius, owner, want);
+        NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.B), applyRadius, owner, want);
         // 装卸平台与控制器：平台要靠自己的 tick 推进，控制器要靠自己的方块实体拿到航线状态。
         // 两者可能是跨区块边界的邻居，所以两个区块都要保住。
         NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.loadingPlatformPos(), owner, want);
         NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.controllerPos(), owner, want);
+
+        if (inFlight) {
+            resetLevelEmptyTime(server, route.endpoint(ShuttleEndpointSide.A));
+            resetLevelEmptyTime(server, route.endpoint(ShuttleEndpointSide.B));
+        }
+    }
+
+    /** 起飞前与跨维度传送前立刻强加载两端区块并保住火箭当前所在区块。 */
+    public static void ensureInFlightChunks(MinecraftServer server, ShuttleRouteData route,
+                                            @Nullable RocketContraptionEntity rocket) {
+        BlockPos owner = ticketOwnerOf(route);
+        int radius = Math.max(1, IndustryConfig.endpointChunkRadius());
+        if (owner != null) {
+            NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.A), radius, owner, true);
+            NorthstarRocketAdapter.applyEndpointChunkLoading(server, route.endpoint(ShuttleEndpointSide.B), radius, owner, true);
+            NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.loadingPlatformPos(), owner, true);
+            NorthstarRocketAdapter.applyPlatformChunkLoading(server, route.controllerPos(), owner, true);
+        }
+        resetLevelEmptyTime(server, route.endpoint(ShuttleEndpointSide.A));
+        resetLevelEmptyTime(server, route.endpoint(ShuttleEndpointSide.B));
+        if (rocket != null && rocket.level() instanceof ServerLevel rocketLevel) {
+            ShuttleChunkLoader.ensurePortalDestinationReady(rocketLevel, rocket.blockPosition(), false);
+        }
+    }
+
+    private static void resetLevelEmptyTime(MinecraftServer server, @Nullable GlobalPos pos) {
+        if (pos == null) {
+            return;
+        }
+        ServerLevel level = server.getLevel(pos.dimension());
+        if (level != null) {
+            level.resetEmptyTime();
+        }
+    }
+
+    /**
+     * 释放某条航线单个端点的强加载票据（改绑端点、解绑接口或拆掉接口时在清空坐标<b>之前</b>调用，
+     * 避免旧端点坐标被覆写后票据永久泄漏）。
+     */
+    public static void releaseEndpointChunkLoading(MinecraftServer server, ShuttleRouteData route,
+                                                   @Nullable GlobalPos endpoint) {
+        BlockPos owner = ticketOwnerOf(route);
+        if (owner == null || endpoint == null) {
+            return;
+        }
+        NorthstarRocketAdapter.applyEndpointChunkLoading(server, endpoint, 4, owner, false);
+    }
+
+    /** 清理在飞行途中被拆掉的端点（登记表已无记录）：落地后先释放强加载再置空。 */
+    private static void pruneRemovedEndpoints(MinecraftServer server, ShuttleRouteSavedData data, ShuttleRouteData route) {
+        RefuelingDockRegistry registry = RefuelingDockRegistry.get(server);
+        boolean changed = false;
+        for (ShuttleEndpointSide side : new ShuttleEndpointSide[]{ShuttleEndpointSide.A, ShuttleEndpointSide.B}) {
+            GlobalPos endpoint = route.endpoint(side);
+            if (endpoint != null && registry.get(endpoint) == null) {
+                releaseEndpointChunkLoading(server, route, endpoint);
+                route.setEndpoint(side, null);
+                route.setEnabled(false);
+                if (route.state() != ShuttleState.DISABLED) {
+                    route.setState(ShuttleState.DISABLED);
+                }
+                changed = true;
+            }
+        }
+        if (changed) {
+            data.markDirty();
+        }
+    }
+
+    /** 尝试把当前端点切换到另一端（绑定火箭已着陆在另一端检测盒内时返回 true）。 */
+    private static boolean trySwitchToOppositeEndpoint(ShuttleRouteSavedData data, ShuttleRouteData route,
+                                                       ShuttleRuntime runtime, ShuttleEndpointSide currentSide,
+                                                       int radius, RocketContraptionEntity bound) {
+        ShuttleEndpointSide other = currentSide.opposite();
+        GlobalPos otherEndpoint = route.endpoint(other);
+        if (otherEndpoint != null && NorthstarRocketAdapter.isLanded(bound)
+                && NorthstarRocketAdapter.isWithinDockBox(bound, otherEndpoint, radius)) {
+            route.setCurrentEndpoint(other);
+            route.setNextEndpoint(currentSide);
+            runtime.rocketId = bound.getUUID();
+            data.markDirty();
+            IndustryModule.LOGGER.info("[industry] 航线 {} 的火箭实际停在端点 {}，自动切换当前端点",
+                    route.routeId(), other);
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -832,6 +995,11 @@ public final class ShuttleStateMachine {
         UUID routeId = route.routeId();
         releaseChunkLoading(server, route);
         RefuelingDockRegistry.get(server).clearBindingsOfRoute(routeId);
+        GlobalPos platform = route.loadingPlatformPos();
+        GlobalPos controller = route.controllerPos();
+        if (platform != null && controller != null) {
+            RocketLoadingPlatformRegistry.get(server).unbind(platform, controller);
+        }
         ShuttleRocketBackup.get(server).clear(routeId);
         data.remove(routeId);
         IndustryModule.LOGGER.info("[industry] 航线 {} 已清理（控制器拆除后{}）",

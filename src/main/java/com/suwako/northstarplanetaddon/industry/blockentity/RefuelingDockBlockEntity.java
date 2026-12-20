@@ -360,7 +360,9 @@ public class RefuelingDockBlockEntity extends BlockEntity implements IHaveGoggle
             return;
         }
         for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
-            if (player.containerMenu instanceof RefuelingDockMenu menu && menu.pos().equals(worldPosition)) {
+            if (player.level() == serverLevel
+                    && player.containerMenu instanceof RefuelingDockMenu menu
+                    && menu.pos().equals(worldPosition)) {
                 sendStatus(player);
             }
         }

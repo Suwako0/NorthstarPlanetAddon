@@ -61,17 +61,27 @@ public final class NorthstarRocketAdapter {
     @Nullable
     private static final Field FIELD_LAUNCHING_PLAYER;
     @Nullable
+    private static final Field FIELD_TRANSPORT_DELAY;
+    @Nullable
+    private static final Field FIELD_VELOCITY;
+    @Nullable
     private static final Method METHOD_MOUNT_PASSENGERS;
 
     static {
         Field countdown = null;
         Field launchingPlayer = null;
+        Field transportDelay = null;
+        Field velocity = null;
         Method mountPassengers = null;
         try {
             countdown = RocketContraptionEntity.class.getDeclaredField("countdown");
             countdown.setAccessible(true);
             launchingPlayer = RocketContraptionEntity.class.getDeclaredField("launchingPlayer");
             launchingPlayer.setAccessible(true);
+            transportDelay = RocketContraptionEntity.class.getDeclaredField("transportDelay");
+            transportDelay.setAccessible(true);
+            velocity = RocketContraptionEntity.class.getDeclaredField("velocity");
+            velocity.setAccessible(true);
             mountPassengers = RocketContraptionEntity.class.getDeclaredMethod("mountPassengers");
             mountPassengers.setAccessible(true);
         } catch (ReflectiveOperationException | RuntimeException exception) {
@@ -81,6 +91,8 @@ public final class NorthstarRocketAdapter {
         }
         FIELD_COUNTDOWN = countdown;
         FIELD_LAUNCHING_PLAYER = launchingPlayer;
+        FIELD_TRANSPORT_DELAY = transportDelay;
+        FIELD_VELOCITY = velocity;
         METHOD_MOUNT_PASSENGERS = mountPassengers;
     }
 
@@ -378,6 +390,30 @@ public final class NorthstarRocketAdapter {
     /** 发射前把火箭目的地写进去（客户端界面/航点标记也能提前看到）。 */
     public static void primeDestination(RocketContraptionEntity rocket, GlobalPos target) {
         rocket.getContraption().destination = new RocketDestination(target.dimension().location(), target.pos(), null);
+    }
+
+    /**
+     * 把火箭重置回安全的地面静止态（{@link LaunchStatus#WAITING}、清零倒计时/传送延迟/速度）。
+     * 用于快照恢复，避免从飞行中拍下的快照还原出一艘在地面倒计时或直接升空的火箭。
+     */
+    public static void resetFlightState(RocketContraptionEntity rocket) {
+        rocket.setStatus(LaunchStatus.WAITING);
+        try {
+            if (FIELD_COUNTDOWN != null) {
+                FIELD_COUNTDOWN.setInt(rocket, -1);
+            }
+            if (FIELD_LAUNCHING_PLAYER != null) {
+                FIELD_LAUNCHING_PLAYER.set(rocket, null);
+            }
+            if (FIELD_TRANSPORT_DELAY != null) {
+                FIELD_TRANSPORT_DELAY.setInt(rocket, 0);
+            }
+            if (FIELD_VELOCITY != null) {
+                FIELD_VELOCITY.setFloat(rocket, 0.0F);
+            }
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            IndustryModule.LOGGER.warn("[industry] 重置火箭飞行字段失败（已设为 WAITING）：{}", exception.toString());
+        }
     }
 
     /**

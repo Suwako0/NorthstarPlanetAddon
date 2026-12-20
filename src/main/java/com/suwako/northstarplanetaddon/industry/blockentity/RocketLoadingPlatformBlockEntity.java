@@ -344,20 +344,41 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
         RocketLoadingPlatformRegistry registry = RocketLoadingPlatformRegistry.get(serverLevel.getServer());
         GlobalPos here = GlobalPos.of(level.dimension(), worldPosition);
 
-        GlobalPos found = null;
+        // 1) 优先保留登记表里已经绑定的控制器（只要它仍然相邻且方块还在）：
+        //    避免平台同时紧贴两台控制器时，因为遍历方向先撞上另一台被占用的控制器而永久返回 null（死锁）。
+        GlobalPos registered = registry.controllerOf(here);
+        if (registered != null && isAdjacentControllerLoaded(registered)) {
+            if (!registered.equals(controllerPos)) {
+                controllerPos = registered;
+                resetCycle();
+                setChanged();
+            }
+            return registered;
+        }
+        if (registered != null && (!registered.dimension().equals(level.dimension()) || level.isLoaded(registered.pos()))) {
+            // 登记表里指向的控制器已经不在相邻位置（已加载可确认），先解除旧记录再尝试重新认领。
+            registry.unbind(here, registered);
+        }
+
+        // 2) 扫描全部 6 个方向，尝试认领任意一台尚未绑定平台的相邻控制器（不在第一个控制器就 break）。
+        GlobalPos claimed = null;
         for (Direction direction : Direction.values()) {
             BlockPos neighbor = worldPosition.relative(direction);
             if (!level.isLoaded(neighbor)) {
                 continue;
             }
-            if (level.getBlockState(neighbor).is(ModBlocks.SHUTTLE_CONTROLLER.get())) {
-                found = GlobalPos.of(level.dimension(), neighbor);
+            if (!level.getBlockState(neighbor).is(ModBlocks.SHUTTLE_CONTROLLER.get())) {
+                continue;
+            }
+            GlobalPos candidate = GlobalPos.of(level.dimension(), neighbor);
+            if (registry.claim(here, candidate)) {
+                claimed = candidate;
                 break;
             }
         }
 
-        // 控制器不再相邻（被拆 / 被推开）→ 解除绑定，控制器改走原始逻辑。
-        if (found == null) {
+        // 没有任何可绑定的相邻控制器 → 解除绑定，控制器改走原始逻辑。
+        if (claimed == null) {
             if (controllerPos != null) {
                 registry.unbind(here, controllerPos);
                 controllerPos = null;
@@ -367,20 +388,23 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
             return null;
         }
 
-        // 已被别的控制器占用：本平台不抢，保持不绑定状态。
-        if (registry.isBound(here) && !found.equals(registry.controllerOf(here))) {
-            return null;
-        }
-        // 该控制器已经绑了另一台平台：本平台不抢（一个控制器只绑一个）。
-        if (!registry.claim(here, found)) {
-            return null;
-        }
-        if (!found.equals(controllerPos)) {
-            controllerPos = found;
+        if (!claimed.equals(controllerPos)) {
+            controllerPos = claimed;
             resetCycle();
             setChanged();
         }
-        return found;
+        return claimed;
+    }
+
+    private boolean isAdjacentControllerLoaded(GlobalPos target) {
+        if (!target.dimension().equals(level.dimension())) {
+            return false;
+        }
+        BlockPos pos = target.pos();
+        if (pos.distManhattan(worldPosition) != 1 || !level.isLoaded(pos)) {
+            return false;
+        }
+        return level.getBlockState(pos).is(ModBlocks.SHUTTLE_CONTROLLER.get());
     }
 
     // ------------------------------------------------------------------ tick
@@ -417,7 +441,8 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
         ShuttleRouteSavedData data = ShuttleRouteSavedData.get(serverLevel.getServer());
         ShuttleRouteData route = routeOf(data, serverLevel);
         BlockPos dockPos = currentDockPos(route);
-        RocketContraptionEntity rocket = findDockedRocket(serverLevel, dockPos);
+        RocketContraptionEntity rocket = findDockedRocket(serverLevel, dockPos,
+                route == null ? null : route.rocketIdentity());
 
         // 1) 本周期是否还能继续：控制器阶段、火箭、加注接口都必须对得上。
         if (cycleStarted && !canContinueCycle(route, dockPos, rocket)) {
@@ -569,17 +594,23 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
     }
 
     @Nullable
-    private RocketContraptionEntity findDockedRocket(ServerLevel serverLevel, @Nullable BlockPos dockPos) {
-        if (dockPos == null) {
+    private RocketContraptionEntity findDockedRocket(ServerLevel serverLevel, @Nullable BlockPos dockPos,
+                                                     @Nullable UUID expectedRocketId) {
+        if (dockPos == null || !serverLevel.isLoaded(dockPos)) {
             return null;
         }
         GlobalPos dock = GlobalPos.of(level.dimension(), dockPos);
         int radius = IndustryConfig.detectionRadius();
         List<RocketContraptionEntity> candidates = NorthstarRocketAdapter.findLandedNear(serverLevel, dockPos, radius);
         for (RocketContraptionEntity candidate : candidates) {
-            if (NorthstarRocketAdapter.isWithinDockBox(candidate, dock, radius)) {
-                return candidate;
+            if (!NorthstarRocketAdapter.isWithinDockBox(candidate, dock, radius)) {
+                continue;
             }
+            // 航线已绑定火箭身份时只操作那一艘，绝不误装/误卸停在附近的其它火箭。
+            if (expectedRocketId != null && !expectedRocketId.equals(candidate.getUUID())) {
+                continue;
+            }
+            return candidate;
         }
         return null;
     }
@@ -594,7 +625,9 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
         // 护目镜读的是客户端方块实体，跟界面快照一起按同一个节拍推。
         syncClientState();
         for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
-            if (player.containerMenu instanceof RocketLoadingPlatformMenu menu && menu.pos().equals(worldPosition)) {
+            if (player.level() == serverLevel
+                    && player.containerMenu instanceof RocketLoadingPlatformMenu menu
+                    && menu.pos().equals(worldPosition)) {
                 RocketLoadingPlatformStatusPayload.sendTo(player, status());
             }
         }
@@ -648,7 +681,8 @@ public class RocketLoadingPlatformBlockEntity extends BlockEntity implements IHa
         int vaults = 0;
         if (level instanceof ServerLevel serverLevel) {
             ShuttleRouteData route = routeOf(ShuttleRouteSavedData.get(serverLevel.getServer()), serverLevel);
-            RocketContraptionEntity rocket = findDockedRocket(serverLevel, currentDockPos(route));
+            RocketContraptionEntity rocket = findDockedRocket(serverLevel, currentDockPos(route),
+                    route == null ? null : route.rocketIdentity());
             docked = rocket != null;
             vaults = rocket == null ? 0 : RocketLoadingService.vaultCount(rocket);
         }

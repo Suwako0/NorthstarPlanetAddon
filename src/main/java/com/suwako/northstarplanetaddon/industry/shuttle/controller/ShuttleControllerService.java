@@ -178,6 +178,8 @@ public final class ShuttleControllerService {
 
         GlobalPos previous = route.endpoint(side);
         if (previous != null && !previous.equals(dockPos)) {
+            // 改绑前立刻释放旧端点的强加载票据，避免在 10 tick 扫描窗口内覆写坐标导致旧区块永久强加载。
+            ShuttleStateMachine.releaseEndpointChunkLoading(player.server, route, previous);
             registry.clearBinding(previous, route.routeId());
             sendDockStatusIfLoaded(player.server, previous);
         }
@@ -222,6 +224,10 @@ public final class ShuttleControllerService {
         }
         if (!NorthstarRocketAdapter.isLanded(rocket)) {
             message(player, "gui.northstar_planet_addon.shuttle.msg.rocket_not_landed");
+            return;
+        }
+        if (data.ownerOfRocket(rocket.getUUID(), route.routeId()) != null) {
+            message(player, "gui.northstar_planet_addon.shuttle.msg.rocket_busy");
             return;
         }
 
@@ -309,6 +315,11 @@ public final class ShuttleControllerService {
                     "gui.northstar_planet_addon.shuttle.msg.reason.rocket_not_bound");
             return;
         }
+        if (data.ownerOfRocket(identity, route.routeId()) != null) {
+            refuse(player, controller, data, route, ShuttleError.ROCKET_IDENTITY_MISMATCH,
+                    "gui.northstar_planet_addon.shuttle.msg.rocket_busy");
+            return;
+        }
         RocketContraptionEntity rocket = NorthstarRocketAdapter.findByUuid(server, identity);
         if (rocket == null) {
             refuse(player, controller, data, route, ShuttleError.ROCKET_NOT_FOUND,
@@ -393,6 +404,7 @@ public final class ShuttleControllerService {
         route.setState(ShuttleState.DISABLED);
         route.setError(ShuttleError.NONE);
         route.resetRuntimeState();
+        ShuttleStateMachine.releaseChunkLoading(player.server, route);
         data.markDirty();
         message(player, "gui.northstar_planet_addon.shuttle.msg.disabled");
         IndustryModule.LOGGER.info("[industry] 航线 {} 已暂停自动往返", route.routeId());
@@ -406,7 +418,10 @@ public final class ShuttleControllerService {
         route.resetRuntimeState();
 
         // 绑定的火箭已经不在了（被拆解/移除）：允许下一次停靠重新绑定，而不是永远卡在身份不匹配。
+        // 注意：只有当已配置的端点区块都已加载时，findByUuid == null 才能说明火箭真的不在；
+        // 否则火箭可能只是停在未加载的远端区块里，不能在点「重试」时误解绑。
         if (route.rocketIdentity() != null
+                && allConfiguredEndpointsLoaded(player.server, route)
                 && NorthstarRocketAdapter.findByUuid(player.server, route.rocketIdentity()) == null) {
             UUID lost = route.rocketIdentity();
             IndustryModule.LOGGER.info("[industry] 航线 {} 绑定的火箭核心 {} 已不存在，重试时清除绑定",
@@ -491,6 +506,8 @@ public final class ShuttleControllerService {
                 message(player, "gui.northstar_planet_addon.shuttle.msg.disable_first");
                 return;
             }
+            // 清空端点坐标之前先释放该端点的强加载票据。
+            ShuttleStateMachine.releaseEndpointChunkLoading(server, route, here);
             for (ShuttleEndpointSide side : new ShuttleEndpointSide[]{ShuttleEndpointSide.A, ShuttleEndpointSide.B}) {
                 if (here.equals(route.endpoint(side))) {
                     route.setEndpoint(side, null);
@@ -674,6 +691,23 @@ public final class ShuttleControllerService {
 
     public static String shortAddress(BlockPos pos) {
         return pos.getX() + " " + pos.getY() + " " + pos.getZ();
+    }
+
+    /** 已配置的端点（至少配置了一端）所在区块是否都已加载。 */
+    private static boolean allConfiguredEndpointsLoaded(MinecraftServer server, ShuttleRouteData route) {
+        boolean anyConfigured = false;
+        for (ShuttleEndpointSide side : new ShuttleEndpointSide[]{ShuttleEndpointSide.A, ShuttleEndpointSide.B}) {
+            GlobalPos endpoint = route.endpoint(side);
+            if (endpoint == null) {
+                continue;
+            }
+            anyConfigured = true;
+            ServerLevel level = server.getLevel(endpoint.dimension());
+            if (level == null || !level.isLoaded(endpoint.pos())) {
+                return false;
+            }
+        }
+        return anyConfigured;
     }
 
     /** 供调试/日志用：某点附近已组装火箭的数量。 */

@@ -478,6 +478,7 @@
   "gui.northstar_planet_addon.shuttle.msg.reason.rocket_not_docked": "Cannot enable: park the bound rocket on a dock at one endpoint first",
   "gui.northstar_planet_addon.shuttle.msg.reason.rocket_unusable": "Cannot enable: the bound rocket core does not satisfy this route",
   "gui.northstar_planet_addon.shuttle.msg.rocket_bound": "Rocket core bound: %s",
+  "gui.northstar_planet_addon.shuttle.msg.rocket_busy": "That rocket core is already bound to another route",
   "gui.northstar_planet_addon.shuttle.msg.rocket_not_landed": "That rocket is not landed",
   "gui.northstar_planet_addon.shuttle.msg.rocket_unusable": "That rocket core is not usable: %s",
   "gui.northstar_planet_addon.shuttle.msg.reason.rocket_not_landed": "Cannot enable: the bound rocket is not landed",

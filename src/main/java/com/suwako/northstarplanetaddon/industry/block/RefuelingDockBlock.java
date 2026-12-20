@@ -1,10 +1,12 @@
 package com.suwako.northstarplanetaddon.industry.block;
 
 import com.mojang.serialization.MapCodec;
+import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.blockentity.RefuelingDockBlockEntity;
 import com.suwako.northstarplanetaddon.industry.machine.UiMachine;
 import com.suwako.northstarplanetaddon.industry.menu.RefuelingDockMenu;
 import com.suwako.northstarplanetaddon.industry.registry.ModBlockEntities;
+import com.suwako.northstarplanetaddon.industry.shuttle.controller.ShuttleStateMachine;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.RefuelingDockRegistry;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleEndpointSide;
 import com.suwako.northstarplanetaddon.industry.shuttle.data.ShuttleRouteData;
@@ -97,23 +99,37 @@ public class RefuelingDockBlock extends BaseEntityBlock implements UiMachine {
 
     @Override
     protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        // 接口被拆掉：注销登记表条目，并把仍在用它的航线端点清空 + 暂停，避免航线指着一个不存在的接口空转。
+        // 接口被拆掉：注销登记表条目。
+        // 若航线火箭正在飞行，不能立刻把状态打成 DISABLED 或清空端点 —— 否则强加载瞬间消失，
+        // 火箭跨维度后可能落进未加载区块丢失；改为先关闭自动循环，等火箭落地后由状态机释放票据并清理该端点。
         if (!state.is(newState.getBlock()) && level instanceof ServerLevel serverLevel) {
             GlobalPos here = GlobalPos.of(level.dimension(), pos);
-            RefuelingDockRegistry registry = RefuelingDockRegistry.get(serverLevel.getServer());
+            var server = serverLevel.getServer();
+            RefuelingDockRegistry registry = RefuelingDockRegistry.get(server);
             RefuelingDockRegistry.DockRecord record = registry.remove(here);
             if (record != null && record.routeId() != null) {
-                ShuttleRouteSavedData data = ShuttleRouteSavedData.get(serverLevel.getServer());
+                ShuttleRouteSavedData data = ShuttleRouteSavedData.get(server);
                 ShuttleRouteData route = data.byId(record.routeId());
                 if (route != null) {
-                    for (ShuttleEndpointSide side : new ShuttleEndpointSide[]{ShuttleEndpointSide.A, ShuttleEndpointSide.B}) {
-                        if (here.equals(route.endpoint(side))) {
-                            route.setEndpoint(side, null);
+                    if (route.state().inFlightLike()) {
+                        route.setEnabled(false);
+                        route.setStopAfterReturn(false);
+                        data.markDirty();
+                        IndustryModule.LOGGER.warn(
+                                "[industry] 航线 {} 的加注接口 {} 在飞行途中被拆除：保留飞行追踪与强加载，待火箭落地后清理该端点",
+                                route.routeId(), pos);
+                    } else {
+                        // 清空端点坐标之前必须先释放该端点的强加载票据，否则票据永久泄漏。
+                        ShuttleStateMachine.releaseEndpointChunkLoading(server, route, here);
+                        for (ShuttleEndpointSide side : new ShuttleEndpointSide[]{ShuttleEndpointSide.A, ShuttleEndpointSide.B}) {
+                            if (here.equals(route.endpoint(side))) {
+                                route.setEndpoint(side, null);
+                            }
                         }
+                        route.setEnabled(false);
+                        route.setState(ShuttleState.DISABLED);
+                        data.markDirty();
                     }
-                    route.setEnabled(false);
-                    route.setState(ShuttleState.DISABLED);
-                    data.markDirty();
                 }
             }
         }

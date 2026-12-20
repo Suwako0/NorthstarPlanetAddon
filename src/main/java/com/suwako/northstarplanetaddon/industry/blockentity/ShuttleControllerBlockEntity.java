@@ -247,7 +247,9 @@ public class ShuttleControllerBlockEntity extends BlockEntity implements IHaveGo
             return;
         }
         for (ServerPlayer player : serverLevel.getServer().getPlayerList().getPlayers()) {
-            if (player.containerMenu instanceof ShuttleControllerMenu menu && menu.pos().equals(worldPosition)) {
+            if (player.level() == serverLevel
+                    && player.containerMenu instanceof ShuttleControllerMenu menu
+                    && menu.pos().equals(worldPosition)) {
                 ShuttleStatusPayload.sendTo(player, status());
             }
         }
@@ -355,16 +357,22 @@ public class ShuttleControllerBlockEntity extends BlockEntity implements IHaveGo
         GlobalPos here = GlobalPos.of(level.dimension(), worldPosition);
 
         // 已绑定：确认那台平台仍然相邻（方块还在），否则解除。
+        // 注意：若控制器与平台跨区块边界、且平台所在邻区块尚未加载，必须等待而不能当成被拆除误解绑。
         GlobalPos bound = route.loadingPlatformPos();
         if (bound != null) {
-            if (bound.dimension().equals(level.dimension()) && level.isLoaded(bound.pos())
-                    && level.getBlockState(bound.pos()).is(ModBlocks.ROCKET_LOADING_PLATFORM.get())) {
-                return;
+            if (bound.dimension().equals(level.dimension()) && bound.pos().distManhattan(worldPosition) == 1) {
+                if (!level.isLoaded(bound.pos())) {
+                    return;
+                }
+                if (level.getBlockState(bound.pos()).is(ModBlocks.ROCKET_LOADING_PLATFORM.get())) {
+                    return;
+                }
             }
             // WP-9（9.2.1）：清 `loadingPlatformPos` 之前必须先释放平台那一格的强加载票据。
             // 票据的 owner 是控制器坐标；先清位置再释放就再也算不出票据键，那个区块会被永久占用
             // （跨区块装卸平台拆除后服务器一直替它加载区块）。
             NorthstarRocketAdapter.applyPlatformChunkLoading(serverLevel.getServer(), bound, here.pos(), false);
+            RocketLoadingPlatformRegistry.get(serverLevel.getServer()).unbind(bound, here);
             route.setLoadingPlatformPos(null);
             data.markDirty();
         }

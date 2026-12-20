@@ -478,6 +478,7 @@
   "gui.northstar_planet_addon.shuttle.msg.reason.rocket_not_docked": "无法启用：请先把绑定的火箭停靠在某个端点的加注接口上",
   "gui.northstar_planet_addon.shuttle.msg.reason.rocket_unusable": "无法启用：绑定的火箭核心不满足本航线要求",
   "gui.northstar_planet_addon.shuttle.msg.rocket_bound": "已绑定火箭核心：%s",
+  "gui.northstar_planet_addon.shuttle.msg.rocket_busy": "该火箭核心已被另一条航线绑定",
   "gui.northstar_planet_addon.shuttle.msg.rocket_not_landed": "该火箭不处于已着陆状态",
   "gui.northstar_planet_addon.shuttle.msg.rocket_unusable": "该火箭核心不可用：%s",
   "gui.northstar_planet_addon.shuttle.msg.reason.rocket_not_landed": "无法启用：绑定的火箭不处于已着陆状态",
