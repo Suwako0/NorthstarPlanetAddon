@@ -40,7 +40,7 @@ import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.Animation;
-import software.bernie.geckolib.animation.AnimationController;
+import com.suwako.northstarplanetaddon.BossActionController;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
@@ -67,7 +67,7 @@ import java.util.UUID;
  * 穿云俯冲（16 / 10 tick 连续滑翔穿云 20 格）、召唤云帆鳐（3 只）。
  * 全招式接入公共奇幻云朵 3D 特效与粒子体系，配合同步动作与前摇演出。</p>
  */
-public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
+public class NepheleEntity extends AbstractBossEntity implements GeoEntity, BossActionController.Timed {
 
     // ------------------------------------------------------------------ 奇幻云朵主题配色
     public static final int COLOR_CLOUD_WHITE = 0xF5FAFF;
@@ -107,10 +107,10 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
 
     /** 4 块背甲在模型局部空间中的偏移（格，1 格 = 16 模型单位），用于碎甲定位特效。 */
     private static final Vec3[] PLATE_OFFSETS = {
-            new Vec3(0.81D, 4.35D, -1.0D),
-            new Vec3(-0.81D, 4.35D, -1.0D),
-            new Vec3(0.69D, 4.15D, 0.75D),
-            new Vec3(-0.69D, 4.15D, 0.75D)
+            new Vec3(1.35D, 4.15D, -1.1D),
+            new Vec3(-1.35D, 4.15D, -1.1D),
+            new Vec3(1.3D, 4.0D, 0.4D),
+            new Vec3(-1.3D, 4.0D, 0.4D)
     };
 
     // ------------------------------------------------------------------ 动画
@@ -143,6 +143,8 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
     public static final int ACTION_SUMMON = 4;
     public static final int ACTION_PHASE = 5;
     public static final int ACTION_PLATE = 6;
+    public static final int ACTION_AWAKEN = 7;
+    public static final int ACTION_NOVA = 8;
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(NepheleEntity.class, EntityDataSerializers.INT);
@@ -154,7 +156,22 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
             SynchedEntityData.defineId(NepheleEntity.class, EntityDataSerializers.BOOLEAN);
 
     private final AnimatableInstanceCache animatableCache = GeckoLibUtil.createInstanceCache(this);
-    private int actionTicks;
+    private static final EntityDataAccessor<Long> ACTION_START =
+            SynchedEntityData.defineId(NepheleEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Integer> ACTION_LENGTH =
+            SynchedEntityData.defineId(NepheleEntity.class, EntityDataSerializers.INT);
+
+    @Override
+    public long actionStart() {
+        return this.entityData.get(ACTION_START);
+    }
+
+    @Override
+    public int actionDuration() {
+        return getAction() == ACTION_NONE ? 0 : this.entityData.get(ACTION_LENGTH);
+    }
+
+    private static final RawAnimation ANIM_AWAKEN = RawAnimation.begin().thenPlay("awaken");
 
     private int cloudBombTicks = CLOUD_BOMB_CD;
     private int tailSweepTicks = TAIL_SWEEP_CD;
@@ -189,6 +206,8 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
         super.defineSynchedData(builder);
         builder.define(DATA_ACTION, ACTION_NONE);
+        builder.define(ACTION_START, 0L);
+        builder.define(ACTION_LENGTH, 0);
         builder.define(DATA_PLATE_MASK, 0);
         builder.define(DATA_WINDUP, false);
         builder.define(DATA_DIVING, false);
@@ -220,8 +239,13 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         return this.entityData.get(DATA_DIVING);
     }
 
+    // Orbital bosses bypass the old armor HP pool. Shed the two pairs as visual phase cues.
+    private static int phaseMask(int phase) {
+        return phase >= 3 ? 15 : phase == 2 ? 3 : 0;
+    }
+
     private void syncPlateMask() {
-        int mask = 0;
+        int mask = phaseMask(getPhase());
         for (int i = 0; i < this.getPlateCount(); i++) {
             if (this.getPlateHp(i) <= 1.0E-4F) {
                 mask |= (1 << i);
@@ -239,7 +263,7 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         // 单控制器（多控制器会抢骨骼，见 minecraft-geckolib-animation-delivery §3）
-        controllers.add(new AnimationController<>(this, "main", 2, this::mainController));
+        controllers.add(new BossActionController<>(this, this::mainController));
     }
 
     /** 优先级：死亡 > 一次性动作 > 阶段循环（P1 用 idle，P2 起用 fly）。 */
@@ -253,12 +277,14 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
             return PlayState.CONTINUE;
         }
         RawAnimation action = switch (this.entityData.get(DATA_ACTION)) {
+            case ACTION_AWAKEN -> ANIM_AWAKEN;
             case ACTION_BOMB -> ANIM_BOMB;
             case ACTION_DIVE -> ANIM_DIVE;
             case ACTION_SWEEP -> ANIM_SWEEP;
             case ACTION_SUMMON -> ANIM_SUMMON;
             case ACTION_PHASE -> ANIM_PHASE;
             case ACTION_PLATE -> ANIM_PLATE;
+            case ACTION_NOVA -> ANIM_NOVA;
             default -> null;
         };
         if (getOrbitalCycleState() == OrbitalCycleState.RECOVERING) {
@@ -271,8 +297,9 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
             state.getController().setAnimationSpeed(1.0D).setAnimation(action);
             return PlayState.CONTINUE;
         }
-        state.getController().setAnimationSpeed(1.0D)
-                .setAnimation(state.isMoving() || getDeltaMovement().horizontalDistanceSqr() > 0.001 ? ANIM_FLY : ANIM_IDLE);
+        boolean flying = walkAnimation.speed(state.getPartialTick()) > 0.04F
+                || position().distanceToSqr(xo, yo, zo) > 0.0004;
+        state.getController().setAnimationSpeed(1.0D).setAnimation(flying ? ANIM_FLY : ANIM_IDLE);
         return PlayState.CONTINUE;
     }
 
@@ -280,7 +307,23 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
     private void playAction(int action, int ticks) {
         if (!this.level().isClientSide) {
             this.entityData.set(DATA_ACTION, action);
-            this.actionTicks = ticks;
+            this.entityData.set(ACTION_START, level().getGameTime());
+            this.entityData.set(ACTION_LENGTH, ticks);
+        }
+    }
+
+    @Override
+    public void wakeUp(Player player) {
+        boolean waking = isDormant();
+        super.wakeUp(player);
+        if (waking && !isDormant()) beginEmergence();
+    }
+
+    public void beginEmergence() {
+        if (level() instanceof ServerLevel server) {
+            playAction(ACTION_AWAKEN, 46);
+            VfxNetwork.cloudSigil(server, getX(), getY() + 0.1, getZ(), 7, 8, 29,
+                    COLOR_SKY_MIST, COLOR_AZURE_HALO);
         }
     }
 
@@ -349,6 +392,10 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         this.syncPlateMask();
         // 单块云晶背甲碎裂：受击后仰 + 对应 plate 骨隐藏 + 云晶爆散
         this.playAction(ACTION_PLATE, 12);
+        emitPlateBreak(index);
+    }
+
+    private void emitPlateBreak(int index) {
         if (this.level() instanceof ServerLevel serverLevel) {
             Vec3 local = (index >= 0 && index < PLATE_OFFSETS.length)
                     ? PLATE_OFFSETS[index] : new Vec3(0.0D, 3.8D, 0.0D);
@@ -376,9 +423,9 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         double cos = Math.cos(yaw);
         double sin = Math.sin(yaw);
         return this.position().add(
-                local.x * cos + local.z * sin,
+                -local.x * cos + local.z * sin,
                 local.y,
-                -local.x * sin + local.z * cos);
+                -local.x * sin - local.z * cos);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -466,7 +513,7 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         this.windupTicks = 0;
         this.entityData.set(DATA_WINDUP, false);
         int windup = PhosphorosConfig.ORBITAL_NOVA_WINDUP_TICKS.get();
-        this.playAction(ACTION_PHASE, windup);
+        this.playAction(ACTION_NOVA, windup);
         if (this.level() instanceof ServerLevel serverLevel) {
             // 《雷云音爆》3s 蓄力预警
             VfxNetwork.cloudSigil(serverLevel, this.getX(), this.getY() + 0.12D, this.getZ(),
@@ -528,6 +575,16 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
 
     @Override
     protected void tickBossAi() {
+        if (getAction() == ACTION_AWAKEN) {
+            getNavigation().stop();
+            setDeltaMovement(Vec3.ZERO);
+            if (level() instanceof ServerLevel server && server.getGameTime() - actionStart() == 29) {
+                VfxNetwork.cloudBurst(server, getX(), getY() + 2, getZ(), 8, 7, 28,
+                        COLOR_AZURE_HALO, COLOR_CLOUD_WHITE, 0.45F, 36);
+                playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 2.5F, 0.6F);
+            }
+            return;
+        }
         // 正在连续穿云俯冲中：优先推进滑翔轨迹
         if (this.diveActiveTicks > 0) {
             this.tickActiveDive();
@@ -577,6 +634,11 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
             this.summonTicks--;
         }
 
+        // Let a strike's recoil finish before selecting another attack.
+        if (getAction() == ACTION_SUMMON && level().getGameTime() - actionStart() == 14) {
+            summonRays();
+        }
+        if (getAction() != ACTION_NONE) return;
         if (this.cloudBombTicks <= 0) {
             this.cloudBombTicks = CLOUD_BOMB_CD;
             this.startWindup(target, CLOUD_BOMB_WINDUP, MOVE_BOMB);
@@ -590,7 +652,7 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
             this.startWindup(target, TAIL_SWEEP_WINDUP, MOVE_SWEEP);
         } else if (this.summonTicks <= 0) {
             this.summonTicks = SUMMON_CD;
-            this.summonRays();
+            this.playAction(ACTION_SUMMON, 22);
         }
     }
 
@@ -732,7 +794,7 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
         }
-        Vec3 behind = this.position().subtract(this.getLookAngle().scale(3.0D));
+        Vec3 behind = this.localToWorld(new Vec3(0, 0, 3));
         AABB sweepBox = new AABB(behind.add(-6.5D, -3.5D, -6.5D), behind.add(6.5D, 4.0D, 6.5D));
         List<LivingEntity> victims = serverLevel.getEntitiesOfClass(LivingEntity.class, sweepBox,
                 entity -> entity != this && entity.isAlive() && !(entity instanceof AbstractBossEntity));
@@ -889,7 +951,6 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
         if (alive >= MAX_SUMMONS) {
             return;
         }
-        this.playAction(ACTION_SUMMON, 22);
         int count = Math.min(3, MAX_SUMMONS - alive);
         double baseAngle = this.random.nextDouble() * Math.PI * 2.0D;
         for (int i = 0; i < count; i++) {
@@ -994,8 +1055,18 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity {
     public void aiStep() {
         super.aiStep();
         if (!this.level().isClientSide) {
+            if (getAction() == ACTION_PHASE && level().getGameTime() - actionStart() == 16) {
+                int before = getPlateMask();
+                syncPlateMask();
+                int shattered = getPlateMask() & ~before;
+                for (int i = 0; i < PLATE_OFFSETS.length; i++) {
+                    if ((shattered & (1 << i)) != 0) emitPlateBreak(i);
+                }
+            } else if (getPhase() == 1 && getPlateMask() != 0) {
+                syncPlateMask();
+            }
             // 一次性动作播完就回落到循环动画
-            if (this.actionTicks > 0 && --this.actionTicks == 0) {
+            if (getAction() != ACTION_NONE && level().getGameTime() - actionStart() >= actionDuration()) {
                 this.entityData.set(DATA_ACTION, ACTION_NONE);
             }
             if (this.getY() < this.level().getMinBuildHeight()) {

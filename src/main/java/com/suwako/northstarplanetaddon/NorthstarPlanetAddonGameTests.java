@@ -26,6 +26,53 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 @GameTestHolder(NorthstarPlanetAddon.MODID)
 public final class NorthstarPlanetAddonGameTests {
 
+    @GameTest(template = "dreamsleep_alter", batch = "janus_rise")
+    public static void janusAltarSequence(GameTestHelper helper) {
+        var janus = helper.spawn(com.suwako.northstarplanetaddon.mercury.registry.MNAEntityTypes.JANUS.get(),
+                new BlockPos(3, 3, 3));
+        janus.awakenAtAltar();
+        helper.assertFalse(janus.isSkillReady("burst"), "Skills must wait for the spear strike");
+        helper.runAfterDelay(33, () -> {
+            helper.assertTrue(janus.actionDuration() == 42, "Altar pose interrupted");
+            helper.assertFalse(janus.isSkillReady("field"), "Field interrupted entrance");
+        });
+        helper.runAfterDelay(45, () -> {
+            helper.assertTrue(janus.isSkillReady("burst"), "Entrance did not release the skill lock");
+            janus.discard();
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "dreamsleep_alter", batch = "nephele_shed", timeoutTicks = 120)
+    public static void nepheleShedsArmorInPairs(GameTestHelper helper) {
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        var horn = com.suwako.northstarplanetaddon.venus.registry.ModItems.WHALE_BONE_HORN.get();
+        var hand = net.minecraft.world.InteractionHand.MAIN_HAND;
+        player.setItemInHand(hand, new ItemStack(horn));
+        var pos = helper.absolutePos(new BlockPos(3, 3, 3));
+        var hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos),
+                net.minecraft.core.Direction.UP, pos, false);
+        var context = new net.minecraft.world.item.context.UseOnContext(player, hand, hit);
+        helper.assertTrue(horn.useOn(context).consumesAction(), "Horn summon failed");
+        var whales = helper.getLevel().getEntitiesOfClass(
+                com.suwako.northstarplanetaddon.venus.entity.boss.NepheleEntity.class,
+                new net.minecraft.world.phys.AABB(pos).inflate(8));
+        helper.assertTrue(whales.size() == 1, "Horn must summon one whale");
+        var whale = whales.getFirst();
+        helper.assertTrue(whale.actionDuration() == 46, "Whale did not wake");
+        helper.runAfterDelay(48, () -> whale.setHealth(whale.getMaxHealth() * 0.5F));
+        helper.runAfterDelay(55, () -> helper.assertTrue(whale.getPlateMask() == 0, "Early fracture"));
+        helper.runAfterDelay(71, () -> {
+            helper.assertTrue(whale.getPlateMask() == 3, "First pair still visible");
+            whale.setHealth(whale.getMaxHealth() * 0.2F);
+        });
+        helper.runAfterDelay(95, () -> {
+            helper.assertTrue(whale.getPlateMask() == 15, "Rear pair still visible");
+            whale.discard();
+            helper.succeed();
+        });
+    }
+
     @GameTest(template = "dreamsleep_alter", timeoutTicks = 110, batch = "moon_arrival")
     public static void moonDeerArrival(GameTestHelper helper) {
         var level = helper.getLevel();
@@ -50,6 +97,19 @@ public final class NorthstarPlanetAddonGameTests {
         helper.runAfterDelay(6, () -> checkArrival(helper, altar));
         helper.runAfterDelay(90, () -> {
             for (var chunk : forced) level.setChunkForced(chunk.x, chunk.z, false);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "dreamsleep_alter")
+    public static void moonDeerMeleeRecovers(GameTestHelper helper) {
+        var deer = helper.spawn(NMAEntityTypes.MOON_DEER.get(), new BlockPos(3, 2, 3));
+        deer.setNoAi(true);
+        deer.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+        helper.assertTrue(deer.swinging, "Melee swing never started");
+        helper.runAfterDelay(12, () -> {
+            helper.assertFalse(deer.swinging, "Swing still blocks locomotion after antler_cut");
+            deer.discard();
             helper.succeed();
         });
     }

@@ -30,6 +30,37 @@ class BossMotionTest {
     }
 
     @Test
+    void janusAndNepheleBakedRigAndActionClocks() throws IOException {
+        for (String name : List.of("janus", "nephele")) {
+            var gson = KeyFramesAdapter.GEO_GSON;
+            var model = gson.fromJson(read("geo/entity/" + name + ".geo.json"), Model.class);
+            var rig = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(model));
+            boolean janus = name.equals("janus");
+            var anchors = janus
+                    ? List.of("sun", "shield", "spear_tip", "head", "halo", "base_ring", "pauldron_left",
+                            "pauldron_right", "foot_left", "foot_right", "waist", "chest")
+                    : List.of("jaw", "halo", "halo_a", "halo_b", "halo_c", "fin_left_tip", "fin_right_tip",
+                            "vent", "fan", "sac_left", "sac_right", "streamer_left", "streamer_right",
+                            "plate_1", "plate_2", "plate_3", "plate_4", "spine_5");
+            for (var anchor : anchors) assertTrue(rig.getBone(anchor).isPresent(), name + "/" + anchor);
+            var clips = read("animations/entity/" + name + ".animation.json").getAsJsonObject("animations");
+            var baked = gson.fromJson(clips, BakedAnimations.class);
+            var lengths = janus
+                    ? java.util.Map.of("awaken", 42, "corona", 32, "freeze_field", 32, "solar_storm", 52,
+                            "ice_spike", 28, "meteor", 42, "blink", 10, "shadow_call", 28, "form_switch", 30)
+                    : java.util.Map.of("awaken", 46, "dive", 44, "tail_sweep", 18, "cloud_burst", 26,
+                            "plate_break", 12, "summon", 22, "phase_transition", 30, "nova", 60);
+            lengths.forEach((key, ticks) -> {
+                var animation = baked.getAnimation(key);
+                assertNotNull(animation, key);
+                assertEquals(ticks.doubleValue(), animation.length(), 0.001, key);
+                assertFalse(clips.getAsJsonObject(key).get("loop").getAsBoolean());
+                assertTrue(animation.boneAnimations().length >= 20, key);
+            });
+        }
+    }
+
+    @Test
     void moonDeerRigAndSkillClocks() throws IOException {
         var model = KeyFramesAdapter.GEO_GSON.fromJson(read("geo/entity/moon_deer.geo.json"), Model.class);
         var rig = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(model));

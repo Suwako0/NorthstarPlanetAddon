@@ -32,7 +32,7 @@ import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
 import software.bernie.geckolib.animation.Animation;
-import software.bernie.geckolib.animation.AnimationController;
+import com.suwako.northstarplanetaddon.BossActionController;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
@@ -46,7 +46,7 @@ import java.util.List;
  * 雅努斯 Janus —— 水星主 Boss，罗马门神 / 双面神（设计案第 4 章）。
  *
  * <p>「两张脸分别朝向白昼与黑夜」：白天是熔金色的昼面（护甲 12、日冕光环 / 太阳风暴 / 陨石雨），
- * 夜晚是粉蓝色的夜面（护甲 10、冻结领域 / 冰刺 / 视野剥夺）。血量共用一条，形态随世界时间切换，
+ * 夜晚是暗紫色的夜面（护甲 10、冻结领域 / 冰刺 / 视野剥夺）。血量共用一条，形态随世界时间切换，
  * 切换时 1.5 秒无敌并清空自身负面状态。</p>
  *
  * <h2>破防 = 温度错配</h2>
@@ -59,10 +59,10 @@ import java.util.List;
  *
  * <p>破防期间护甲归零、受伤 ×1.5（管线处理）、击退抗性 1.0 → 0.3（{@link #knockback} 手动实现）。</p>
  */
-public class JanusEntity extends MercuryBossEntity implements GeoEntity {
+public class JanusEntity extends MercuryBossEntity implements GeoEntity, BossActionController.Timed {
 
     // ------------------------------------------------------------------ 动画（GeckoLib）
-    private static final RawAnimation ANIM_GLIDE = RawAnimation.begin().thenLoop("glide");
+    private static final RawAnimation ANIM_MARCH = RawAnimation.begin().thenLoop("glide");
     private static final RawAnimation ANIM_NOCTURNE = RawAnimation.begin().thenLoop("nocturne");
     private static final RawAnimation ANIM_EXPOSED = RawAnimation.begin().thenLoop("exposed");
     private static final RawAnimation ANIM_STORM = RawAnimation.begin().then("solar_storm", Animation.LoopType.PLAY_ONCE);
@@ -87,10 +87,10 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
     public static final int COLOR_SOLAR_GOLD = 0xFFB830;
     public static final int COLOR_SOLAR_FLAME = 0xFF5A18;
     public static final int COLOR_SOLAR_CRIMSON = 0xD92814;
-    public static final int COLOR_FROST_WHITE = 0xEFFBFF;
-    public static final int COLOR_FROST_CYAN = 0x7CE6FF;
-    public static final int COLOR_FROST_BLUE = 0x3D9DFF;
-    public static final int COLOR_FROST_INDIGO = 0x2648B8;
+    public static final int COLOR_FROST_WHITE = 0xFAEFFF;
+    public static final int COLOR_FROST_CYAN = 0xC998FF;
+    public static final int COLOR_FROST_BLUE = 0x9953FF;
+    public static final int COLOR_FROST_INDIGO = 0x523697;
 
     public static final int ACTION_NONE = 0;
     public static final int ACTION_FORM_SWITCH = 1;
@@ -100,12 +100,30 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
     public static final int ACTION_ICE_SPIKE = 5;
     public static final int ACTION_BLINK = 6;
     public static final int ACTION_STORM = 7;
+    public static final int ACTION_AWAKEN = 8;
+    public static final int ACTION_SHADOW = 9;
+    private static final RawAnimation ANIM_SHADOW = RawAnimation.begin().thenPlay("shadow_call");
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(JanusEntity.class, EntityDataSerializers.INT);
 
     private final AnimatableInstanceCache animatableCache = GeckoLibUtil.createInstanceCache(this);
-    private int actionTicks;
+    private static final EntityDataAccessor<Long> ACTION_START =
+            SynchedEntityData.defineId(JanusEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Integer> ACTION_LENGTH =
+            SynchedEntityData.defineId(JanusEntity.class, EntityDataSerializers.INT);
+
+    @Override
+    public long actionStart() {
+        return this.entityData.get(ACTION_START);
+    }
+
+    @Override
+    public int actionDuration() {
+        return getAction() == ACTION_NONE ? 0 : this.entityData.get(ACTION_LENGTH);
+    }
+
+    private static final RawAnimation ANIM_AWAKEN = RawAnimation.begin().thenPlay("awaken");
 
     /** 破防时长：15 秒（设计案 2.3 节）。 */
     public static final int EXPOSED_TICKS = 300;
@@ -162,6 +180,8 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
         super.defineSynchedData(builder);
         builder.define(DATA_DAY_FORM, true);
         builder.define(DATA_ACTION, ACTION_NONE);
+        builder.define(ACTION_START, 0L);
+        builder.define(ACTION_LENGTH, 0);
     }
 
     // ================================================================== GeckoLib 动画接线
@@ -172,16 +192,17 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main", 2, this::mainController));
+        controllers.add(new BossActionController<>(this, this::mainController));
     }
 
-    /** 优先级：死亡 &gt; 一次性招式 &gt; 待机。雅努斯不走路，所以没有 walk / run。 */
+    /** 优先级：死亡 &gt; 一次性招式 &gt; 待机。行进时使用枪盾重步。 */
     private PlayState mainController(AnimationState<JanusEntity> state) {
         if (this.isDeadOrDying()) {
             state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_DEATH);
             return PlayState.CONTINUE;
         }
         RawAnimation action = switch (this.entityData.get(DATA_ACTION)) {
+            case ACTION_AWAKEN -> ANIM_AWAKEN;
             case ACTION_FORM_SWITCH -> ANIM_FORM_SWITCH;
             case ACTION_CORONA -> ANIM_CORONA;
             case ACTION_METEOR -> ANIM_METEOR;
@@ -189,10 +210,13 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
             case ACTION_ICE_SPIKE -> ANIM_ICE_SPIKE;
             case ACTION_BLINK -> ANIM_BLINK;
             case ACTION_STORM -> ANIM_STORM;
+            case ACTION_SHADOW -> ANIM_SHADOW;
             default -> null;
         };
-        RawAnimation base = isExposedSynced() ? ANIM_EXPOSED
-                : state.isMoving() ? ANIM_GLIDE : isDayFormSynced() ? ANIM_IDLE : ANIM_NOCTURNE;
+        boolean walking = walkAnimation.speed(state.getPartialTick()) > 0.04F
+                || Math.hypot(getX() - xo, getZ() - zo) > 0.01;
+        RawAnimation base = walking ? ANIM_MARCH : isExposedSynced() ? ANIM_EXPOSED
+                : isDayFormSynced() ? ANIM_IDLE : ANIM_NOCTURNE;
         state.getController().setAnimationSpeed(1.0D).setAnimation(action != null ? action : base);
         return PlayState.CONTINUE;
     }
@@ -201,18 +225,38 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
     void playAction(int action, int ticks) {
         if (!this.level().isClientSide) {
             this.entityData.set(DATA_ACTION, action);
-            this.actionTicks = ticks;
+            this.entityData.set(ACTION_START, level().getGameTime());
+            this.entityData.set(ACTION_LENGTH, ticks);
         }
     }
 
     @Override
     public void tick() {
         super.tick();
-        if (!this.level().isClientSide && this.actionTicks > 0) {
-            if (--this.actionTicks == 0) {
-                this.entityData.set(DATA_ACTION, ACTION_NONE);
-            }
+        if (!(level() instanceof ServerLevel server) || getAction() == ACTION_NONE) return;
+        long age = server.getGameTime() - actionStart();
+        if (getAction() == ACTION_AWAKEN && age == 32 && isAlive()) {
+            VfxNetwork.shockwave(server, getX(), getY() + 0.1, getZ(), 0.6F, 7.0F, 0.8F, 16,
+                    dayForm ? COLOR_SOLAR_GOLD : COLOR_FROST_CYAN, 0xFFFFFF, 0.35F, 24);
+            playSound(SoundEvents.IRON_GOLEM_STEP, 2, 0.65F);
         }
+        if (age >= actionDuration()) entityData.set(DATA_ACTION, ACTION_NONE);
+    }
+
+    public void awakenAtAltar() {
+        dayForm = SunbathManager.isDaytime(level());
+        entityData.set(DATA_DAY_FORM, dayForm);
+        playAction(ACTION_AWAKEN, 42);
+        interruptSkills(42);
+        if (level() instanceof ServerLevel server) {
+            VfxNetwork.dualConvergence(server, getX(), getY() + 0.1, getZ(), 5, 9, 32,
+                    COLOR_SOLAR_GOLD, COLOR_FROST_CYAN, 0.45F, 24);
+        }
+    }
+
+    @Override
+    public boolean isSkillReady(String id) {
+        return getAction() == ACTION_NONE && !areSkillsInterrupted() && super.isSkillReady(id);
     }
 
     /** 客户端可读的当前同步动作 ID（供渲染层与骨骼特效读取）。 */
@@ -232,11 +276,27 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
         this.goalSelector.addGoal(4, new ShadowGoal(this));
         this.goalSelector.addGoal(5, new StormGoal(this));
         this.goalSelector.addGoal(6, new BlinkGoal(this));
+        this.goalSelector.addGoal(6, new net.minecraft.world.entity.ai.goal.MoveTowardsTargetGoal(this, 0.72, 28) {
+            @Override
+            public boolean canUse() {
+                return canApproach() && super.canUse();
+            }
+
+            @Override
+            public boolean canContinueToUse() {
+                return canApproach() && super.canContinueToUse();
+            }
+        });
         this.goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 32.0F));
         // 目标选择器：没有它，SkillGoal 永远拿不到 getTarget()，六个技能一个都不会放
         this.targetSelector.addGoal(1, new net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal(this));
         this.targetSelector.addGoal(2, new net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal<>(
                 this, Player.class, true));
+    }
+
+    private boolean canApproach() {
+        return getAction() == ACTION_NONE && !isStunned() && !areSkillsInterrupted()
+                && getTarget() != null && distanceToSqr(getTarget()) > 36;
     }
 
     // ================================================================== 形态
@@ -482,6 +542,18 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
         return MNASounds.JANUS_DEATH.get();
     }
 
+    // Vanilla normally skips every other goal tick. These windups are authored at 20 Hz.
+    private abstract static class JanusSkill extends SkillGoal {
+        JanusSkill(JanusEntity boss, String id, int cooldown, int windup, int duration) {
+            super(boss, id, cooldown, windup, duration);
+        }
+
+        @Override
+        public boolean requiresUpdateEveryTick() {
+            return true;
+        }
+    }
+
     // ================================================================== 技能：范围场
     /**
      * 范围场（昼面「日冕光环」/ 夜面「冻结领域」）。
@@ -489,7 +561,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
      * <p>昼面：半径 6、每 2 秒 6 点，持续 8 秒；
      * 夜面：半径 8、缓慢 IV（8 秒），每 3 秒 2 点。</p>
      */
-    private static final class FieldGoal extends SkillGoal {
+    private static final class FieldGoal extends JanusSkill {
 
         private final JanusEntity janus;
 
@@ -621,7 +693,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
      * <p>昼面：1.5 秒预警圈 → 5 颗 {@code MeteorEntity}（复用太阳风暴那套陨石）；
      * 夜面：0.8 秒前摇 → 地面升起 4 道冰刺，命中击退 + 脆弱 5 秒。</p>
      */
-    private static final class BurstGoal extends SkillGoal {
+    private static final class BurstGoal extends JanusSkill {
 
         /** 每根冰刺的判定半径（WP-4.2：从 1.5 格外扩收到 0.7 格，四根刺不再连成一片）。 */
         private static final double SPIKE_HIT_RADIUS = 0.7D;
@@ -776,7 +848,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
     // ================================================================== 技能：闪现
     /** 短距闪现（通用）：距离 &gt; 12 时向玩家方向瞬移 8 格，P3 冷却减半。 */
-    private static final class BlinkGoal extends SkillGoal {
+    private static final class BlinkGoal extends JanusSkill {
 
         private final JanusEntity janus;
 
@@ -842,7 +914,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
     // ================================================================== 技能：视野剥夺
     /** 视野剥夺（夜面）：给附近玩家失明 4 秒，自身隐形 4 秒。 */
-    private static final class ShadowGoal extends SkillGoal {
+    private static final class ShadowGoal extends JanusSkill {
 
         private final JanusEntity janus;
 
@@ -858,7 +930,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
         @Override
         protected void cast(LivingEntity target) {
-            this.janus.playAction(ACTION_FREEZE, 28);
+            this.janus.playAction(ACTION_SHADOW, 28);
             for (Player player : this.janus.nearbyPlayers(24.0D)) {
                 player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 80, 0, false, true));
             }
@@ -880,7 +952,7 @@ public class JanusEntity extends MercuryBossEntity implements GeoEntity {
 
     // ================================================================== 技能：召唤太阳风暴
     /** 召唤太阳风暴（昼面）：直接调用 {@link SolarStormManager}，露天区域进入风暴 12 秒。 */
-    private static final class StormGoal extends SkillGoal {
+    private static final class StormGoal extends JanusSkill {
 
         private final JanusEntity janus;
 

@@ -22,6 +22,7 @@ import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.renderer.GeoRenderer;
+import software.bernie.geckolib.util.RenderUtil;
 import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
 
@@ -77,6 +78,11 @@ public class NepheleRenderer extends GeoEntityRenderer<NepheleEntity> {
     }
 
     @Override
+    protected float getDeathMaxRotation(NepheleEntity boss) {
+        return 0; // Authored collapse/roll already rotates the rig.
+    }
+
+    @Override
     public RenderType getRenderType(NepheleEntity animatable, ResourceLocation texture,
                                     @Nullable MultiBufferSource bufferSource,
                                     float partialTick) {
@@ -114,19 +120,12 @@ public class NepheleRenderer extends GeoEntityRenderer<NepheleEntity> {
                 return;
             }
             Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
-            Vector4f offset = switch (name) {
-                case "jaw" -> new Vector4f(0.0F, -4.0F / 16.0F, -16.0F / 16.0F, 1.0F);
-                case "halo" -> new Vector4f(0.0F, 0.0F, 0.0F, 1.0F);
-                case "fin_left_tip" -> new Vector4f(19.0F / 16.0F, 5.0F / 16.0F, 2.0F / 16.0F, 1.0F);
-                case "fin_right_tip" -> new Vector4f(-19.0F / 16.0F, 5.0F / 16.0F, 2.0F / 16.0F, 1.0F);
-                case "streamer_left", "streamer_right" -> new Vector4f(0.0F, -10.0F / 16.0F, 2.0F / 16.0F, 1.0F);
-                case "sac_left" -> new Vector4f(2.0F / 16.0F, 3.0F / 16.0F, 12.0F / 16.0F, 1.0F);
-                case "sac_right" -> new Vector4f(-2.0F / 16.0F, 3.0F / 16.0F, 12.0F / 16.0F, 1.0F);
-                case "vent" -> new Vector4f(0.0F, 0.0F, 1.5F / 16.0F, 1.0F);
-                case "fan" -> new Vector4f(0.0F, -2.0F / 16.0F, 12.0F / 16.0F, 1.0F);
-                default -> new Vector4f(0.0F, 0.0F, 0.0F, 1.0F);
-            };
-            offset.mul(poseStack.last().pose());
+            poseStack.pushPose();
+            RenderUtil.translateToPivotPoint(poseStack, bone);
+            if ("jaw".equals(name)) poseStack.translate(0, -0.15, -43.0 / 16);
+            if ("vent".equals(name)) poseStack.translate(0, 0, 7.0 / 16);
+            Vector4f offset = new Vector4f(0, 0, 0, 1).mul(poseStack.last().pose());
+            poseStack.popPose();
             NepheleClientFx.updateBone(animatable, name,
                     new Vec3(cam.x + offset.x(), cam.y + offset.y(), cam.z + offset.z()));
         }
@@ -257,22 +256,50 @@ public class NepheleRenderer extends GeoEntityRenderer<NepheleEntity> {
             boolean vulnerable = animatable.isWindowOpen() || animatable.isOverloaded();
             boolean diving = animatable.isDivingSynced() || action == NepheleEntity.ACTION_DIVE;
 
-            if ("halo".equals(name)) {
-                renderCrownCloudHalo(poseStack, bufferSource, time, phase, action, vulnerable, diving);
-                return;
+            if (!"halo".equals(name) && !"vent".equals(name) && !"jaw".equals(name) && !name.startsWith("sac_")
+                    && !name.endsWith("_tip")) return;
+            poseStack.pushPose();
+            RenderUtil.translateToPivotPoint(poseStack, bone);
+            switch (name) {
+                case "jaw" -> {
+                    if (action == NepheleEntity.ACTION_BOMB || action == NepheleEntity.ACTION_NOVA
+                            || action == NepheleEntity.ACTION_SUMMON) {
+                        float age = animatable.level().getGameTime() - animatable.actionStart() + partialTick;
+                        float beat = switch (action) {
+                            case NepheleEntity.ACTION_BOMB -> 20;
+                            case NepheleEntity.ACTION_SUMMON -> 14;
+                            default -> animatable.actionDuration();
+                        };
+                        float charge = Mth.clamp(age / beat, 0, 1);
+                        float fade = Mth.clamp(1 - (age - beat) / 5, 0, 1);
+                        poseStack.translate(0, 0.12, -2.9);
+                        var matrix = poseStack.last().pose();
+                        var vc = bufferSource.getBuffer(RenderType.lightning());
+                        int tint = action == NepheleEntity.ACTION_NOVA
+                                ? NepheleEntity.COLOR_STORM_ARC : NepheleEntity.COLOR_AZURE_HALO;
+                        for (int i = 0; i < 3; i++) {
+                            float wave = (charge * 2 + i / 3F) % 1;
+                            float radius = 0.16F + (1 - wave) * (1.18F - 0.52F * charge);
+                            TechVfxRenderer.drawCloudWreathXY(matrix, vc, 0, 0, -0.9F * (1 - wave),
+                                    radius, 0.06F, 7, 0.05F, 0.09F * age + i, tint,
+                                    Mth.sin(wave * Mth.PI) * fade * 0.8F);
+                        }
+                        TechVfxRenderer.drawStar3D(matrix, vc, 0, 0, -0.16F, 0.48F * charge, 0.12F * charge,
+                                NepheleEntity.COLOR_CLOUD_WHITE, fade);
+                    }
+                }
+                case "halo" -> renderCrownCloudHalo(poseStack, bufferSource, time, phase, action, vulnerable, diving);
+                case "vent" -> renderVentCloudRing(poseStack, bufferSource, time, phase, action == NepheleEntity.ACTION_SWEEP, vulnerable);
+                case "sac_left", "sac_right" -> {
+                    if (phase >= 3 || vulnerable)
+                        renderAirSacAura(poseStack, bufferSource, time, "sac_left".equals(name), vulnerable);
+                }
+                case "fin_left_tip", "fin_right_tip" -> {
+                    if (diving) renderWingtipCloudVortex(poseStack, bufferSource, time,
+                            "fin_left_tip".equals(name), animatable.isDivingSynced());
+                }
             }
-            if ("vent".equals(name)) {
-                renderVentCloudRing(poseStack, bufferSource, time, phase, action == NepheleEntity.ACTION_SWEEP, vulnerable);
-                return;
-            }
-            if (("sac_left".equals(name) || "sac_right".equals(name)) && (phase >= 3 || vulnerable)) {
-                renderAirSacAura(poseStack, bufferSource, time, "sac_left".equals(name), vulnerable);
-                return;
-            }
-            if (diving && ("fin_left_tip".equals(name) || "fin_right_tip".equals(name))) {
-                renderWingtipCloudVortex(poseStack, bufferSource, time, "fin_left_tip".equals(name),
-                        animatable.isDivingSynced());
-            }
+            poseStack.popPose();
         }
 
         private static void renderCrownCloudHalo(PoseStack poseStack, MultiBufferSource bufferSource,
@@ -286,7 +313,9 @@ public class NepheleRenderer extends GeoEntityRenderer<NepheleEntity> {
 
             boolean casting = action == NepheleEntity.ACTION_BOMB
                     || action == NepheleEntity.ACTION_SUMMON
-                    || action == NepheleEntity.ACTION_PHASE;
+                    || action == NepheleEntity.ACTION_PHASE
+                    || action == NepheleEntity.ACTION_NOVA
+                    || action == NepheleEntity.ACTION_AWAKEN;
             float speed = diving ? 2.4F : (casting ? 1.8F : (phase >= 2 ? 1.25F : 0.75F));
             float rot = time * 0.025F * speed;
             float pulse = 0.84F + 0.16F * Mth.sin(time * (casting ? 0.35F : 0.14F));
@@ -342,8 +371,8 @@ public class NepheleRenderer extends GeoEntityRenderer<NepheleEntity> {
                                                 float time, int phase, boolean sweeping, boolean vulnerable) {
             VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
             poseStack.pushPose();
-            // 位于尾部散热口外缘 (+2.5/16 Z)
-            poseStack.translate(0.0F, 0.0F, 2.5F / 16.0F);
+            // 位于尾部散热口外缘 (+8/16 Z)
+            poseStack.translate(0.0F, 0.0F, 8.0F / 16.0F);
             Matrix4f m = poseStack.last().pose();
 
             float spin = time * (sweeping ? 0.16F : 0.045F);
@@ -363,7 +392,7 @@ public class NepheleRenderer extends GeoEntityRenderer<NepheleEntity> {
                                              float time, boolean left, boolean vulnerable) {
             VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
             poseStack.pushPose();
-            poseStack.translate((left ? 2.0F : -2.0F) / 16.0F, 9.0F / 16.0F, 12.0F / 16.0F);
+            poseStack.translate((left ? 2.0F : -2.0F) / 16.0F, 6.0F / 16.0F, 0);
             Matrix4f m = poseStack.last().pose();
 
             float pulse = 0.76F + 0.24F * Mth.sin(time * 0.28F + (left ? 0.0F : Mth.PI));
@@ -381,7 +410,6 @@ public class NepheleRenderer extends GeoEntityRenderer<NepheleEntity> {
                                                      float time, boolean left, boolean activeDive) {
             VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
             poseStack.pushPose();
-            poseStack.translate((left ? 19.0F : -19.0F) / 16.0F, 5.0F / 16.0F, 2.0F / 16.0F);
             Matrix4f m = poseStack.last().pose();
 
             float spin = time * (activeDive ? 0.22F : 0.11F) * (left ? 1.0F : -1.0F);

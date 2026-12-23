@@ -57,12 +57,16 @@ import software.bernie.geckolib.animation.AnimationController;
 import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
+import software.bernie.geckolib.animation.state.BoneSnapshot;
+import software.bernie.geckolib.cache.object.GeoBone;
+import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -76,8 +80,11 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
 
     private final AnimatableInstanceCache animationCache = GeckoLibUtil.createInstanceCache(this);
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle");
-    private static final RawAnimation WALK = RawAnimation.begin().thenLoop("walk");
-    private static final RawAnimation GALLOP = RawAnimation.begin().thenLoop("gallop");
+    private final MoonDeerMotion motionState = new MoonDeerMotion();
+
+    public MoonDeerMotion motionState() {
+        return motionState;
+    }
     private static final RawAnimation STAGGER = RawAnimation.begin().thenLoop("stagger");
     private static final RawAnimation WEAKENED = RawAnimation.begin().thenLoop("weakened");
     private static final RawAnimation CUT = RawAnimation.begin().then("antler_cut", Animation.LoopType.PLAY_ONCE);
@@ -106,9 +113,13 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
         }
 
         @Override
-        protected PlayState handleAnimationState(AnimationState<MoonDeerEntity> state) {
+        public void process(GeoModel<MoonDeerEntity> model, AnimationState<MoonDeerEntity> state,
+                            Map<String, GeoBone> bones, Map<String, BoneSnapshot> snapshots,
+                            double tick, boolean crashWhenCantFindBone) {
+            // GeckoLib calls adjustTick before handleAnimationState. Using the previous
+            // frame's partial here makes the skill jump backwards at every tick boundary.
             partial = state.getPartialTick();
-            return super.handleAnimationState(state);
+            super.process(model, state, bones, snapshots, tick, crashWhenCantFindBone);
         }
 
         // Retain GeckoLib's transition clock, but sample running skills on server time.
@@ -134,9 +145,9 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
         else if (isPhaseInvulnerable()) motion = PHASE;
         else if (swinging || (state.isCurrentAnimation(CUT) && !state.getController().hasAnimationFinished())) motion = CUT;
         else if (isWeakened()) motion = WEAKENED;
-        else if (state.isMoving()) motion = Math.abs(state.getLimbSwingAmount()) > 0.65F ? GALLOP : WALK;
+        // The model blends the distance-driven stride over this pose, including during melee.
         else motion = IDLE;
-        state.getController().transitionLength(action == NMACombatAnimation.IDLE && motion != CUT ? 2 : 1);
+        state.getController().transitionLength(action == NMACombatAnimation.IDLE && motion != CUT ? 3 : 1);
         state.getController().setAnimation(motion);
         return PlayState.CONTINUE;
     }
@@ -654,8 +665,14 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
     @Override
     public void tick() {
         super.tick();
+        // Animal does not advance the vanilla swing clock. Leaving it at -1 keeps
+        // selecting the completed one-shot cut for the rest of the fight.
+        updateSwingTime();
         if (arrival == null) this.tickParts();
         if (this.level().isClientSide()) {
+            motionState.tick(Math.hypot(getX() - xo, getZ() - zo), getCombatAnimation(),
+                    isDeadOrDying() || isStunned(), swinging || isPhaseInvulnerable(),
+                    yBodyRot - yHeadRot, -getXRot());
             return;
         }
 

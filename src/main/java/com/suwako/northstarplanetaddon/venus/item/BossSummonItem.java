@@ -66,7 +66,10 @@ public class BossSummonItem extends Item {
         }
         boss.moveTo(spawnPos.getX() + 0.5D, spawnPos.getY(), spawnPos.getZ() + 0.5D,
                 player.getYRot() + 180.0F, 0.0F);
-        level.addFreshEntity(boss);
+        if (!level.addFreshEntity(boss)) return InteractionResult.FAIL;
+        if (boss instanceof com.suwako.northstarplanetaddon.venus.entity.boss.NepheleEntity whale) {
+            whale.beginEmergence();
+        }
 
         level.playSound(null, spawnPos, SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 1.2F, 0.6F);
         player.displayClientMessage(Component.translatable("message.northstar_planet_addon.summon_success",

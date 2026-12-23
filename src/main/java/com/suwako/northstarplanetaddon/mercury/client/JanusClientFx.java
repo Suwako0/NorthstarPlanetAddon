@@ -23,7 +23,7 @@ import java.util.Map;
  *
  * <p>由 {@link com.suwako.northstarplanetaddon.mercury.client.renderer.JanusRenderer} 每帧回填
  * 胸口日轮核（{@code chest}）、头顶光环（{@code halo}）、长枪枪尖（{@code spear_tip}）、
- * 浮空石座（{@code base_ring}）、肩甲（{@code pauldron_*}）与金链末端（{@code chain16}）的实时世界坐标；
+ * 足下光阵（{@code base_ring}）、肩甲（{@code pauldron_*}）与盾环（{@code shield}）的实时世界坐标；
  * 本类在客户端每 tick 按昼/夜形态、破防状态与技能动作，发射火焰与雪花交织粒子。</p>
  */
 @EventBusSubscriber(modid = NorthstarPlanetAddon.MODID, value = Dist.CLIENT)
@@ -37,7 +37,7 @@ public final class JanusClientFx {
         Vec3 baseRing;
         Vec3 pauldronL;
         Vec3 pauldronR;
-        Vec3 chainTip;
+        Vec3 shieldCenter;
         long lastSeenTick;
     }
 
@@ -60,7 +60,7 @@ public final class JanusClientFx {
             case "base_ring" -> cache.baseRing = worldPos;
             case "pauldron_left" -> cache.pauldronL = worldPos;
             case "pauldron_right" -> cache.pauldronR = worldPos;
-            case "chain16" -> cache.chainTip = worldPos;
+            case "shield" -> cache.shieldCenter = worldPos;
             default -> {
             }
         }
@@ -124,7 +124,7 @@ public final class JanusClientFx {
         Vec3 haloPos = bones != null && bones.halo != null ? bones.halo : base.add(0.0D, 3.95D, 0.0D);
         Vec3 spearTip = bones != null && bones.spearTip != null ? bones.spearTip : base.add(1.05D, 4.1D, 0.0D);
         Vec3 baseRing = bones != null && bones.baseRing != null ? bones.baseRing : base.add(0.0D, 0.35D, 0.0D);
-        Vec3 chainTip = bones != null && bones.chainTip != null ? bones.chainTip : base.add(-1.05D, 0.45D, 0.0D);
+        Vec3 shieldCenter = bones != null && bones.shieldCenter != null ? bones.shieldCenter : base.add(-1.05D, 0.45D, 0.0D);
 
         boolean day = janus.isDayFormSynced();
         boolean exposed = janus.isExposedSynced();
@@ -143,9 +143,9 @@ public final class JanusClientFx {
 
         // 3. 招式动作专属骨骼粒子
         switch (action) {
-            case JanusEntity.ACTION_CORONA, JanusEntity.ACTION_STORM -> emitCoronaActionFx(level, rand, janus, chestPos, spearTip, baseRing);
+            case JanusEntity.ACTION_CORONA, JanusEntity.ACTION_STORM, JanusEntity.ACTION_AWAKEN -> emitCoronaActionFx(level, rand, janus, chestPos, spearTip, baseRing);
             case JanusEntity.ACTION_METEOR -> emitMeteorActionFx(level, rand, janus, spearTip, haloPos);
-            case JanusEntity.ACTION_FREEZE -> emitFreezeActionFx(level, rand, janus, chestPos, spearTip, baseRing);
+            case JanusEntity.ACTION_FREEZE, JanusEntity.ACTION_SHADOW -> emitFreezeActionFx(level, rand, janus, chestPos, spearTip, baseRing);
             case JanusEntity.ACTION_ICE_SPIKE -> emitIceSpikeActionFx(level, rand, janus, spearTip, chestPos);
             case JanusEntity.ACTION_BLINK -> emitBlinkSwirlFx(level, rand, chestPos, day);
             default -> {
@@ -154,9 +154,9 @@ public final class JanusClientFx {
 
         // 4. 常驻形态氛围：昼形态以跃动火焰为主、点缀微弱霜雪余韵；夜形态以飘飞雪花为主、点缀微弱余烬星点
         if (day) {
-            emitDayAmbient(level, rand, janus, chestPos, haloPos, spearTip, baseRing, chainTip, bones);
+            emitDayAmbient(level, rand, janus, chestPos, haloPos, spearTip, baseRing, shieldCenter, bones);
         } else {
-            emitNightAmbient(level, rand, janus, chestPos, haloPos, spearTip, baseRing, chainTip, bones);
+            emitNightAmbient(level, rand, janus, chestPos, haloPos, spearTip, baseRing, shieldCenter, bones);
         }
     }
 
@@ -345,7 +345,7 @@ public final class JanusClientFx {
     /** 昼形态常驻：跃动日冕火舌为主 + 少量冰晶雪花微光呼应双面冰火交织。 */
     private static void emitDayAmbient(ClientLevel level, RandomSource rand, JanusEntity janus,
                                        Vec3 chestPos, Vec3 haloPos, Vec3 spearTip, Vec3 baseRing,
-                                       Vec3 chainTip, BoneCache bones) {
+                                       Vec3 shieldCenter, BoneCache bones) {
         // 胸口日轮与头顶光环升腾火焰火舌
         if (janus.tickCount % 2 == 0) {
             double ang = rand.nextDouble() * Math.PI * 2.0D;
@@ -371,7 +371,7 @@ public final class JanusClientFx {
                     (rand.nextDouble() - 0.5D) * 0.015D, 0.042D, (rand.nextDouble() - 0.5D) * 0.015D);
         }
 
-        // 浮空石座外沿与肩甲火星
+        // 足下光阵外沿与肩甲火星
         if (janus.tickCount % 4 == 0) {
             double ang = janus.tickCount * 0.16D;
             level.addParticle(
@@ -395,10 +395,10 @@ public final class JanusClientFx {
                     0.0D, 0.032D, 0.0D);
         }
 
-        // 冰火交织细节：左手金链与背部偶尔逸散出一两枚微冷冰晶雪花，暗示隐藏的夜面
+        // 冰火交织细节：左手环盾与背部偶尔逸散出一两枚微冷冰晶雪花，暗示隐藏的夜面
         if (janus.tickCount % 12 == 0) {
             Vec3 frostAnchor = (bones != null && bones.pauldronL != null && rand.nextBoolean())
-                    ? bones.pauldronL : chainTip;
+                    ? bones.pauldronL : shieldCenter;
             level.addParticle(
                     TechParticleOptions.snowflake(JanusEntity.COLOR_FROST_WHITE, JanusEntity.COLOR_FROST_CYAN,
                             0.15F, 0.02F, 18, 0.005F),
@@ -412,7 +412,7 @@ public final class JanusClientFx {
     /** 夜形态常驻：晶莹飘落雪花为主 + 少量炽金余烬微光呼应双面冰火交织。 */
     private static void emitNightAmbient(ClientLevel level, RandomSource rand, JanusEntity janus,
                                          Vec3 chestPos, Vec3 haloPos, Vec3 spearTip, Vec3 baseRing,
-                                         Vec3 chainTip, BoneCache bones) {
+                                         Vec3 shieldCenter, BoneCache bones) {
         // 环绕胸口与头顶光环缓飘自旋的六角雪花
         if (janus.tickCount % 2 == 0) {
             double ang = rand.nextDouble() * Math.PI * 2.0D;
@@ -438,7 +438,7 @@ public final class JanusClientFx {
                     (rand.nextDouble() - 0.5D) * 0.02D, -0.015D, (rand.nextDouble() - 0.5D) * 0.02D);
         }
 
-        // 浮空石座下方弥漫冰青寒雾 + 雪花环流
+        // 足下光阵下方弥漫冰青寒雾 + 雪花环流
         if (janus.tickCount % 4 == 0) {
             double ang = -janus.tickCount * 0.14D;
             level.addParticle(
@@ -450,10 +450,10 @@ public final class JanusClientFx {
                     -Math.sin(ang) * 0.025D, -0.005D, Math.cos(ang) * 0.025D);
         }
 
-        // 冰火交织细节：右肩与金链末端偶尔跃出一缕炽金余焰，暗示隐藏的昼面
+        // 冰火交织细节：右肩与盾环偶尔跃出一缕炽金余焰，暗示隐藏的昼面
         if (janus.tickCount % 12 == 0) {
             Vec3 fireAnchor = (bones != null && bones.pauldronR != null && rand.nextBoolean())
-                    ? bones.pauldronR : chainTip;
+                    ? bones.pauldronR : shieldCenter;
             level.addParticle(
                     TechParticleOptions.flame(JanusEntity.COLOR_SOLAR_CORE, JanusEntity.COLOR_SOLAR_FLAME,
                             0.15F, 0.02F, 14, -0.012F),

@@ -145,7 +145,7 @@ public final class NepheleClientFx {
                 case NepheleEntity.ACTION_DIVE -> emitDiveWindupFx(level, rand, whale, jawPos, haloPos, finL, finR, windingUp);
                 case NepheleEntity.ACTION_SWEEP -> emitTailSweepActionFx(level, rand, whale, fanPos, ventPos, windingUp);
                 case NepheleEntity.ACTION_SUMMON -> emitSummonSongFx(level, rand, whale, jawPos, haloPos, finL, finR);
-                case NepheleEntity.ACTION_PHASE -> emitPhaseTransitionFx(level, rand, whale, haloPos, sacL, sacR, phase);
+                case NepheleEntity.ACTION_PHASE, NepheleEntity.ACTION_NOVA, NepheleEntity.ACTION_AWAKEN -> emitPhaseTransitionFx(level, rand, whale, haloPos, sacL, sacR, phase);
                 case NepheleEntity.ACTION_PLATE -> emitPlateShatterFx(level, rand, sacL, sacR);
                 default -> {
                 }

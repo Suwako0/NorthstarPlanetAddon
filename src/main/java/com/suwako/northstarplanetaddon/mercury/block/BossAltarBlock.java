@@ -107,6 +107,9 @@ public class BossAltarBlock extends BaseEntityBlock {
         if (boss instanceof com.suwako.northstarplanetaddon.mercury.boss.MercuryBossEntity mercuryBoss) {
             mercuryBoss.setArena(net.minecraft.world.phys.Vec3.atCenterOf(pos).add(0.0D, 1.0D, 0.0D), 32.0D);
         }
+        if (boss instanceof com.suwako.northstarplanetaddon.mercury.boss.JanusEntity janus) {
+            janus.awakenAtAltar();
+        }
         server.addFreshEntity(boss);
 
         if (!player.getAbilities().instabuild) {

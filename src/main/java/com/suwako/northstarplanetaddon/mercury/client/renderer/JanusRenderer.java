@@ -20,7 +20,9 @@ import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.renderer.GeoRenderer;
+import software.bernie.geckolib.util.RenderUtil;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
+import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 import javax.annotation.Nullable;
 import java.util.Set;
@@ -30,14 +32,14 @@ import java.util.Set;
  *
  * <h2>昼夜两套配色，几何只有一套</h2>
  * <p>机械仲裁体只有一个正面（方碑头 + 单条眼缝），昼夜差别只在贴图配色与元素特效：
- * 昼面烈焰熔金、夜面霜雪冰蓝，两者于双面光轮中交织共鸣。</p>
+ * 昼面烈焰熔金、夜面暮紫霜晶，两者于双面光轮中交织共鸣。</p>
  *
  * <h2>冰火特效渲染层</h2>
  * <ul>
- *   <li>{@link BoneTrackerLayer}：每帧捕获胸核、光环、长枪尖端、浮空石座、肩甲与金链末端的实时世界坐标，
+ *   <li>{@link BoneTrackerLayer}：每帧捕获胸核、光环、长枪尖端、脚下、肩甲与盾环的实时世界坐标，
  *       驱动 {@link JanusClientFx} 精确发射火焰与雪花粒子；</li>
  *   <li>{@link DualElementHaloLayer}：背部悬浮冰火交织 3D 光轮（昼面主日冕烈焰 + 副霜雪环；夜面主六角晶雪 + 副熔金环），
- *       并在施法与形态切换时点亮枪尖元素冠与石座冰火底座环。</li>
+ *       并在施法与形态切换时点亮枪尖元素冠与足下冰火阵。</li>
  * </ul>
  *
  * <h2>缩放</h2>
@@ -51,8 +53,14 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
     public JanusRenderer(EntityRendererProvider.Context context) {
         super(context, new JanusModel());
         this.shadowRadius = SHADOW_RADIUS;
+        this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
         this.addRenderLayer(new BoneTrackerLayer(this));
         this.addRenderLayer(new DualElementHaloLayer(this));
+    }
+
+    @Override
+    protected float getDeathMaxRotation(JanusEntity boss) {
+        return 0; // Authored collapse/roll already rotates the rig.
     }
 
     @Override
@@ -78,8 +86,8 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
     private static final class BoneTrackerLayer extends GeoRenderLayer<JanusEntity> {
 
         private static final Set<String> TRACKED = Set.of(
-                "chest", "head", "halo", "spear", "base_ring",
-                "pauldron_left", "pauldron_right", "chain16"
+                "sun", "head", "halo", "spear_tip", "base_ring",
+                "pauldron_left", "pauldron_right", "shield"
         );
 
         BoneTrackerLayer(GeoRenderer<JanusEntity> renderer) {
@@ -99,29 +107,13 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
                 return;
             }
             Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
-            if ("spear".equals(name)) {
-                // 长枪枢轴在 (33.5, 74, 0)，枪尖顶点在 y=131.7（相对偏移 +57.7 单位）
-                Vector4f tip = new Vector4f(0.0F, 57.7F / 16.0F, 0.0F, 1.0F).mul(poseStack.last().pose());
-                JanusClientFx.updateBone(animatable, "spear_tip",
-                        new Vec3(cam.x + tip.x(), cam.y + tip.y(), cam.z + tip.z()));
-                return;
-            }
-            if ("chest".equals(name)) {
-                // 胸口日轮中心位于枢轴上方 11 单位、正面 -6.5 单位
-                Vector4f core = new Vector4f(0.0F, 11.0F / 16.0F, -6.5F / 16.0F, 1.0F).mul(poseStack.last().pose());
-                JanusClientFx.updateBone(animatable, "chest",
-                        new Vec3(cam.x + core.x(), cam.y + core.y(), cam.z + core.z()));
-                return;
-            }
-            if ("head".equals(name)) {
-                Vector4f eye = new Vector4f(0.0F, 5.0F / 16.0F, -4.0F / 16.0F, 1.0F).mul(poseStack.last().pose());
-                JanusClientFx.updateBone(animatable, "head",
-                        new Vec3(cam.x + eye.x(), cam.y + eye.y(), cam.z + eye.z()));
-                return;
-            }
-            Vector4f origin = new Vector4f(0.0F, 0.0F, 0.0F, 1.0F).mul(poseStack.last().pose());
-            JanusClientFx.updateBone(animatable, name,
-                    new Vec3(cam.x + origin.x(), cam.y + origin.y(), cam.z + origin.z()));
+            poseStack.pushPose();
+            RenderUtil.translateToPivotPoint(poseStack, bone);
+            if ("head".equals(name)) poseStack.translate(0, 6.0 / 16, -10.0 / 16);
+            Vector4f point = new Vector4f(0, 0, 0, 1).mul(poseStack.last().pose());
+            poseStack.popPose();
+            JanusClientFx.updateBone(animatable, "sun".equals(name) ? "chest" : name,
+                    cam.add(point.x(), point.y(), point.z()));
         }
     }
 
@@ -130,7 +122,7 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
      * <ol>
      *   <li>背部悬浮双面光轮：昼形态以旋转烈焰日冕为主、淡雅六角雪花反向嵌套；
      *       夜形态以旋转六角晶雪为主、炽金日冕内环反向呼应；切换/破防时冰火同时盛放；</li>
-     *   <li>头顶光环与浮空石座外沿叠加轻量级冰火旋转星环；</li>
+     *   <li>头顶光环与脚下外沿叠加轻量级冰火旋转星环；</li>
      *   <li>长枪枪尖在常驻与施法时绽放火焰枪芒（昼）或六角冰晶枪冠（夜）。</li>
      * </ol>
      */
@@ -155,21 +147,35 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
             boolean switching = action == JanusEntity.ACTION_FORM_SWITCH;
             boolean casting = action != JanusEntity.ACTION_NONE;
 
-            if ("chest".equals(name)) {
-                renderBackDualWheel(poseStack, bufferSource, time, day, exposed, switching, casting);
-                return;
+            if (!casting && !exposed) return;
+            if (!"chest".equals(name) && !"halo".equals(name)
+                    && !"spear_tip".equals(name) && !"shield".equals(name) && !"base_ring".equals(name)) return;
+            poseStack.pushPose();
+            RenderUtil.translateToPivotPoint(poseStack, bone);
+            switch (name) {
+                case "shield" -> {
+                    if (action == JanusEntity.ACTION_FREEZE || action == JanusEntity.ACTION_SHADOW || switching) {
+                        float age = animatable.level().getGameTime() - animatable.actionStart() + partialTick;
+                        float impact = switching ? 18 : action == JanusEntity.ACTION_FREEZE ? 19 : 15;
+                        float progress = Mth.clamp(age / impact, 0, 1);
+                        float fade = Mth.clamp((animatable.actionDuration() - age) / 7, 0, 1);
+                        float radius = 0.74F + 0.69F * progress * progress;
+                        poseStack.translate(-0.42, 0, 0);
+                        poseStack.mulPose(Axis.YP.rotationDegrees(90));
+                        var matrix = poseStack.last().pose();
+                        var vc = bufferSource.getBuffer(RenderType.lightning());
+                        TechVfxRenderer.drawGearXY(matrix, vc, 0, 0, 0, radius - 0.08F, radius,
+                                0.09F, 12, 6, age * 0.08F, JanusEntity.COLOR_FROST_CYAN, 0.74F * fade);
+                        TechVfxRenderer.drawSnowflakeXY(matrix, vc, 0, 0, -0.04F, radius * 0.86F,
+                                -age * 0.12F, JanusEntity.COLOR_FROST_WHITE, 0.85F * progress * fade);
+                    }
+                }
+                case "chest" -> renderBackDualWheel(poseStack, bufferSource, time, day, exposed, switching, casting);
+                case "halo" -> renderCrownAccent(poseStack, bufferSource, time, day, switching, casting);
+                case "spear_tip" -> renderSpearTipAura(poseStack, bufferSource, time, day, switching, casting);
+                case "base_ring" -> renderPedestalAura(poseStack, bufferSource, time, day, switching, casting);
             }
-            if ("halo".equals(name)) {
-                renderCrownAccent(poseStack, bufferSource, time, day, switching, casting);
-                return;
-            }
-            if ("spear".equals(name)) {
-                renderSpearTipAura(poseStack, bufferSource, time, day, switching, casting);
-                return;
-            }
-            if ("base_ring".equals(name)) {
-                renderPedestalAura(poseStack, bufferSource, time, day, switching, casting);
-            }
+            poseStack.popPose();
         }
 
         private static void renderBackDualWheel(PoseStack poseStack, MultiBufferSource bufferSource,
@@ -177,9 +183,8 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
                                                 boolean switching, boolean casting) {
             VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
             poseStack.pushPose();
-            // 胸骨枢轴在 (0, 86, 0)，背部在 z=+9.2；光轮悬浮于上背正后方 z=+14.8, y=+14.5
             float bob = Mth.sin(time * 0.075F) * 0.08F;
-            poseStack.translate(0.0F, 14.5F / 16.0F + bob, 14.8F / 16.0F);
+            poseStack.translate(0.0F, 14.5F / 16.0F + bob, 20.0F / 16.0F);
             Matrix4f m = poseStack.last().pose();
 
             float spinMul = switching ? 4.2F : (casting ? 2.2F : 1.0F);
@@ -268,7 +273,7 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
             VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
             poseStack.pushPose();
             // 长枪枪尖位置
-            poseStack.translate(0.0F, 57.7F / 16.0F, 0.0F);
+
             Matrix4f sm = poseStack.last().pose();
             float pulse = 0.84F + 0.16F * Mth.sin(time * 0.55F);
             float baseAlpha = switching ? 0.95F : (casting ? 0.88F : 0.48F);
@@ -308,7 +313,7 @@ public class JanusRenderer extends GeoEntityRenderer<JanusEntity> {
             float alpha = (switching ? 0.85F : (casting ? 0.65F : 0.38F)) * (0.85F + 0.15F * Mth.sin(time * 0.14F));
             float rot = time * 0.025F;
 
-            // 浮空石座外沿交织旋转的冰火底座纹环（外径 ~2.45 本地单位 ≈ 1.22 格）
+            // 脚下外沿交织旋转的冰火底座纹环（外径 ~2.45 本地单位 ≈ 1.22 格）
             if (day || switching) {
                 TechVfxRenderer.drawSolarCoronaXZ(m, vc, 0.12F, 2.32F, 2.78F, 12, rot,
                         JanusEntity.COLOR_SOLAR_FLAME, JanusEntity.COLOR_SOLAR_GOLD, alpha);
