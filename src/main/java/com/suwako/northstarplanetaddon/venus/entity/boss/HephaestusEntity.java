@@ -44,6 +44,10 @@ import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+
 
 /**
  * 赫菲斯托斯巨像（设计草案 4.3 节）：地表层 · 阵地战。
@@ -88,9 +92,15 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
     public static final int ACTION_BURST = 5;
     public static final int ACTION_BACKHAND = 6;
     public static final int ACTION_PLATE_BREAK = 7;
+    /** 远程技能 ①：锻炉熔弹齐射（复用 slag_throw 投射动作 + 专属双肩炮火/光环特效）。 */
+    public static final int ACTION_MAGMA_VOLLEY = 8;
+    /** 远程技能 ②：高压蒸汽炮束（复用 steam_vent 蓄压动作 + 专属胸口激光通道与主炮光束特效）。 */
+    public static final int ACTION_STEAM_CANNON = 9;
+    /** 远程技能 ③：熔炉齿轮弹幕（复用 backhand 横扫甩出动作 + 专属黄铜锯齿飞轮光环特效）。 */
+    public static final int ACTION_GEAR_BARRAGE = 10;
 
     /** 前摇结束后剩余的收招时长（tick，按 ACTION_* 下标），前摇期间不递减。 */
-    private static final int[] RECOVERY_TICKS = {0, 12, 14, 16, 16, 20, 12, 16};
+    private static final int[] RECOVERY_TICKS = {0, 12, 14, 16, 16, 20, 12, 16, 14, 16, 14};
 
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(HephaestusEntity.class, EntityDataSerializers.INT);
@@ -208,33 +218,72 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                 this.level().getBlockState(bp.offset(0, 0, 2)).getBlock());
     }
 
-    // ---------------------------------------------------------------- 招式参数
-    private static final int FIST_CD = 120;
+    // ---------------------------------------------------------------- 招式 ID 与参数
+    public static final int MOVE_FIST = 0;
+    public static final int MOVE_SLAG = 1;
+    public static final int MOVE_STOMP = 2;
+    public static final int MOVE_STEAM = 3;
+    public static final int MOVE_BURST = 4;
+    public static final int MOVE_MAGMA_VOLLEY = 5;
+    public static final int MOVE_STEAM_CANNON = 6;
+    public static final int MOVE_GEAR_BARRAGE = 7;
+
+    /**
+     * 碰撞箱外沿触发距离（格）：巨像碰撞箱宽 11 格（半宽 5.5，斜角 7.78），
+     * 过去用中心距 <= 6.0 导致贴脸也几乎无法出拳；改为按碰撞箱外沿净距判定。
+     */
+    public static final double APPROACH_STOP_EDGE_DIST = 1.2D;
+    public static final double FIST_EDGE_REACH = 3.8D;
+    public static final double FIST_MAX_VERTICAL_DIFF = 5.5D;
+    public static final double STOMP_EDGE_REACH = 8.0D;
+    public static final double SLAG_MAX_EDGE_RANGE = 42.0D;
+    public static final double MAGMA_VOLLEY_MAX_EDGE_RANGE = 46.0D;
+    public static final double STEAM_CANNON_MIN_EDGE_RANGE = 2.0D;
+    public static final double STEAM_CANNON_MAX_EDGE_RANGE = 34.0D;
+    public static final double GEAR_BARRAGE_MAX_EDGE_RANGE = 40.0D;
+
+    private static final int FIST_CD = 65;
     private static final int FIST_WINDUP = 18;
     private static final float FIST_DAMAGE = 16.0F;
-    private static final double FIST_REACH = 6.0D;
 
-    private static final int SLAG_CD = 200;
-    private static final int SLAG_WINDUP = 24;
+    private static final int SLAG_CD = 115;
+    private static final int SLAG_WINDUP = 22;
     private static final float SLAG_DAMAGE = 8.0F;
     private static final double SLAG_RADIUS = 3.0D;
     private static final int SLAG_FIRE_TICKS = 80;
 
-    private static final int STOMP_CD = 360;
-    private static final int STOMP_WINDUP = 28;
+    private static final int STOMP_CD = 190;
+    private static final int STOMP_WINDUP = 26;
     private static final float STOMP_DAMAGE = 14.0F;
     private static final double STOMP_RADIUS = 8.0D;
 
-    private static final int STEAM_CD = 100;
+    private static final int STEAM_CD = 135;
     private static final int STEAM_WINDUP = 40;
     private static final float STEAM_DAMAGE = 10.0F;
     private static final int STEAM_COLUMN_HEIGHT = 8;
     private static final int STEAM_SEAL_WINDOW = 80;
 
-    private static final int BURST_CD = 800;
-    private static final int BURST_WINDUP = 60;
+    private static final int BURST_CD = 360;
+    private static final int BURST_WINDUP = 56;
     private static final float BURST_DAMAGE = 20.0F;
     private static final double BURST_RADIUS = 12.0D;
+
+    private static final int MAGMA_VOLLEY_CD_P1 = 105;
+    private static final int MAGMA_VOLLEY_CD_P2 = 90;
+    private static final int MAGMA_VOLLEY_CD_P3 = 75;
+    private static final int MAGMA_VOLLEY_WINDUP = 22;
+
+    private static final int STEAM_CANNON_CD_P1 = 145;
+    private static final int STEAM_CANNON_CD_P2 = 125;
+    private static final int STEAM_CANNON_CD_P3 = 110;
+    private static final int STEAM_CANNON_WINDUP = 26;
+
+    private static final int GEAR_BARRAGE_CD_P2 = 155;
+    private static final int GEAR_BARRAGE_CD_P3 = 125;
+    private static final int GEAR_BARRAGE_WINDUP = 24;
+
+    private static final int GLOBAL_ATTACK_CD_NORMAL = 24;
+    private static final int GLOBAL_ATTACK_CD_P3 = 18;
 
     /**
      * 4 个蒸汽喷口相对 Boss 的水平偏移。
@@ -245,15 +294,25 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
      */
     private static final int[][] VENTS = {{7, 0}, {-7, 0}, {0, 7}, {0, -7}};
 
-    private int fistTicks = FIST_CD;
-    private int slagTicks = SLAG_CD;
-    private int stompTicks = STOMP_CD;
-    private int steamTicks = STEAM_CD;
-    private int burstTicks = BURST_CD;
+    private int fistTicks = 30;
+    private int slagTicks = 55;
+    private int stompTicks = 110;
+    private int steamTicks = 75;
+    private int burstTicks = 220;
+    private int magmaVolleyTicks = 35;
+    private int steamCannonTicks = 85;
+    private int gearBarrageTicks = 65;
+    private int globalAttackCd = 20;
+
     private int windupTicks;
     private int windupMove;
     private Vec3 slagTarget = Vec3.ZERO;
+    private Vec3 lockedVolleyTarget = Vec3.ZERO;
+    private Vec3 lockedCannonOrigin = Vec3.ZERO;
+    private Vec3 lockedCannonDir = new Vec3(0.0D, 0.0D, 1.0D);
+    private Vec3 lockedGearForward = new Vec3(0.0D, 0.0D, 1.0D);
     private int heatAuraTicks;
+    private final HephaestusRangedSkills rangedSkills = new HephaestusRangedSkills();
 
     public HephaestusEntity(EntityType<? extends HephaestusEntity> type, Level level) {
         super(type, level, 0, 0.0F, BossEvent.BossBarColor.RED);
@@ -361,10 +420,10 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         }
         RawAnimation action = switch (this.getAction()) {
             case ACTION_PUNCH -> ANIM_PUNCH;
-            case ACTION_BACKHAND -> ANIM_BACKHAND;
-            case ACTION_SLAG -> ANIM_SLAG;
+            case ACTION_BACKHAND, ACTION_GEAR_BARRAGE -> ANIM_BACKHAND;
+            case ACTION_SLAG, ACTION_MAGMA_VOLLEY -> ANIM_SLAG;
             case ACTION_STOMP -> ANIM_STOMP;
-            case ACTION_STEAM -> ANIM_STEAM;
+            case ACTION_STEAM, ACTION_STEAM_CANNON -> ANIM_STEAM;
             case ACTION_BURST -> ANIM_BURST;
             case ACTION_PLATE_BREAK -> ANIM_PLATE_BREAK;
             default -> null;
@@ -440,6 +499,73 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             if (--this.actionTicks == 0) {
                 this.setAction(ACTION_NONE);
             }
+        }
+        if (this.level() instanceof ServerLevel serverLevel) {
+            this.rangedSkills.tick(serverLevel, this, this::isValidCombatVictim);
+            // 非 COMBAT 态（如回血/破防/大招期）缓慢回转冷却至下限 24 tick，保证重返 COMBAT 后能迅速展开攻势
+            if (this.getOrbitalCycleState() != OrbitalCycleState.COMBAT && this.tickCount % 2 == 0) {
+                this.tickCooldowns(1, 24);
+            }
+        }
+    }
+
+    /** 两个碰撞箱之间的水平外沿最短距离（贴脸为 0，消除 11 格碰撞箱半宽 5.5~7.8 格对近战判定的吞噬）。 */
+    public static double horizontalEdgeDistance(AABB a, AABB b) {
+        double dx = Math.max(0.0D, Math.max(a.minX - b.maxX, b.minX - a.maxX));
+        double dz = Math.max(0.0D, Math.max(a.minZ - b.maxZ, b.minZ - a.maxZ));
+        return Math.hypot(dx, dz);
+    }
+
+    /** 当前 Boss 碰撞箱外沿到目标碰撞箱外沿的水平距离。 */
+    public double horizontalEdgeDistanceTo(LivingEntity target) {
+        return horizontalEdgeDistance(this.getBoundingBox(), target.getBoundingBox());
+    }
+
+    /** 统一过滤有效战斗受击者（排除自身、其它 Boss 及召唤物）。 */
+    public boolean isValidCombatVictim(LivingEntity entity) {
+        return entity != this
+                && entity.isAlive()
+                && !(entity instanceof AbstractBossEntity)
+                && !entity.getTags().contains(SUMMON_TAG);
+    }
+
+    /** 活跃中的远程抛体数量（用于单元测试与诊断）。 */
+    public int activeRangedProjectileCount() {
+        return this.rangedSkills.activeProjectileCount();
+    }
+
+    private void tickCooldowns(int step, int floor) {
+        if (step <= 0) {
+            return;
+        }
+        if (this.globalAttackCd > floor) {
+            this.globalAttackCd = Math.max(floor, this.globalAttackCd - step);
+        }
+        if (this.fistTicks > floor) {
+            this.fistTicks = Math.max(floor, this.fistTicks - step);
+        }
+        if (this.slagTicks > floor) {
+            this.slagTicks = Math.max(floor, this.slagTicks - step);
+        }
+        if (this.stompTicks > floor) {
+            this.stompTicks = Math.max(floor, this.stompTicks - step);
+        }
+        if (this.magmaVolleyTicks > floor) {
+            this.magmaVolleyTicks = Math.max(floor, this.magmaVolleyTicks - step);
+        }
+        if (this.steamCannonTicks > floor) {
+            this.steamCannonTicks = Math.max(floor, this.steamCannonTicks - step);
+        }
+        if (this.getPhase() >= 2) {
+            if (this.steamTicks > floor) {
+                this.steamTicks = Math.max(floor, this.steamTicks - step);
+            }
+            if (this.gearBarrageTicks > floor) {
+                this.gearBarrageTicks = Math.max(floor, this.gearBarrageTicks - step);
+            }
+        }
+        if (this.getPhase() >= 3 && this.burstTicks > floor) {
+            this.burstTicks = Math.max(floor, this.burstTicks - step);
         }
     }
 
@@ -563,6 +689,10 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
 
         // -------------------------------------------------- 前摇中
         if (this.windupTicks > 0) {
+            // 前摇期以半速推进其它技能冷却，避免一整段蓄力把全部冷却冻死
+            if (this.tickCount % 2 == 0) {
+                this.tickCooldowns(1, 0);
+            }
             this.windupTicks--;
             this.getNavigation().stop();
             this.forwardDrive = false;
@@ -581,23 +711,26 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             this.entityData.set(DATA_WINDUP, false);
         }
 
-        // -------------------------------------------------- 缓慢逼近
+        // -------------------------------------------------- 缓慢逼近（基于碰撞箱外沿净距）
         // 11 格宽的巨像走不了寻路（PathFinder 按碰撞盒宽度求通行空间，熔岩平台上处处“无路”），
         // 所以按设计草案的做法直驱逼近：自己算方向 + 朝向，水平位移交给 travel。
-        double distance = this.distanceTo(target);
+        double edgeDist = this.horizontalEdgeDistanceTo(target);
+        double verticalDiff = Math.abs(target.getY() - this.getY());
         this.getNavigation().stop();
-        if (distance > 3.5D) {
-            Vec3 toward = new Vec3(target.getX() - this.getX(), 0.0D, target.getZ() - this.getZ());
-            if (toward.lengthSqr() > 1.0E-4D) {
-                double speed = Math.max(0.05D, this.getAttributeValue(Attributes.MOVEMENT_SPEED));
-                this.driveVector = toward.normalize().scale(speed);
-                this.forwardDrive = true;
-                // 面朝行进方向（GeckoLib 模型按 yRot 渲染，原地转向也要同步）
-                float yaw = (float) (Mth.atan2(toward.z, toward.x) * (180.0D / Math.PI)) - 90.0F;
-                this.setYRot(yaw);
-                this.yBodyRot = yaw;
-                this.setYHeadRot(yaw);
-            }
+
+        Vec3 toward = new Vec3(target.getX() - this.getX(), 0.0D, target.getZ() - this.getZ());
+        if (toward.lengthSqr() > 1.0E-4D) {
+            // 无论移动还是近战站定，都面朝目标（GeckoLib 模型按 yRot 渲染）
+            float yaw = (float) (Mth.atan2(toward.z, toward.x) * (180.0D / Math.PI)) - 90.0F;
+            this.setYRot(yaw);
+            this.yBodyRot = yaw;
+            this.setYHeadRot(yaw);
+        }
+
+        if (edgeDist > APPROACH_STOP_EDGE_DIST && toward.lengthSqr() > 1.0E-4D) {
+            double speed = Math.max(0.05D, this.getAttributeValue(Attributes.MOVEMENT_SPEED));
+            this.driveVector = toward.normalize().scale(speed);
+            this.forwardDrive = true;
             this.zza = 0.92F;
             this.entityData.set(DATA_MOVING, true);
         } else {
@@ -609,31 +742,77 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         }
         this.tickPhaseEffects(target);
 
-        // -------------------------------------------------- 招式选择
-        if (--this.fistTicks <= 0 && distance <= FIST_REACH) {
-            this.fistTicks = FIST_CD;
-            this.startWindup(FIST_WINDUP, 0);
+        // -------------------------------------------------- 统一推进冷却 & 招式选择
+        this.tickCooldowns(1, 0);
+        if (this.globalAttackCd > 0) {
             return;
         }
-        if (--this.slagTicks <= 0) {
-            this.slagTicks = SLAG_CD;
-            this.slagTarget = target.position();
-            this.startWindup(SLAG_WINDUP, 1);
-            return;
-        }
-        if (--this.stompTicks <= 0 && distance <= STOMP_RADIUS) {
-            this.stompTicks = STOMP_CD;
-            this.startWindup(STOMP_WINDUP, 2);
-            return;
-        }
-        if (this.getPhase() >= 2 && --this.steamTicks <= 0) {
-            this.steamTicks = STEAM_CD;
-            this.startWindup(STEAM_WINDUP, 3);
-            return;
-        }
-        if (this.getPhase() >= 3 && --this.burstTicks <= 0) {
+
+        int phase = this.getPhase();
+        int nextGlobalCd = phase >= 3 ? GLOBAL_ATTACK_CD_P3 : GLOBAL_ATTACK_CD_NORMAL;
+
+        // 1. P3 过载爆发（高威胁压场）
+        if (phase >= 3 && this.burstTicks <= 0 && edgeDist <= BURST_RADIUS + 4.0D) {
             this.burstTicks = BURST_CD;
-            this.startWindup(BURST_WINDUP, 4);
+            this.globalAttackCd = nextGlobalCd;
+            this.startWindup(BURST_WINDUP, MOVE_BURST);
+            return;
+        }
+        // 2. 近战熔岩拳 / 横扫（按碰撞箱外沿净距 <= 3.8 格）
+        if (this.fistTicks <= 0 && edgeDist <= FIST_EDGE_REACH && verticalDiff <= FIST_MAX_VERTICAL_DIFF) {
+            this.fistTicks = FIST_CD;
+            this.globalAttackCd = nextGlobalCd;
+            this.startWindup(FIST_WINDUP, MOVE_FIST);
+            return;
+        }
+        // 3. 地震踏（外沿净距 <= 8 格，与实际伤害盒匹配）
+        if (this.stompTicks <= 0 && edgeDist <= STOMP_EDGE_REACH && verticalDiff <= 6.0D) {
+            this.stompTicks = STOMP_CD;
+            this.globalAttackCd = nextGlobalCd;
+            this.startWindup(STOMP_WINDUP, MOVE_STOMP);
+            return;
+        }
+        // 4. P2+ 蒸汽喷发（机制核心技）
+        if (phase >= 2 && this.steamTicks <= 0 && edgeDist <= 26.0D) {
+            this.steamTicks = STEAM_CD;
+            this.globalAttackCd = nextGlobalCd;
+            this.startWindup(STEAM_WINDUP, MOVE_STEAM);
+            return;
+        }
+        // 5. 远程技能 ②：高压蒸汽炮束（直线精准狙击，起手锁定方向）
+        if (this.steamCannonTicks <= 0
+                && edgeDist >= STEAM_CANNON_MIN_EDGE_RANGE
+                && edgeDist <= STEAM_CANNON_MAX_EDGE_RANGE) {
+            this.steamCannonTicks = phase >= 3 ? STEAM_CANNON_CD_P3
+                    : (phase == 2 ? STEAM_CANNON_CD_P2 : STEAM_CANNON_CD_P1);
+            this.globalAttackCd = nextGlobalCd;
+            this.lockSteamCannonAim(target);
+            this.startWindup(STEAM_CANNON_WINDUP, MOVE_STEAM_CANNON);
+            return;
+        }
+        // 6. 远程技能 ③：熔炉齿轮弹幕（P2/P3 扇形锯齿飞轮齐射）
+        if (phase >= 2 && this.gearBarrageTicks <= 0 && edgeDist <= GEAR_BARRAGE_MAX_EDGE_RANGE) {
+            this.gearBarrageTicks = phase >= 3 ? GEAR_BARRAGE_CD_P3 : GEAR_BARRAGE_CD_P2;
+            this.globalAttackCd = nextGlobalCd;
+            this.lockGearBarrageAim(target);
+            this.startWindup(GEAR_BARRAGE_WINDUP, MOVE_GEAR_BARRAGE);
+            return;
+        }
+        // 7. 远程技能 ①：锻炉熔弹齐射（全阶段抛物线重炮压制，彻底消除远距风筝空窗）
+        if (this.magmaVolleyTicks <= 0 && edgeDist <= MAGMA_VOLLEY_MAX_EDGE_RANGE) {
+            this.magmaVolleyTicks = phase >= 3 ? MAGMA_VOLLEY_CD_P3
+                    : (phase == 2 ? MAGMA_VOLLEY_CD_P2 : MAGMA_VOLLEY_CD_P1);
+            this.globalAttackCd = nextGlobalCd;
+            this.lockedVolleyTarget = target.position();
+            this.startWindup(MAGMA_VOLLEY_WINDUP, MOVE_MAGMA_VOLLEY);
+            return;
+        }
+        // 8. 熔渣投掷（精准地面爆裂 + 持续点燃）
+        if (this.slagTicks <= 0 && edgeDist <= SLAG_MAX_EDGE_RANGE) {
+            this.slagTicks = SLAG_CD;
+            this.globalAttackCd = nextGlobalCd;
+            this.slagTarget = target.position();
+            this.startWindup(SLAG_WINDUP, MOVE_SLAG);
         }
     }
 
@@ -678,26 +857,60 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         }
     }
 
+    private void lockSteamCannonAim(@javax.annotation.Nullable LivingEntity target) {
+        this.lockedCannonOrigin = this.localToWorld(0.0D, 114.0D, -34.0D);
+        if (target != null && target.isAlive()) {
+            Vec3 aimPoint = target.position().add(0.0D, target.getBbHeight() * 0.55D, 0.0D);
+            Vec3 diff = aimPoint.subtract(this.lockedCannonOrigin);
+            this.lockedCannonDir = diff.lengthSqr() > 1.0E-4D ? diff.normalize() : this.horizontalLook();
+        } else {
+            this.lockedCannonDir = this.horizontalLook();
+        }
+    }
+
+    private void lockGearBarrageAim(@javax.annotation.Nullable LivingEntity target) {
+        if (target != null && target.isAlive()) {
+            Vec3 diff = new Vec3(target.getX() - this.getX(), 0.0D, target.getZ() - this.getZ());
+            this.lockedGearForward = diff.lengthSqr() > 1.0E-4D ? diff.normalize() : this.horizontalLook();
+        } else {
+            this.lockedGearForward = this.horizontalLook();
+        }
+    }
+
     private void startWindup(int ticks, int move) {
         this.windupTicks = ticks;
         this.windupMove = move;
         this.zza = 0.0F;
         this.entityData.set(DATA_WINDUP, true);
         // 招式动画：前摇期间播到击打帧，命中后继续播收招
-        int action = move == 0
-                ? (this.meleeLeft ? ACTION_BACKHAND : ACTION_PUNCH)
-                : move + 1;
+        int action = switch (move) {
+            case MOVE_FIST -> this.meleeLeft ? ACTION_BACKHAND : ACTION_PUNCH;
+            case MOVE_SLAG -> ACTION_SLAG;
+            case MOVE_STOMP -> ACTION_STOMP;
+            case MOVE_STEAM -> ACTION_STEAM;
+            case MOVE_BURST -> ACTION_BURST;
+            case MOVE_MAGMA_VOLLEY -> ACTION_MAGMA_VOLLEY;
+            case MOVE_STEAM_CANNON -> ACTION_STEAM_CANNON;
+            case MOVE_GEAR_BARRAGE -> ACTION_GEAR_BARRAGE;
+            default -> ACTION_PUNCH;
+        };
         this.setAction(action);
         this.actionTicks = RECOVERY_TICKS[action];
         if (this.level() instanceof ServerLevel serverLevel) {
+            float pitch = switch (this.windupMove) {
+                case MOVE_STEAM, MOVE_STEAM_CANNON -> 1.35F;
+                case MOVE_GEAR_BARRAGE -> 1.1F;
+                case MOVE_MAGMA_VOLLEY -> 0.85F;
+                default -> 0.6F;
+            };
             serverLevel.playSound(null, this.blockPosition(), SoundEvents.RAVAGER_ROAR, SoundSource.HOSTILE,
-                    2.5F, this.windupMove == 3 ? 1.4F : 0.6F);
+                    2.5F, pitch);
             SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, this.getX(), this.getY() + 3.0D, this.getZ(),
                     14, 1.2D, 1.0D, 1.2D, 0.0D);
             this.emitWindupStartVfx(serverLevel, ticks, move, action == ACTION_BACKHAND);
         }
         // 蒸汽前摇：4 个喷口冒白烟（玩家必须在这 2s 内把喷口压住）
-        if (this.windupMove == 3) {
+        if (this.windupMove == MOVE_STEAM) {
             this.markVents(ParticleTypes.CLOUD, 8);
         }
     }
@@ -757,6 +970,53 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                 VfxNetwork.forceParticles(serverLevel,
                         TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_MOLTEN_GOLD, 0.65F, 1.55F, 26, -0.02F),
                         this.getX(), this.getY() + 6.5D, this.getZ(), 32, 3.2D, 2.2D, 3.2D, 0.08D);
+            }
+            case MOVE_MAGMA_VOLLEY -> {
+                // 锻炉熔弹齐射前摇：双肩熔炉炮口点亮黄铜齿轮法阵 + 升腾炽焰与蒸汽
+                Vec3 leftMuzzle = this.localToWorld(-46.0D, 134.0D, -22.0D);
+                Vec3 rightMuzzle = this.localToWorld(46.0D, 134.0D, -22.0D);
+                VfxNetwork.clockworkSigil(serverLevel, this.getX(), this.getY() + 0.10D, this.getZ(),
+                        6.4F, 0.0F, dur, COLOR_BRASS_BRONZE, COLOR_MAGMA_ORANGE);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.40F, 0.08F, 16, -0.025F),
+                        leftMuzzle.x, leftMuzzle.y, leftMuzzle.z, 14, 0.65D, 0.65D, 0.65D, 0.06D);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.flame(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.40F, 0.08F, 16, -0.025F),
+                        rightMuzzle.x, rightMuzzle.y, rightMuzzle.z, 14, 0.65D, 0.65D, 0.65D, 0.06D);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_STEAM_MIST, 0.50F, 1.25F, 20, -0.022F),
+                        this.getX(), this.getY() + 8.4D, this.getZ(), 18, 2.8D, 0.8D, 2.8D, 0.05D);
+            }
+            case MOVE_STEAM_CANNON -> {
+                // 高压蒸汽炮束前摇：从胸口炉膛拉出 34 格 3D 精准激光通道预警 + 炉口齿轮阵
+                Vec3 end = this.lockedCannonOrigin.add(
+                        this.lockedCannonDir.scale(HephaestusRangedSkills.STEAM_CANNON_LENGTH));
+                VfxNetwork.phosphorosBeamTelegraph(serverLevel,
+                        this.lockedCannonOrigin.x, this.lockedCannonOrigin.y, this.lockedCannonOrigin.z,
+                        end.x, end.y, end.z, dur, COLOR_MAGMA_ORANGE, COLOR_FURNACE_WHITE);
+                VfxNetwork.clockworkSigil(serverLevel, this.getX(), this.getY() + 0.12D, this.getZ(),
+                        6.8F, 4.5F, dur, COLOR_STEAM_WHITE, COLOR_MOLTEN_GOLD);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_PRESSURE_CYAN, 0.55F, 1.35F, 20, -0.02F),
+                        this.lockedCannonOrigin.x, this.lockedCannonOrigin.y, this.lockedCannonOrigin.z,
+                        18, 0.85D, 0.85D, 0.85D, 0.07D);
+                serverLevel.playSound(null, this.blockPosition(), SoundEvents.WARDEN_SONIC_CHARGE,
+                        SoundSource.HOSTILE, 2.4F, 0.72F);
+            }
+            case MOVE_GEAR_BARRAGE -> {
+                // 熔炉齿轮弹幕前摇：76° 扇形精准预警区 + 地面齿轮阵 + 飞溅金属火星
+                Vec3 f = this.lockedGearForward;
+                float yawDeg = (float) (Mth.atan2(-f.x, f.z) * Mth.RAD_TO_DEG);
+                float arcDeg = this.getPhase() >= 3 ? 86.0F : 74.0F;
+                VfxNetwork.phosphorosConeTelegraph(serverLevel, this.getX(), this.getY() + 0.12D, this.getZ(),
+                        yawDeg, 24.0F, arcDeg, dur, COLOR_BRASS_BRONZE, COLOR_MAGMA_ORANGE);
+                VfxNetwork.clockworkSigil(serverLevel, this.getX(), this.getY() + 0.14D, this.getZ(),
+                        6.6F, 0.0F, dur, COLOR_BRASS_BRONZE, COLOR_FURNACE_WHITE);
+                VfxNetwork.forceParticles(serverLevel,
+                        TechParticleOptions.gear(COLOR_BRASS_BRONZE, COLOR_MAGMA_ORANGE, 0.34F, 0.06F, 18, 0.015F),
+                        this.getX(), this.getY() + 4.5D, this.getZ(), 18, 2.6D, 1.2D, 2.6D, 0.14D);
+                serverLevel.playSound(null, this.blockPosition(), SoundEvents.GRINDSTONE_USE,
+                        SoundSource.HOSTILE, 2.2F, 0.75F);
             }
             default -> {
             }
@@ -821,6 +1081,43 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                             this.getX(), this.getY() + 7.8D, this.getZ(), 18, 2.6D, 1.2D, 2.6D, 0.06D);
                 }
             }
+            case MOVE_MAGMA_VOLLEY -> {
+                if (this.windupTicks % 5 == 0) {
+                    Vec3 l = this.localToWorld(-46.0D, 134.0D, -22.0D);
+                    Vec3 r = this.localToWorld(46.0D, 134.0D, -22.0D);
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.spark(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.26F, 0.04F, 12, 0.03F),
+                            l.x, l.y, l.z, 8, 0.5D, 0.5D, 0.5D, 0.12D);
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.spark(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.26F, 0.04F, 12, 0.03F),
+                            r.x, r.y, r.z, 8, 0.5D, 0.5D, 0.5D, 0.12D);
+                }
+            }
+            case MOVE_STEAM_CANNON -> {
+                if (this.windupTicks % 5 == 0) {
+                    float progress = 1.0F - (this.windupTicks / (float) STEAM_CANNON_WINDUP);
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.steam(COLOR_STEAM_WHITE, COLOR_MOLTEN_GOLD, 0.45F, 1.15F, 14, -0.02F),
+                            this.lockedCannonOrigin.x, this.lockedCannonOrigin.y, this.lockedCannonOrigin.z,
+                            10, 0.7D, 0.7D, 0.7D, 0.06D);
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.arc(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.85F, 5),
+                            this.lockedCannonOrigin.x, this.lockedCannonOrigin.y, this.lockedCannonOrigin.z,
+                            4, 0.8D, 0.8D, 0.8D, 0.03D);
+                    serverLevel.playSound(null, this.blockPosition(), SoundEvents.NOTE_BLOCK_PLING.value(),
+                            SoundSource.HOSTILE, 1.4F, 0.75F + progress * 0.85F);
+                }
+            }
+            case MOVE_GEAR_BARRAGE -> {
+                if (this.windupTicks % 6 == 0) {
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.gear(COLOR_BRASS_BRONZE, COLOR_MOLTEN_GOLD, 0.30F, 0.05F, 14, 0.02F),
+                            this.getX(), this.getY() + 3.2D, this.getZ(), 10, 2.4D, 0.8D, 2.4D, 0.15D);
+                    VfxNetwork.forceParticles(serverLevel,
+                            TechParticleOptions.spark(COLOR_FURNACE_WHITE, COLOR_MAGMA_ORANGE, 0.24F, 0.04F, 10, 0.03F),
+                            this.getX(), this.getY() + 2.8D, this.getZ(), 12, 2.2D, 0.7D, 2.2D, 0.16D);
+                }
+            }
             default -> {
             }
         }
@@ -828,14 +1125,45 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
 
     private void executeWindup(LivingEntity target) {
         switch (this.windupMove) {
-            case 0 -> this.lavaFist();
-            case 1 -> this.slagThrow();
-            case 2 -> this.earthquakeStomp();
-            case 3 -> this.steamEruption();
-            case 4 -> this.overloadBurst();
+            case MOVE_FIST -> this.lavaFist();
+            case MOVE_SLAG -> this.slagThrow();
+            case MOVE_STOMP -> this.earthquakeStomp();
+            case MOVE_STEAM -> this.steamEruption();
+            case MOVE_BURST -> this.overloadBurst();
+            case MOVE_MAGMA_VOLLEY -> this.magmaVolley(target);
+            case MOVE_STEAM_CANNON -> this.steamCannon();
+            case MOVE_GEAR_BARRAGE -> this.gearBarrage();
             default -> {
             }
         }
+    }
+
+    /** 远程技能 ①：锻炉熔弹齐射（P1=3 枚 / P2=4 枚 / P3=5 枚）。 */
+    private void magmaVolley(LivingEntity target) {
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        int shells = this.getPhase() >= 3 ? 5 : (this.getPhase() == 2 ? 4 : 3);
+        Vec3 aim = (target != null && target.isAlive()) ? target.position() : this.lockedVolleyTarget;
+        this.rangedSkills.launchMagmaVolley(serverLevel, this, aim, shells);
+    }
+
+    /** 远程技能 ②：高压蒸汽炮束（沿前摇锁定通道发射 34 格主炮光束）。 */
+    private void steamCannon() {
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        this.rangedSkills.fireSteamCannon(serverLevel, this,
+                this.lockedCannonOrigin, this.lockedCannonDir, this::isValidCombatVictim);
+    }
+
+    /** 远程技能 ③：熔炉齿轮弹幕（P2=5 枚 / P3=7 枚炽热锯齿飞轮）。 */
+    private void gearBarrage() {
+        if (!(this.level() instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        int gears = this.getPhase() >= 3 ? 7 : 5;
+        this.rangedSkills.launchGearBarrage(serverLevel, this, this.lockedGearForward, gears);
     }
 
     // ------------------------------------------------------------------ 手臂判定
@@ -888,7 +1216,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         }
     }
 
-    /** 熔岩拳（右手） / 横扫（左手）：判定体是出拳那只拳头，不是躯干盒子。 */
+    /** 熔岩拳（右手） / 横扫（左手）：覆盖拳头本体及碰撞箱正前方 4 格挥击扇区，消除 11 格躯干前的判定盲区。 */
     private void lavaFist() {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
             return;
@@ -896,8 +1224,28 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         boolean leftArm = this.getAction() == ACTION_BACKHAND;
         Vec3 forward = this.horizontalLook();
         Vec3 fist = this.fistCenter(leftArm);
-        AABB area = this.fistBounds(leftArm).expandTowards(forward.scale(2.2D)).inflate(0.35D);
-        this.damageVictims(area, FIST_DAMAGE, 0.7D);
+        AABB fistArea = this.fistBounds(leftArm).expandTowards(forward.scale(2.8D)).inflate(0.45D);
+        // 巨像半宽 5.5 格：正前方挥击区从中心前 3.0 格延伸到 9.6 格（碰撞箱外沿外 4.1 格），宽约 8.8 格
+        Vec3 frontCenter = this.position().add(forward.scale(6.3D)).add(0.0D, 2.6D, 0.0D);
+        AABB frontArea = new AABB(frontCenter, frontCenter).inflate(4.4D, 2.8D, 4.4D);
+
+        Set<UUID> hitIds = new HashSet<>();
+        for (AABB area : new AABB[]{fistArea, frontArea}) {
+            for (LivingEntity victim : serverLevel.getEntitiesOfClass(LivingEntity.class, area,
+                    this::isValidCombatVictim)) {
+                if (area == frontArea) {
+                    // 正前区过滤背面目标，只命中正前/斜前挥拳方向
+                    Vec3 toVictim = new Vec3(victim.getX() - this.getX(), 0.0D, victim.getZ() - this.getZ());
+                    if (toVictim.lengthSqr() > 1.0E-4D && toVictim.normalize().dot(forward) < 0.15D) {
+                        continue;
+                    }
+                }
+                if (hitIds.add(victim.getUUID())) {
+                    victim.hurt(serverLevel.damageSources().mobAttack(this), FIST_DAMAGE);
+                    victim.push(forward.x * 0.75D, 0.42D, forward.z * 0.75D);
+                }
+            }
+        }
         SkillFx.broadcast(serverLevel, ParticleTypes.EXPLOSION, fist.x, fist.y, fist.z, 3, 0.8D, 0.6D, 0.8D, 0.0D);
         SkillFx.broadcast(serverLevel, ParticleTypes.LAVA, fist.x, fist.y, fist.z, 12, 0.7D, 0.5D, 0.7D, 0.0D);
         if (leftArm) {
@@ -1219,6 +1567,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
 
     @Override
     public void die(DamageSource damageSource) {
+        this.rangedSkills.clear();
         super.die(damageSource);
         if (this.level() instanceof ServerLevel serverLevel) {
             double cx = this.getX();
@@ -1344,10 +1693,35 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
     /**
      * 测试 / 调试用：跳过冷却与距离判定，直接把某个招式推进前摇。
      *
-     * @param move 0 熔岩拳（左右手交替） / 1 熔渣投掷 / 2 地震踏 / 3 蒸汽喷发 / 4 过载爆发
+     * @param move 0 熔岩拳 / 1 熔渣投掷 / 2 地震踏 / 3 蒸汽喷发 / 4 过载爆发
+     *             / 5 锻炉熔弹齐射 / 6 高压蒸汽炮束 / 7 熔炉齿轮弹幕
      */
     public void debugTriggerMove(int move) {
-        this.startWindup(2, Math.max(0, Math.min(4, move)));
+        int clamped = Math.max(0, Math.min(MOVE_GEAR_BARRAGE, move));
+        LivingEntity target = this.getTarget();
+        if (clamped == MOVE_SLAG) {
+            this.slagTarget = target != null ? target.position() : this.position().add(this.horizontalLook().scale(8.0D));
+        } else if (clamped == MOVE_MAGMA_VOLLEY) {
+            this.lockedVolleyTarget = target != null ? target.position() : this.position().add(this.horizontalLook().scale(14.0D));
+        } else if (clamped == MOVE_STEAM_CANNON) {
+            this.lockSteamCannonAim(target);
+        } else if (clamped == MOVE_GEAR_BARRAGE) {
+            this.lockGearBarrageAim(target);
+        }
+        this.startWindup(2, clamped);
+    }
+
+    /** 测试用：将全部冷却归零以便验证距离判定与出招选择。 */
+    public void debugResetCooldowns() {
+        this.globalAttackCd = 0;
+        this.fistTicks = 0;
+        this.slagTicks = 0;
+        this.stompTicks = 0;
+        this.steamTicks = 0;
+        this.burstTicks = 0;
+        this.magmaVolleyTicks = 0;
+        this.steamCannonTicks = 0;
+        this.gearBarrageTicks = 0;
     }
 
     /** 测试用：跑一次招式状态机 + 直驱移动（等同于 {@code customServerAiStep} 里那一跳）。 */
@@ -1365,6 +1739,7 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
     public String debugLines() {
         return super.debugLines() + " hephaestusPhase=" + this.getPhase()
                 + " windup=" + this.windupTicks + "/" + this.windupMove
-                + " steam=" + this.steamTicks;
+                + " steam=" + this.steamTicks
+                + " projectiles=" + this.rangedSkills.activeProjectileCount();
     }
 }

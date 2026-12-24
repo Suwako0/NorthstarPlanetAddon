@@ -560,8 +560,8 @@ public class AresEntity extends IronGolem implements GeoEntity {
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        // 单控制器 + 优先级分支：避免 GeckoLib 4.x 中双控制器争夺 core_ring / body 等共享骨骼
         controllers.add(new AnimationController<>(this, "main", 2, this::mainController));
-        controllers.add(new AnimationController<>(this, "action", 0, this::actionController));
     }
 
     @Override
@@ -575,10 +575,27 @@ public class AresEntity extends IronGolem implements GeoEntity {
     }
 
     private PlayState mainController(AnimationState<AresEntity> state) {
-        if (isDeadOrDying()) {
-            state.getController().setAnimationSpeed(1).setAnimation(ANIM_DEATH);
-        } else if (isVulnerable()) {
-            state.getController().setAnimationSpeed(1).setAnimation(ANIM_VULNERABLE);
+        if (this.isDeadOrDying()) {
+            state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_DEATH);
+            return PlayState.CONTINUE;
+        }
+        RawAnimation action = switch (this.getAction()) {
+            case ACTION_MELEE_WINDUP -> ANIM_MELEE_WINDUP;
+            case ACTION_ATTACK -> ANIM_ATTACK;
+            case ACTION_ERUPTION -> ANIM_ERUPTION;
+            case ACTION_STORM -> ANIM_STORM;
+            case ACTION_OVERLOAD -> ANIM_OVERLOAD;
+            case ACTION_SLAM -> ANIM_SLAM;
+            case ACTION_SUMMON -> ANIM_SUMMON;
+            case ACTION_CORE_PURGE -> ANIM_CORE_PURGE;
+            default -> null;
+        };
+        if (action != null) {
+            state.getController().setAnimationSpeed(1.0D).setAnimation(action);
+            return PlayState.CONTINUE;
+        }
+        if (this.isVulnerable()) {
+            state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_VULNERABLE);
         } else if (this.getPhase() == 3) {
             if (this.getCountdown() > 0 && this.getCountdown() <= 10) {
                 state.getController().setAnimationSpeed(2.0D).setAnimation(ANIM_SELF_DESTRUCT);
@@ -594,44 +611,6 @@ public class AresEntity extends IronGolem implements GeoEntity {
             state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_IDLE);
         }
         return PlayState.CONTINUE;
-    }
-
-    private PlayState actionController(AnimationState<AresEntity> state) {
-        if (isDeadOrDying()) return PlayState.STOP;
-        byte action = this.getAction();
-        if (action == ACTION_MELEE_WINDUP) {
-            state.getController().setAnimation(ANIM_MELEE_WINDUP);
-            return PlayState.CONTINUE;
-        }
-        if (action == ACTION_ATTACK) {
-            state.getController().setAnimation(ANIM_ATTACK);
-            return PlayState.CONTINUE;
-        }
-        if (action == ACTION_ERUPTION) {
-            state.getController().setAnimation(ANIM_ERUPTION);
-            return PlayState.CONTINUE;
-        }
-        if (action == ACTION_STORM) {
-            state.getController().setAnimation(ANIM_STORM);
-            return PlayState.CONTINUE;
-        }
-        if (action == ACTION_OVERLOAD) {
-            state.getController().setAnimation(ANIM_OVERLOAD);
-            return PlayState.CONTINUE;
-        }
-        if (action == ACTION_SLAM) {
-            state.getController().setAnimation(ANIM_SLAM);
-            return PlayState.CONTINUE;
-        }
-        if (action == ACTION_SUMMON) {
-            state.getController().setAnimation(ANIM_SUMMON);
-            return PlayState.CONTINUE;
-        }
-        if (action == ACTION_CORE_PURGE) {
-            state.getController().setAnimation(ANIM_CORE_PURGE);
-            return PlayState.CONTINUE;
-        }
-        return PlayState.STOP;
     }
 
     public boolean isEnraged() {

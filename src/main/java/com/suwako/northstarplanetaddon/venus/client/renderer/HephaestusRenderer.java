@@ -175,9 +175,16 @@ public class HephaestusRenderer extends GeoEntityRenderer<HephaestusEntity> {
             boolean p3Hot = phase >= 3 || animatable.isP3OverloadBurst();
             boolean vulnerable = animatable.isWindowOpen() || animatable.isOverloaded();
             boolean fistActive = ("fist_right".equals(name)
-                    && (action == HephaestusEntity.ACTION_PUNCH || action == HephaestusEntity.ACTION_SLAG))
+                    && (action == HephaestusEntity.ACTION_PUNCH
+                    || action == HephaestusEntity.ACTION_SLAG
+                    || action == HephaestusEntity.ACTION_MAGMA_VOLLEY
+                    || action == HephaestusEntity.ACTION_GEAR_BARRAGE))
                     || ("fist_left".equals(name)
-                    && (action == HephaestusEntity.ACTION_BACKHAND || action == HephaestusEntity.ACTION_SLAG));
+                    && (action == HephaestusEntity.ACTION_BACKHAND
+                    || action == HephaestusEntity.ACTION_SLAG
+                    || action == HephaestusEntity.ACTION_MAGMA_VOLLEY
+                    || action == HephaestusEntity.ACTION_GEAR_BARRAGE));
+            boolean chestCannonHot = "chest".equals(name) && action == HephaestusEntity.ACTION_STEAM_CANNON;
 
             int r, g, b, alpha;
             if (vulnerable) {
@@ -188,13 +195,13 @@ public class HephaestusRenderer extends GeoEntityRenderer<HephaestusEntity> {
                 b = 0xFF;
                 int baseAlpha = "furnace".equals(name) ? 175 : 105;
                 alpha = Math.round(baseAlpha * flicker);
-            } else if (fistActive) {
-                // 出拳 / 熔渣蓄力：活跃巨拳白热发红脉冲
+            } else if (fistActive || chestCannonHot) {
+                // 出拳 / 熔渣 / 远程炮束蓄力：活跃巨拳或胸口主炮白热发红脉冲
                 float pulse = 0.68F + 0.32F * Mth.sin(time * 0.55F);
                 r = 0xFF;
-                g = 0xA8;
-                b = 0x36;
-                alpha = Math.round(165 * pulse);
+                g = chestCannonHot ? 0xE6 : 0xA8;
+                b = chestCannonHot ? 0x9C : 0x36;
+                alpha = Math.round((chestCannonHot ? 210 : 165) * pulse);
             } else if (p3Hot || action == HephaestusEntity.ACTION_BURST) {
                 // P3 炉心过载：高频炽热脉动，背炉与胸口强烈发亮
                 float speed = action == HephaestusEntity.ACTION_BURST ? 0.62F : 0.30F;
@@ -268,20 +275,35 @@ public class HephaestusRenderer extends GeoEntityRenderer<HephaestusEntity> {
                 renderFurnaceGears(poseStack, bufferSource, time, phase, action, p3Hot, vulnerable);
                 return;
             }
+            if ("chest".equals(name) && (action == HephaestusEntity.ACTION_STEAM_CANNON
+                    || action == HephaestusEntity.ACTION_GEAR_BARRAGE)) {
+                renderChestCannonAperture(poseStack, bufferSource, time, windingUp,
+                        action == HephaestusEntity.ACTION_STEAM_CANNON);
+                return;
+            }
             if ("shoulder_right".equals(name) || "shoulder_left".equals(name)) {
                 boolean right = "shoulder_right".equals(name);
                 boolean plateBroken = (animatable.getPlateMask() & (1 << (right ? 0 : 1))) != 0;
+                boolean turboSpin = action == HephaestusEntity.ACTION_STEAM
+                        || action == HephaestusEntity.ACTION_MAGMA_VOLLEY
+                        || action == HephaestusEntity.ACTION_STEAM_CANNON;
                 renderShoulderTurbine(poseStack, bufferSource, time, right, plateBroken,
-                        action == HephaestusEntity.ACTION_STEAM, vulnerable, p3Hot);
+                        turboSpin, vulnerable, p3Hot);
                 return;
             }
             if ("fist_right".equals(name)
-                    && (action == HephaestusEntity.ACTION_PUNCH || action == HephaestusEntity.ACTION_SLAG)) {
+                    && (action == HephaestusEntity.ACTION_PUNCH
+                    || action == HephaestusEntity.ACTION_SLAG
+                    || action == HephaestusEntity.ACTION_MAGMA_VOLLEY
+                    || action == HephaestusEntity.ACTION_GEAR_BARRAGE)) {
                 renderMoltenFistAura(poseStack, bufferSource, time, windingUp, true);
                 return;
             }
             if ("fist_left".equals(name)
-                    && (action == HephaestusEntity.ACTION_BACKHAND || action == HephaestusEntity.ACTION_SLAG)) {
+                    && (action == HephaestusEntity.ACTION_BACKHAND
+                    || action == HephaestusEntity.ACTION_SLAG
+                    || action == HephaestusEntity.ACTION_MAGMA_VOLLEY
+                    || action == HephaestusEntity.ACTION_GEAR_BARRAGE)) {
                 renderMoltenFistAura(poseStack, bufferSource, time, windingUp, false);
             }
         }
@@ -389,6 +411,31 @@ public class HephaestusRenderer extends GeoEntityRenderer<HephaestusEntity> {
             if (windingUp) {
                 TechVfxRenderer.drawStar3D(m, vc, 0.0F, -0.25F, 0.0F,
                         0.72F * pulse, 0.20F * pulse, HephaestusEntity.COLOR_FURNACE_WHITE, alpha * 0.95F);
+            }
+            poseStack.popPose();
+        }
+
+        private static void renderChestCannonAperture(PoseStack poseStack, MultiBufferSource bufferSource,
+                                                      float time, boolean windingUp, boolean steamCannon) {
+            VertexConsumer vc = bufferSource.getBuffer(RenderType.lightning());
+            poseStack.pushPose();
+            // 位于胸口排气主炮口前方 (0, +12/16, -28/16)
+            poseStack.translate(0.0F, 12.0F / 16.0F, -28.0F / 16.0F);
+            Matrix4f m = poseStack.last().pose();
+
+            float pulse = 0.78F + 0.22F * Mth.sin(time * 0.65F);
+            float alpha = (windingUp ? 0.94F : 0.72F) * pulse;
+            float spin = time * (windingUp ? 0.28F : 0.16F);
+            int outerCol = steamCannon ? HephaestusEntity.COLOR_MAGMA_ORANGE : HephaestusEntity.COLOR_BRASS_BRONZE;
+            int innerCol = steamCannon ? HephaestusEntity.COLOR_FURNACE_WHITE : HephaestusEntity.COLOR_MOLTEN_GOLD;
+
+            TechVfxRenderer.drawGearXY(m, vc, 0.0F, 0.0F, 0.0F,
+                    0.85F, 1.18F, 0.22F, 10, 5, spin, outerCol, alpha * 0.90F);
+            TechVfxRenderer.drawSolarCoronaXY(m, vc, 0.0F, 0.0F, -0.04F,
+                    0.72F, 1.32F, 10, -spin * 1.35F, outerCol, innerCol, alpha * 0.85F);
+            if (windingUp) {
+                TechVfxRenderer.drawStar3D(m, vc, 0.0F, 0.0F, -0.06F,
+                        0.58F * pulse, 0.18F * pulse, HephaestusEntity.COLOR_FURNACE_WHITE, alpha * 0.96F);
             }
             poseStack.popPose();
         }

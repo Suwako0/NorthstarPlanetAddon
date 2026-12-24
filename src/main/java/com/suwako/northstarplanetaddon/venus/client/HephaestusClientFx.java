@@ -139,6 +139,9 @@ public final class HephaestusClientFx {
             case HephaestusEntity.ACTION_STEAM -> emitSteamActionFx(level, rand, boss, shoulderL, shoulderR, furnacePos, chestPos);
             case HephaestusEntity.ACTION_BURST -> emitBurstActionFx(level, rand, boss, furnacePos, chestPos, shoulderL, shoulderR, windingUp);
             case HephaestusEntity.ACTION_PLATE_BREAK -> emitPlateBreakFx(level, rand, chestPos, shoulderL, shoulderR);
+            case HephaestusEntity.ACTION_MAGMA_VOLLEY -> emitMagmaVolleyFx(level, rand, boss, shoulderL, shoulderR, fistL, fistR, windingUp);
+            case HephaestusEntity.ACTION_STEAM_CANNON -> emitSteamCannonFx(level, rand, boss, chestPos, furnacePos, shoulderL, shoulderR, windingUp);
+            case HephaestusEntity.ACTION_GEAR_BARRAGE -> emitGearBarrageFx(level, rand, boss, chestPos, fistL, fistR, windingUp);
             default -> {
             }
         }
@@ -358,6 +361,114 @@ public final class HephaestusClientFx {
                         HephaestusEntity.COLOR_STEAM_MIST, 0.45F, 1.15F, 18, -0.02F),
                 anchor.x, anchor.y, anchor.z,
                 (rand.nextDouble() - 0.5D) * 0.08D, 0.10D, (rand.nextDouble() - 0.5D) * 0.08D);
+    }
+
+    private static void emitMagmaVolleyFx(ClientLevel level, RandomSource rand, HephaestusEntity boss,
+                                          Vec3 shoulderL, Vec3 shoulderR, Vec3 fistL, Vec3 fistR,
+                                          boolean windingUp) {
+        // 锻炉熔弹齐射：双肩炮口持续吐出白热锻火与高压炮烟，蓄力期收缩聚能环
+        for (Vec3 shoulder : new Vec3[]{shoulderL, shoulderR}) {
+            for (int i = 0; i < (windingUp ? 3 : 2); i++) {
+                level.addParticle(
+                        TechParticleOptions.flame(HephaestusEntity.COLOR_FURNACE_WHITE,
+                                HephaestusEntity.COLOR_MAGMA_ORANGE, 0.36F, 0.07F, 13, -0.022F),
+                        shoulder.x + (rand.nextDouble() - 0.5D) * 0.8D,
+                        shoulder.y + 0.3D + (rand.nextDouble() - 0.5D) * 0.5D,
+                        shoulder.z + (rand.nextDouble() - 0.5D) * 0.8D,
+                        (rand.nextDouble() - 0.5D) * 0.07D, 0.12D, (rand.nextDouble() - 0.5D) * 0.07D);
+            }
+            if (boss.tickCount % 3 == 0) {
+                level.addParticle(
+                        TechParticleOptions.ring(HephaestusEntity.COLOR_MAGMA_ORANGE,
+                                HephaestusEntity.COLOR_FURNACE_WHITE, windingUp ? 1.10F : 0.45F,
+                                windingUp ? 0.25F : 1.45F, 8),
+                        shoulder.x, shoulder.y + 0.25D, shoulder.z, 0.0D, 0.04D, 0.0D);
+            }
+            emitSteamJet(level, rand, shoulder, 0.44F, 1.18F, 0.14D);
+        }
+        if (boss.tickCount % 2 == 0) {
+            Vec3 fist = (boss.tickCount % 4 == 0) ? fistL : fistR;
+            level.addParticle(
+                    TechParticleOptions.spark(HephaestusEntity.COLOR_FURNACE_WHITE,
+                            HephaestusEntity.COLOR_MOLTEN_GOLD, 0.24F, 0.04F, 12, 0.035F),
+                    fist.x + (rand.nextDouble() - 0.5D) * 0.9D,
+                    fist.y,
+                    fist.z + (rand.nextDouble() - 0.5D) * 0.9D,
+                    (rand.nextDouble() - 0.5D) * 0.14D, 0.10D, (rand.nextDouble() - 0.5D) * 0.14D);
+        }
+    }
+
+    private static void emitSteamCannonFx(ClientLevel level, RandomSource rand, HephaestusEntity boss,
+                                          Vec3 chestPos, Vec3 furnacePos, Vec3 shoulderL, Vec3 shoulderR,
+                                          boolean windingUp) {
+        // 高压蒸汽炮束：胸口炉膛强力内吸白热能量与电弧，双肩与背炉高压泄气
+        if (windingUp) {
+            for (int i = 0; i < 4; i++) {
+                double ang = rand.nextDouble() * Math.PI * 2.0D;
+                double r = 1.6D + rand.nextDouble() * 1.4D;
+                double sy = chestPos.y + (rand.nextDouble() - 0.5D) * 1.4D;
+                double sx = chestPos.x + Math.cos(ang) * r;
+                double sz = chestPos.z + Math.sin(ang) * r;
+                level.addParticle(
+                        TechParticleOptions.flame(HephaestusEntity.COLOR_FURNACE_WHITE,
+                                HephaestusEntity.COLOR_MAGMA_ORANGE, 0.34F, 0.06F, 10, 0.0F),
+                        sx, sy, sz,
+                        (chestPos.x - sx) * 0.16D, (chestPos.y - sy) * 0.16D, (chestPos.z - sz) * 0.16D);
+            }
+            if (boss.tickCount % 2 == 0) {
+                level.addParticle(
+                        TechParticleOptions.arc(HephaestusEntity.COLOR_FURNACE_WHITE,
+                                HephaestusEntity.COLOR_MOLTEN_GOLD, 0.85F, 5),
+                        chestPos.x + (rand.nextDouble() - 0.5D) * 1.2D,
+                        chestPos.y + (rand.nextDouble() - 0.5D) * 1.0D,
+                        chestPos.z + (rand.nextDouble() - 0.5D) * 1.2D,
+                        0.0D, 0.02D, 0.0D);
+            }
+            if (boss.tickCount % 3 == 0) {
+                level.addParticle(
+                        TechParticleOptions.ring(HephaestusEntity.COLOR_STEAM_WHITE,
+                                HephaestusEntity.COLOR_FURNACE_WHITE, 1.55F, 0.30F, 8),
+                        chestPos.x, chestPos.y, chestPos.z, 0.0D, 0.0D, 0.0D);
+            }
+        } else {
+            emitSteamJet(level, rand, chestPos, 0.65F, 1.65F, 0.12D);
+        }
+        emitSteamJet(level, rand, shoulderL, 0.48F, 1.28F, 0.15D);
+        emitSteamJet(level, rand, shoulderR, 0.48F, 1.28F, 0.15D);
+        if (boss.tickCount % 3 == 0) {
+            level.addParticle(
+                    TechParticleOptions.gear(HephaestusEntity.COLOR_BRASS_BRONZE,
+                            HephaestusEntity.COLOR_FURNACE_WHITE, 0.28F, 0.05F, 14, -0.01F),
+                    furnacePos.x + (rand.nextDouble() - 0.5D) * 1.0D,
+                    furnacePos.y + (rand.nextDouble() - 0.5D) * 0.8D,
+                    furnacePos.z + (rand.nextDouble() - 0.5D) * 1.0D,
+                    (rand.nextDouble() - 0.5D) * 0.06D, 0.08D, (rand.nextDouble() - 0.5D) * 0.06D);
+        }
+    }
+
+    private static void emitGearBarrageFx(ClientLevel level, RandomSource rand, HephaestusEntity boss,
+                                          Vec3 chestPos, Vec3 fistL, Vec3 fistR, boolean windingUp) {
+        // 熔炉齿轮弹幕：双拳与胸口高频爆出高速旋转的黄铜机械齿轮与锻造火星
+        Vec3 anchor = (boss.tickCount % 3 == 0) ? chestPos : ((boss.tickCount % 2 == 0) ? fistL : fistR);
+        for (int i = 0; i < (windingUp ? 3 : 2); i++) {
+            double ang = rand.nextDouble() * Math.PI * 2.0D;
+            level.addParticle(
+                    TechParticleOptions.gear(HephaestusEntity.COLOR_BRASS_BRONZE,
+                            HephaestusEntity.COLOR_MAGMA_ORANGE, 0.32F, 0.06F, 14, 0.015F),
+                    anchor.x + Math.cos(ang) * 0.85D,
+                    anchor.y + (rand.nextDouble() - 0.5D) * 0.6D,
+                    anchor.z + Math.sin(ang) * 0.85D,
+                    Math.cos(ang) * 0.12D, 0.05D, Math.sin(ang) * 0.12D);
+        }
+        if (boss.tickCount % 2 == 0) {
+            level.addParticle(
+                    TechParticleOptions.spark(HephaestusEntity.COLOR_FURNACE_WHITE,
+                            HephaestusEntity.COLOR_MOLTEN_GOLD, 0.26F, 0.04F, 11, 0.035F),
+                    anchor.x + (rand.nextDouble() - 0.5D) * 1.0D,
+                    anchor.y + (rand.nextDouble() - 0.5D) * 0.6D,
+                    anchor.z + (rand.nextDouble() - 0.5D) * 1.0D,
+                    (rand.nextDouble() - 0.5D) * 0.18D, 0.10D, (rand.nextDouble() - 0.5D) * 0.18D);
+        }
     }
 
     private static void emitVulnerableVentFx(ClientLevel level, RandomSource rand, HephaestusEntity boss,
