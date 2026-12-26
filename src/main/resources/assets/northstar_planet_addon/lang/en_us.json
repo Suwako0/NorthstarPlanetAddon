@@ -300,6 +300,8 @@
   "item.northstar_planet_addon.acid_jelly_spawn_egg": "Acid Jelly Spawn Egg",
   "entity.northstar_planet_addon.nephele": "Nephele, the Cloud Whale",
   "entity.northstar_planet_addon.hephaestus": "Hephaestus Colossus",
+  "message.northstar_planet_addon.aphrodite_eclipse_outer": "Twin Eclipse • Outer strike! Move inside the cyan circle or leave the field",
+  "message.northstar_planet_addon.aphrodite_eclipse_inner": "Twin Eclipse • Inner strike! Cross the gold line outward",
   "entity.northstar_planet_addon.aphrodite": "Aphrodite, Phosphoros Sovereign",
   "entity.northstar_planet_addon.cloud_ray": "Cloud Ray",
   "entity.northstar_planet_addon.spore_walker": "Spore Walker",

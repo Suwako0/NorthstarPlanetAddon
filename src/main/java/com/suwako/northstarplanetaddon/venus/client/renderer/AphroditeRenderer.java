@@ -2,7 +2,6 @@ package com.suwako.northstarplanetaddon.venus.client.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
 import com.suwako.northstarplanetaddon.fx.client.TechVfxRenderer;
 import com.suwako.northstarplanetaddon.venus.client.AphroditeClientFx;
 import com.suwako.northstarplanetaddon.venus.client.model.AphroditeModel;
@@ -24,6 +23,7 @@ import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.renderer.GeoRenderer;
 import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 import software.bernie.geckolib.renderer.layer.GeoRenderLayer;
+import software.bernie.geckolib.util.RenderUtil;
 
 import javax.annotation.Nullable;
 import java.util.Set;
@@ -49,6 +49,11 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
     }
 
     @Override
+    protected float getDeathMaxRotation(AphroditeEntity boss) {
+        return 0;
+    }
+
+    @Override
     public RenderType getRenderType(AphroditeEntity animatable, ResourceLocation texture,
                                     @Nullable MultiBufferSource bufferSource,
                                     float partialTick) {
@@ -60,9 +65,8 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
 
         private static final Set<String> TRACKED = Set.of(
                 "crown", "sulfur_core",
-                "sac_left", "sac_right",
-                "hand_left", "hand_right",
-                "skirt_3", "hair_left_tip", "hair_right_tip"
+                "hand_left", "hand_right", "skirt_3",
+                "pinion_left_1", "pinion_right_1", "pinion_left_2", "pinion_right_2"
         );
 
         BoneTrackerLayer(GeoRenderer<AphroditeEntity> renderer) {
@@ -82,15 +86,20 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
                 return;
             }
             Vec3 cam = mc.gameRenderer.getMainCamera().getPosition();
+            float tip = (animatable.getPhase() == 3 ? 26.0F : animatable.getPhase() == 2 ? 22.0F : 18.0F) / 16;
             Vector4f offset = switch (name) {
+                case "pinion_left_1", "pinion_left_2" -> new Vector4f(-tip, 0.14F, 0, 1);
+                case "pinion_right_1", "pinion_right_2" -> new Vector4f(tip, 0.14F, 0, 1);
                 case "crown" -> new Vector4f(0.0F, 12.0F / 16.0F, 0.0F, 1.0F);
                 case "sulfur_core" -> new Vector4f(0.0F, 0.0F, -2.5F / 16.0F, 1.0F);
-                case "sac_left", "sac_right" -> new Vector4f(0.0F, 4.0F / 16.0F, 4.0F / 16.0F, 1.0F);
                 case "hand_left", "hand_right" -> new Vector4f(0.0F, -9.0F / 16.0F, -1.0F / 16.0F, 1.0F);
                 case "skirt_3" -> new Vector4f(0.0F, -12.0F / 16.0F, 0.0F, 1.0F);
                 default -> new Vector4f(0.0F, 0.0F, 0.0F, 1.0F);
             };
+            poseStack.pushPose();
+            RenderUtil.translateToPivotPoint(poseStack, bone);
             offset.mul(poseStack.last().pose());
+            poseStack.popPose();
             AphroditeClientFx.updateBone(animatable, name,
                     new Vec3(cam.x + offset.x(), cam.y + offset.y(), cam.z + offset.z()));
         }
@@ -207,6 +216,9 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
             boolean nova = orbital == AbstractBossEntity.OrbitalCycleState.NOVA_CAST;
             boolean casting = animatable.getAction() != AphroditeEntity.ACTION_NONE || nova;
 
+            if (name.startsWith("pinion_") || (!BoneTrackerLayer.TRACKED.contains(name) && !"halo".equals(name))) return;
+            poseStack.pushPose();
+            RenderUtil.translateToPivotPoint(poseStack, bone);
             if ("crown".equals(name)) {
                 renderCrownHalo(poseStack, bufferSource, time, phase, casting, vulnerable, nova);
             } else if ("sulfur_core".equals(name)) {
@@ -217,7 +229,10 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
                 }
             } else if ("skirt_3".equals(name)) {
                 renderSkirtRing(poseStack, bufferSource, time, phase, casting, vulnerable);
+            } else if ("halo".equals(name) && phase >= 3) {
+                renderStarWheel(poseStack, bufferSource, time, casting, nova);
             }
+            poseStack.popPose();
         }
 
         private static void renderCrownHalo(PoseStack poseStack, MultiBufferSource bufferSource,
@@ -249,22 +264,24 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
                         0.08F * scale, 0.22F * scale, accent, AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.85F);
             }
 
-            // P3 启明羽化星环：贴合 3D 金环外侧的圣辉星盘光轮与八芒星芒
-            if (phase >= 3) {
-                poseStack.pushPose();
-                poseStack.translate(0.0F, -1.12F, 0.66F);
-                Matrix4f haloM = poseStack.last().pose();
-                float haloScale = nova ? 1.18F : (casting ? 1.08F : 1.0F);
-                TechVfxRenderer.drawRingXY(haloM, vc, 0.0F, 0.0F, 0.0F,
-                        1.82F * haloScale, 1.98F * haloScale, 32, AphroditeEntity.COLOR_PHOSPHOROS_GOLD, alpha * 0.84F);
-                TechVfxRenderer.drawRingXY(haloM, vc, 0.0F, 0.0F, -0.02F,
-                        2.04F * haloScale, 2.12F * haloScale, 32, AphroditeEntity.COLOR_PHOSPHOROS_CYAN, alpha * 0.72F);
-                TechVfxRenderer.drawPhosphorosStarXY(haloM, vc, 0.0F, 0.0F, -0.03F,
-                        2.32F * haloScale, phaseAngle * 0.55F, AphroditeEntity.COLOR_PHOSPHOROS_CYAN, AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.64F);
-                poseStack.popPose();
-            }
-
             poseStack.popPose();
+        }
+
+        // The physical wheel is parented to the body, independent of head rotation.
+        private static void renderStarWheel(PoseStack poseStack, MultiBufferSource buffers, float time,
+                                            boolean casting, boolean nova) {
+            VertexConsumer vc = buffers.getBuffer(RenderType.lightning());
+            Matrix4f m = poseStack.last().pose();
+            float alpha = nova ? 0.85F : casting ? 0.63F : 0.36F;
+            TechVfxRenderer.drawRingXY(m, vc, 0, 0, 0, 1.89F, 1.96F, 64,
+                    AphroditeEntity.COLOR_PHOSPHOROS_GOLD, alpha);
+            TechVfxRenderer.drawRingXY(m, vc, 0, 0, 0, 2.14F, 2.18F, 64,
+                    AphroditeEntity.COLOR_PHOSPHOROS_CYAN, alpha);
+            if (casting) {
+                TechVfxRenderer.drawPhosphorosStarXY(m, vc, 0, 0, -0.03F,
+                        2.32F, time * 0.04F, AphroditeEntity.COLOR_PHOSPHOROS_CYAN,
+                        AphroditeEntity.COLOR_STAR_WHITE, alpha * 0.65F);
+            }
         }
 
         private static void renderCoreSigil(PoseStack poseStack, MultiBufferSource bufferSource,

@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon;
 
 import com.suwako.northstarplanetaddon.industry.alloy.CosmicAlloySouls;
+import com.suwako.northstarplanetaddon.venus.entity.boss.AphroditeEntity;
 import com.suwako.northstarplanetaddon.moon.entity.MoonDeerEntity;
 import com.suwako.northstarplanetaddon.moon.entity.NMACombatAnimation;
 import com.suwako.northstarplanetaddon.moon.registry.NMAEntityTypes;
@@ -25,6 +26,103 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
  */
 @GameTestHolder(NorthstarPlanetAddon.MODID)
 public final class NorthstarPlanetAddonGameTests {
+
+    // A flying boss can orbit outside the 7x7 template and stop ticking at a chunk boundary.
+    private static Runnable keepFlightAreaTicking(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var center = new net.minecraft.world.level.ChunkPos(helper.absolutePos(new BlockPos(3, 3, 3)));
+        var forced = new java.util.ArrayList<net.minecraft.world.level.ChunkPos>();
+        for (int x = center.x - 1; x <= center.x + 1; x++) {
+            for (int z = center.z - 1; z <= center.z + 1; z++) {
+                if (level.setChunkForced(x, z, true)) forced.add(new net.minecraft.world.level.ChunkPos(x, z));
+            }
+        }
+        return () -> forced.forEach(chunk -> level.setChunkForced(chunk.x, chunk.z, false));
+    }
+
+    // The test structure and nearby chunks may start ticking on different server ticks.
+    // Anchor checks to the boss's own cast, just like the animation controller.
+    private static void onCast(GameTestHelper helper, AphroditeEntity queen, int action, Runnable check) {
+        if (queen.getAction() == action) {
+            helper.assertTrue(helper.getLevel().getGameTime() - queen.actionStart() <= 1, "Missed cast start");
+            check.run();
+        } else {
+            helper.assertTrue(queen.isAlive() && queen.tickCount < 150,
+                    "No cast " + action + " at " + queen.tickCount + " " + queen.debugLines());
+            // Keep the fixture above the altar until the cast locks its own origin.
+            queen.setDeltaMovement(Vec3.ZERO);
+            helper.runAfterDelay(1, () -> onCast(helper, queen, action, check));
+        }
+    }
+
+    @GameTest(template = "dreamsleep_alter", batch = "aphrodite_needle", timeoutTicks = 200)
+    public static void aphroditeNeedlesLockBeforeFiring(GameTestHelper helper) {
+        var release = keepFlightAreaTicking(helper);
+        var queen = helper.spawn(com.suwako.northstarplanetaddon.venus.registry.ModEntities.APHRODITE.get(),
+                new Vec3(3.5, 8, 3.5));
+        var target = helper.spawn(net.minecraft.world.entity.EntityType.COW, new Vec3(12.5, 7, 3.5));
+        target.setNoAi(true);
+        target.setNoGravity(true);
+        queen.setTarget(target);
+        onCast(helper, queen, AphroditeEntity.ACTION_NEEDLE, () -> {
+            helper.assertTrue(queen.isWindingUp(), "First needle should be aimed");
+            Vec3 away = target.position().subtract(queen.position()).multiply(1, 0, 1).normalize();
+            target.setPos(target.position().add(away.scale(4)));
+            helper.runAfterDelay(14, () -> helper.assertTrue(target.getHealth() == target.getMaxHealth(),
+                    "Moving beyond the old endpoint must dodge the first needle"));
+            helper.runAfterDelay(24, () -> {
+                helper.assertTrue(target.getHealth() == target.getMaxHealth() - 7, "Second needle must re-aim");
+                queen.enterRecoveringState();
+            });
+            helper.runAfterDelay(35, () -> {
+                helper.assertTrue(target.isAlive() && target.getHealth() == target.getMaxHealth() - 7,
+                        "Third needle must be cancelled by the orbital state change");
+                target.discard();
+                queen.discard();
+                release.run();
+                helper.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "dreamsleep_alter", batch = "aphrodite_eclipse", timeoutTicks = 250)
+    public static void aphroditeTwinEclipse(GameTestHelper helper) {
+        var release = keepFlightAreaTicking(helper);
+        var queen = helper.spawn(com.suwako.northstarplanetaddon.venus.registry.ModEntities.APHRODITE.get(),
+                new Vec3(3.5, 7, 3.5));
+        var inside = helper.spawn(net.minecraft.world.entity.EntityType.COW, new Vec3(-4.5, 7, 3.5));
+        var outside = helper.spawn(net.minecraft.world.entity.EntityType.COW, new Vec3(14.5, 7, 3.5));
+        for (var dummy : java.util.List.of(inside, outside)) {
+            dummy.setNoAi(true);
+            dummy.setNoGravity(true);
+            dummy.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
+            dummy.setHealth(100);
+        }
+        queen.setTarget(inside);
+        queen.setHealth(200);
+        helper.runAfterDelay(10, () -> helper.assertTrue(queen.getAction() == AphroditeEntity.ACTION_ASCEND,
+                "Crossing the P3 threshold must start ascension"));
+        onCast(helper, queen, AphroditeEntity.ACTION_ECLIPSE, () -> {
+            Vec3 center = queen.eclipseCenter().add(0, 3, 0);
+            inside.setPos(center.add(4, 0, 0));
+            outside.setPos(center.add(12, 0, 0));
+            helper.runAfterDelay(33, () -> helper.assertTrue(inside.getHealth() == 100 && outside.getHealth() == 100,
+                    "Both targets must be safe until the warning finishes"));
+            helper.runAfterDelay(38, () -> helper.assertTrue(inside.getHealth() == 100 && outside.getHealth() == 86,
+                    "First strike must hit the outer ring once"));
+            helper.runAfterDelay(72, () -> {
+                helper.assertTrue(inside.getHealth() == 86 && outside.getHealth() == 86,
+                        "Second strike must hit only the center");
+                queen.enterRecoveringState();
+                helper.assertTrue(queen.getAction() == AphroditeEntity.ACTION_NONE, "Recovery must stop the cast");
+                queen.discard();
+                inside.discard();
+                outside.discard();
+                release.run();
+                helper.succeed();
+            });
+        });
+    }
 
     @GameTest(template = "dreamsleep_alter", batch = "janus_rise")
     public static void janusAltarSequence(GameTestHelper helper) {
@@ -3760,6 +3858,8 @@ public final class NorthstarPlanetAddonGameTests {
         helper.assertTrue(result2.consumesAction() && !aphrodite.isDormant(),
                 "硫心右键后阿佛洛狄忒必须醒来");
         helper.assertTrue(aphrodite.isNoGravity(), "阿佛洛狄忒醒来后仍应是无重力飞行 Boss");
+        helper.assertTrue(aphrodite.getAction() == AphroditeEntity.ACTION_AWAKEN && aphrodite.actionDuration() == 56,
+                "硫心唤醒必须触发完整的展翼演出");
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
                 new ItemStack(com.suwako.northstarplanetaddon.venus.registry.ModItems.SULFUR_HEART.get()));
         hephaestus.mobInteract(player, net.minecraft.world.InteractionHand.MAIN_HAND);

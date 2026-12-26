@@ -1,6 +1,16 @@
 package com.suwako.northstarplanetaddon.venus.client;
 
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
+import com.suwako.northstarplanetaddon.fx.client.TechVfxRenderer;
+import com.suwako.northstarplanetaddon.venus.entity.boss.AphroditeEclipse;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.util.Mth;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import org.joml.Matrix4f;
+
+import java.util.ArrayList;
+import java.util.List;
 import com.suwako.northstarplanetaddon.fx.TechParticleOptions;
 import com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity;
 import com.suwako.northstarplanetaddon.venus.entity.boss.AphroditeEntity;
@@ -33,10 +43,14 @@ public final class AphroditeClientFx {
         Vec3 handL;
         Vec3 handR;
         Vec3 skirt;
+        final Vec3[] tips = new Vec3[4];
+        final Vec3[] previous = new Vec3[4];
         long lastSeenTick;
     }
 
     private static final Map<Integer, BoneCache> CACHE = new HashMap<>();
+
+    private static final List<AphroditeEntity> ECLIPSES = new ArrayList<>();
 
     private AphroditeClientFx() {
     }
@@ -53,6 +67,10 @@ public final class AphroditeClientFx {
             case "hand_left" -> cache.handL = worldPos;
             case "hand_right" -> cache.handR = worldPos;
             case "skirt_3" -> cache.skirt = worldPos;
+            case "pinion_left_1" -> cache.tips[0] = worldPos;
+            case "pinion_right_1" -> cache.tips[1] = worldPos;
+            case "pinion_left_2" -> cache.tips[2] = worldPos;
+            case "pinion_right_2" -> cache.tips[3] = worldPos;
             default -> {
             }
         }
@@ -64,6 +82,7 @@ public final class AphroditeClientFx {
         ClientLevel level = mc.level;
         if (level == null) {
             CACHE.clear();
+            ECLIPSES.clear();
             return;
         }
         if (mc.isPaused()) {
@@ -78,8 +97,10 @@ public final class AphroditeClientFx {
                 }
             }
         }
+        ECLIPSES.clear();
         for (Entity entity : level.entitiesForRendering()) {
-        if (entity instanceof AphroditeEntity queen && queen.isAlive() && !queen.isDormant()) {
+            if (entity instanceof AphroditeEntity queen && queen.isAlive() && !queen.isDormant()) {
+                if (queen.getAction() == AphroditeEntity.ACTION_ECLIPSE) ECLIPSES.add(queen);
                 tickAphrodite(level, queen);
             }
         }
@@ -88,11 +109,84 @@ public final class AphroditeClientFx {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         CACHE.clear();
+        ECLIPSES.clear();
+    }
+
+    // World-space telegraph survives camera turns and late tracking. No per-tick packets.
+    @SubscribeEvent
+    public static void renderEclipse(RenderLevelStageEvent event) {
+        if (ECLIPSES.isEmpty() || event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return;
+        var buffers = mc.renderBuffers().bufferSource();
+        var stack = event.getPoseStack();
+        Vec3 camera = event.getCamera().getPosition();
+        float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+        VertexConsumer vc = buffers.getBuffer(RenderType.lightning());
+        for (AphroditeEntity queen : ECLIPSES) {
+            if (!queen.isAlive() || queen.level() != mc.level
+                    || queen.getAction() != AphroditeEntity.ACTION_ECLIPSE) continue;
+            Vec3 center = queen.eclipseCenter();
+            float age = mc.level.getGameTime() - queen.actionStart() + partial;
+            stack.pushPose();
+            stack.translate(center.x - camera.x, center.y - camera.y + 0.12, center.z - camera.z);
+            Matrix4f m = stack.last().pose();
+            if (age < AphroditeEclipse.INNER_TICK) {
+                boolean outer = age < AphroditeEclipse.OUTER_TICK;
+                float progress = outer ? age / AphroditeEclipse.OUTER_TICK
+                        : (age - AphroditeEclipse.OUTER_TICK) / (AphroditeEclipse.INNER_TICK - AphroditeEclipse.OUTER_TICK);
+                drawWarning(m, vc, outer, Mth.clamp(progress, 0, 1));
+            }
+            drawImpact(m, vc, true, age - AphroditeEclipse.OUTER_TICK);
+            drawImpact(m, vc, false, age - AphroditeEclipse.INNER_TICK);
+            stack.popPose();
+        }
+        buffers.endBatch(RenderType.lightning());
+    }
+
+    private static void drawWarning(Matrix4f m, VertexConsumer vc, boolean outer, float progress) {
+        float split = AphroditeEclipse.SPLIT;
+        float edge = AphroditeEclipse.RADIUS;
+        float inner = outer ? split : 0;
+        float radius = outer ? edge : split;
+        int cyan = AphroditeEntity.COLOR_PHOSPHOROS_CYAN;
+        int gold = AphroditeEntity.COLOR_PHOSPHOROS_GOLD;
+        int danger = 0xFF613D;
+        // Only the damaging region has a solid fill. The moving dashes meet the boundary at impact.
+        TechVfxRenderer.drawRing(m, vc, 0, inner, radius, 96, danger, 0.18F + progress * 0.24F);
+        TechVfxRenderer.drawRing(m, vc, 0.03F, split - 0.13F, split + 0.13F, 96, gold, 0.98F);
+        TechVfxRenderer.drawRing(m, vc, 0.03F, edge - 0.15F, edge, 96, outer ? danger : cyan, 0.86F);
+        TechVfxRenderer.drawSegmentedRing(m, vc, 0.05F, split + (outer ? -0.7F : 0.35F),
+                split + (outer ? -0.35F : 0.7F), 36, 0.78F, progress, cyan, 0.9F);
+        float sweep = Mth.lerp(progress, outer ? edge : 0.4F, split);
+        TechVfxRenderer.drawSegmentedRing(m, vc, 0.06F, sweep - 0.33F, sweep, 48, 0.8F,
+                -progress, gold, 0.96F);
+        for (int i = 0; i < 16; ++i) {
+            float a = i * Mth.TWO_PI / 16;
+            TechVfxRenderer.drawDiamondPrism3D(m, vc, Mth.cos(a) * split, 0.75F,
+                    Mth.sin(a) * split, 0.16F, 0.45F + 0.52F * progress, gold, 0xFFFFFF, 0.82F);
+        }
+    }
+
+    private static void drawImpact(Matrix4f m, VertexConsumer vc, boolean outer, float age) {
+        if (age < 0 || age >= 10) return;
+        float fade = 1 - age / 10;
+        float inner = outer ? AphroditeEclipse.SPLIT : 0;
+        float radius = outer ? AphroditeEclipse.RADIUS : AphroditeEclipse.SPLIT;
+        TechVfxRenderer.drawRing(m, vc, 0.09F, inner, radius, 96, 0xFFEDAE, fade * 0.55F);
+        for (int i = 0; i < 24; i++) {
+            float angle = i * Mth.TWO_PI / 24;
+            float r = Mth.lerp(i % 2 == 0 ? 0.84F : 0.38F, inner, radius);
+            float h = (i % 3 == 0 ? 6 : 3) * fade;
+            TechVfxRenderer.drawDiamondPrism3D(m, vc, Mth.cos(angle) * r, h, Mth.sin(angle) * r,
+                    0.42F * fade, h, AphroditeEntity.COLOR_PHOSPHOROS_CYAN, 0xFFFFFF, fade);
+        }
     }
 
     private static void tickAphrodite(ClientLevel level, AphroditeEntity queen) {
         RandomSource rand = level.random;
         BoneCache bones = CACHE.get(queen.getId());
+        if (bones != null && level.getGameTime() - bones.lastSeenTick > 2) bones = null;
         Vec3 base = queen.position();
         int phase = queen.getPhase();
         AbstractBossEntity.OrbitalCycleState state = queen.getOrbitalCycleState();
@@ -107,6 +201,22 @@ public final class AphroditeClientFx {
                 : (phase == 2 ? AphroditeEntity.COLOR_SULFUR_CHARTREUSE : AphroditeEntity.COLOR_ACID_LIME);
         int c1 = phase >= 3 ? AphroditeEntity.COLOR_PHOSPHOROS_GOLD : AphroditeEntity.COLOR_TARNISHED_GOLD;
 
+        // Sample once per game tick. Skip gaps from teleportation and off-screen tracking.
+        if (bones != null) {
+            for (int i = 0; i < bones.tips.length; ++i) {
+                Vec3 now = bones.tips[i], last = bones.previous[i];
+                bones.previous[i] = now;
+                if (last == null || now == null || queen.getAction() == AphroditeEntity.ACTION_NONE) continue;
+                double distance = now.distanceToSqr(last);
+                if (distance < 0.015 || distance > 9) continue;
+                int steps = distance > 0.36 ? 2 : 1;
+                for (int j = 0; j < steps; ++j) {
+                    Vec3 point = last.lerp(now, (j + 1.0) / steps);
+                    level.addParticle(TechParticleOptions.star(c0, c1, 0.18F, 0.018F, 8, 0),
+                            point.x, point.y, point.z, 0, 0.008, 0);
+                }
+            }
+        }
         // 施法前摇掌心聚能流光（双掌同时溢出对应阶段星辉/酸晶流）
         if (queen.isWindingUp() || queen.getAction() != AphroditeEntity.ACTION_NONE) {
             for (Vec3 palm : new Vec3[]{handL, handR}) {

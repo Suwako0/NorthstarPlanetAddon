@@ -29,6 +29,10 @@ public final class AphroditeSkills {
     private static final float P3_BARRAGE_DAMAGE = 8.0F;
     private final List<StarBolt> starBolts = new ArrayList<>();
 
+    void clear() {
+        this.starBolts.clear();
+    }
+
     public int boltCount() {
         return starBolts.size();
     }
@@ -51,13 +55,13 @@ public final class AphroditeSkills {
             SkillFx.waveArc(serverLevel,
                     TechParticleOptions.steam(COLOR_TOXIC_MIST, COLOR_SULFUR_CHARTREUSE, 0.68F, 1.55F, 20, -0.012F),
                     caster.getX(), gy + 0.9D, caster.getZ(),
-                    P2_VENT_REACH, dx, dz, 54.0D, 9, 6);
+                    P2_VENT_REACH, dx, dz, 58.0D, 9, 6);
 
             for (LivingEntity victim : candidates) {
                 Vec3 rel = new Vec3(victim.getX() - caster.getX(), 0.0D, victim.getZ() - caster.getZ());
                 double dist = rel.length();
                 if (dist <= P2_VENT_REACH && dist > 1.0E-4D
-                        && (rel.x * dx + rel.z * dz) / dist >= 0.82D) {
+                        && (rel.x * dx + rel.z * dz) / dist >= Math.cos(Math.toRadians(29))) {
                     victim.hurt(ModDamageSources.acid(serverLevel, caster), P2_VENT_DAMAGE);
                     victim.addEffect(new MobEffectInstance(ModEffects.CORROSION, 180, 1));
                 }

@@ -1,6 +1,7 @@
 package com.suwako.northstarplanetaddon;
 
 import com.google.gson.JsonObject;
+import com.suwako.northstarplanetaddon.venus.entity.boss.AphroditeEclipse;
 import com.google.gson.JsonParser;
 import com.suwako.northstarplanetaddon.moon.entity.MoonDeerEntity;
 import com.suwako.northstarplanetaddon.moon.entity.NMACombatAnimation;
@@ -26,6 +27,51 @@ class BossMotionTest {
         assertNotNull(stream, path);
         try (var reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             return JsonParser.parseReader(reader).getAsJsonObject();
+        }
+    }
+
+    @Test
+    void aphroditeAllPhasesSupportTheFullChoreography() throws IOException {
+        var gson = KeyFramesAdapter.GEO_GSON;
+        var clips = read("animations/entity/aphrodite.animation.json").getAsJsonObject("animations");
+        var baked = gson.fromJson(clips, BakedAnimations.class);
+        for (String name : List.of("aphrodite", "aphrodite_p2", "aphrodite_p3")) {
+            var model = gson.fromJson(read("geo/entity/" + name + ".geo.json"), Model.class);
+            var rig = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(model));
+            for (String clip : clips.keySet()) {
+                for (String bone : clips.getAsJsonObject(clip).getAsJsonObject("bones").keySet()) {
+                    assertTrue(rig.getBone(bone).isPresent(), name + "/" + clip + "/" + bone);
+                }
+                assertTrue(baked.getAnimation(clip).boneAnimations().length >= 35, clip);
+            }
+        }
+        var lengths = java.util.Map.of("awakening", 56, "ascension", 48, "phase_transition", 40,
+                "eclipse", AphroditeEclipse.DURATION, "star_warp", 26, "acid_needle", 40, "halo_beam", 48,
+                "acid_pool", 30, "stagger", 20, "death", 18);
+        lengths.forEach((key, ticks) -> assertEquals(ticks.doubleValue(), baked.getAnimation(key).length(), 0.001, key));
+        var impacts = java.util.Map.of("acid_needle", List.of(10, 20, 30), "halo_beam", List.of(18, 27, 36),
+                "eclipse", List.of(AphroditeEclipse.OUTER_TICK, AphroditeEclipse.INNER_TICK));
+        impacts.forEach((key, ticks) -> {
+            var keys = clips.getAsJsonObject(key).getAsJsonObject("bones").getAsJsonObject("chest")
+                    .getAsJsonObject("rotation");
+            ticks.forEach(t -> assertTrue(keys.keySet().stream()
+                    .anyMatch(time -> Math.abs(20 * Double.parseDouble(time) - t) < 0.001), key + "/" + t));
+        });
+    }
+
+    @Test
+    void doubleEclipseHasOneStrikePerPointAndNoDamageBeyondTheField() {
+        double edge = AphroditeEclipse.RADIUS;
+        double split = AphroditeEclipse.SPLIT;
+        assertTrue(AphroditeEclipse.hits(false, 0, 0, 0));
+        assertTrue(AphroditeEclipse.hits(true, -split, 0, 0));
+        assertTrue(AphroditeEclipse.hits(true, 0, 0, edge));
+        for (double r = 0; r <= edge; r += 0.125) {
+            assertNotEquals(AphroditeEclipse.hits(true, 0, 0, r), AphroditeEclipse.hits(false, 0, 0, r));
+        }
+        for (boolean outer : List.of(true, false)) {
+            assertFalse(AphroditeEclipse.hits(outer, edge, 0, 1));
+            assertFalse(AphroditeEclipse.hits(outer, 0, AphroditeEclipse.HEIGHT + 1, 0));
         }
     }
 

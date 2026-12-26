@@ -300,6 +300,8 @@
   "item.northstar_planet_addon.acid_jelly_spawn_egg": "酸潮水母刷怪蛋",
   "entity.northstar_planet_addon.nephele": "涅斐勒，云鲸",
   "entity.northstar_planet_addon.hephaestus": "赫菲斯托斯巨像",
+  "message.northstar_planet_addon.aphrodite_eclipse_outer": "双重星蚀 · 外环将至，进入青色内圈或撤出星盘",
+  "message.northstar_planet_addon.aphrodite_eclipse_inner": "双重星蚀 · 内圈将至，越过金线向外撤离",
   "entity.northstar_planet_addon.aphrodite": "启明星圣骸 · 阿佛洛狄忒",
   "entity.northstar_planet_addon.cloud_ray": "云帆鳐",
   "entity.northstar_planet_addon.spore_walker": "孢子行者",

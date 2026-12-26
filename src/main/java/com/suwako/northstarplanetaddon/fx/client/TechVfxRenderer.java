@@ -3339,7 +3339,7 @@ public final class TechVfxRenderer {
 
     // ------------------------------------------------------------------ 基础几何绘制工具
 
-    private static void drawRing(Matrix4f m, VertexConsumer vc, float y,
+    public static void drawRing(Matrix4f m, VertexConsumer vc, float y,
                                  float innerR, float outerR, int segs, int rgb, float alpha) {
         if (alpha <= 0.01F || outerR <= innerR) {
             return;
@@ -3358,7 +3358,7 @@ public final class TechVfxRenderer {
         }
     }
 
-    private static void drawSegmentedRing(Matrix4f m, VertexConsumer vc, float y,
+    public static void drawSegmentedRing(Matrix4f m, VertexConsumer vc, float y,
                                           float innerR, float outerR, int segments, float fillRatio,
                                           float rotOffset, int rgb, float alpha) {
         if (alpha <= 0.01F || outerR <= innerR) {
