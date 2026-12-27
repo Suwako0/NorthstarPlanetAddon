@@ -1,4 +1,4 @@
-package com.suwako.northstarplanetaddon.venus.client;
+package com.suwako.northstarplanetaddon.client;
 
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
@@ -7,13 +7,13 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 
 /**
- * 金星 Boss 战斗循环 BGM 的客户端音频实例。
+ * 全模组 Boss 战斗循环 BGM 的客户端音频实例。
  *
  * <p>使用 {@link SoundSource#MUSIC}、{@code looping = true} 与 {@link Attenuation#NONE}，
  * 配合 {@code sounds.json} 中的 {@code "stream": true} 实现 OpenAL 零间隙流式无限循环，
  * 并支持进入战斗 1 秒平滑淡入与脱离/击杀 1.5 秒平滑淡出。</p>
  */
-public final class VenusBossMusicInstance extends AbstractTickableSoundInstance {
+public final class BossMusicInstance extends AbstractTickableSoundInstance {
 
     private static final float TARGET_VOLUME = 1.0F;
     private static final float FADE_IN_STEP = 1.0F / 20.0F;
@@ -22,7 +22,7 @@ public final class VenusBossMusicInstance extends AbstractTickableSoundInstance 
     private final SoundEvent soundEvent;
     private boolean fadingOut;
 
-    public VenusBossMusicInstance(SoundEvent soundEvent) {
+    public BossMusicInstance(SoundEvent soundEvent) {
         super(soundEvent, SoundSource.MUSIC, SoundInstance.createUnseededRandom());
         this.soundEvent = soundEvent;
         this.looping = true;

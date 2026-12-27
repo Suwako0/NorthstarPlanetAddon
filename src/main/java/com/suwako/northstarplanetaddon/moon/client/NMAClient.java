@@ -1,5 +1,6 @@
 package com.suwako.northstarplanetaddon.moon.client;
 
+import com.suwako.northstarplanetaddon.client.BossMusicController;
 import com.suwako.northstarplanetaddon.moon.MoonModule;
 import com.suwako.northstarplanetaddon.moon.client.animation.NMAAnimationResources;
 import com.suwako.northstarplanetaddon.moon.client.model.MoonRabbitModel;
@@ -145,7 +146,7 @@ public final class NMAClient {
             return;
         }
 
-        if (isMoonDeerBattleNearby(minecraft)) {
+        if (isMoonDeerBattleNearby(minecraft) || BossMusicController.isPlayingBossMusic()) {
             // The Boss theme is also in the MUSIC category. Stop the biome track before the encounter
             // track starts so the two streamed songs never overlap.
             stopMoonlightMusic(minecraft);

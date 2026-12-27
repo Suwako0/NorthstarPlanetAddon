@@ -9,7 +9,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ClientboundStopSoundPacket;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -640,11 +639,7 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
         }
         this.cancelActiveSkill();
         this.setTarget(null);
-        // WP-9（9.2.2）：退场前先把每位玩家的战斗音乐停掉，否则和平模式切下去之后
-        // 那段 MUSIC 流会一直播着（Boss 已经不在了，客户端没有任何东西会再停下它）。
-        for (ServerPlayer player : this.bossEvent.getPlayers()) {
-            this.stopBattleMusic(player);
-        }
+        // 战斗 BGM 已交由客户端 BossMusicController 实时追踪实体存活态并自动平滑淡出。
         this.bossEvent.setVisible(false);
         this.bossEvent.removeAllPlayers();
         this.discard();
@@ -1555,15 +1550,12 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
     public void startSeenByPlayer(ServerPlayer player) {
         super.startSeenByPlayer(player);
         this.bossEvent.addPlayer(player);
-        // Sent directly to this player in the MUSIC category so the OGG is treated as encounter music
-        // rather than an attenuated positional effect at the Boss's feet.
-        player.playNotifySound(NMASounds.MOON_DUEL.get(), SoundSource.MUSIC, 1.0F, 1.0F);
+        // 战斗 BGM 交由客户端 BossMusicController 统一以流式循环方式播放，并压制原版音乐。
     }
 
     @Override
     public void stopSeenByPlayer(ServerPlayer player) {
         super.stopSeenByPlayer(player);
-        this.stopBattleMusic(player);
         this.bossEvent.removePlayer(player);
     }
 
@@ -1584,16 +1576,8 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
                     this.getX(), this.getY() + 1.0D, this.getZ(), 24, 2.2D, 1.2D, 2.2D, 0.06D);
         }
         super.die(source);
-        for (ServerPlayer player : this.bossEvent.getPlayers()) {
-            this.stopBattleMusic(player);
-        }
         this.bossEvent.setVisible(false);
         this.bossEvent.removeAllPlayers();
-    }
-
-    /** Stops only this Boss's streamed MUSIC event, leaving Moonforest ambience and vanilla music untouched. */
-    private void stopBattleMusic(ServerPlayer player) {
-        player.connection.send(new ClientboundStopSoundPacket(NMASounds.MOON_DUEL.get().getLocation(), SoundSource.MUSIC));
     }
 
     @Override

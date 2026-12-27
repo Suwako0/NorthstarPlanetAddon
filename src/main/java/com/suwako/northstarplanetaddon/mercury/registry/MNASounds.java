@@ -44,6 +44,8 @@ public final class MNASounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> MERCURIUS_STEAL = registerVariableRange("boss.mercurius.steal");
     /** 死亡。 */
     public static final DeferredHolder<SoundEvent, SoundEvent> MERCURIUS_DEATH = registerVariableRange("boss.mercurius.death");
+    /** 墨丘利战斗 BGM（AncientCivilization，流式无缝循环）。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> MERCURIUS_BGM = registerVariableRange("boss.mercurius.bgm");
 
     // ------------------------------------------------------------------ 雅努斯
     /** 入场。 */
@@ -56,6 +58,8 @@ public final class MNASounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> JANUS_CRACK = registerVariableRange("boss.janus.crack");
     /** 死亡。 */
     public static final DeferredHolder<SoundEvent, SoundEvent> JANUS_DEATH = registerVariableRange("boss.janus.death");
+    /** 雅努斯战斗 BGM（SolarStorm，流式无缝循环）。 */
+    public static final DeferredHolder<SoundEvent, SoundEvent> JANUS_BGM = registerVariableRange("boss.janus.bgm");
 
     // ------------------------------------------------------------------ 灼阳鱼王
     /** 反射镜断光：风暴庇护被打断。 */

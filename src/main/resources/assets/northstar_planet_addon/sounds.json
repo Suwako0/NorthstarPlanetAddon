@@ -188,5 +188,29 @@
                                                   "stream":  true
                                               }
                                           ]
-                           }
+                           },
+    "boss.ares.bgm":  {
+                          "sounds":  [
+                                         {
+                                             "name":  "northstar_planet_addon:boss_ares",
+                                             "stream":  true
+                                         }
+                                     ]
+                      },
+    "boss.mercurius.bgm":  {
+                               "sounds":  [
+                                              {
+                                                  "name":  "northstar_planet_addon:boss_mercurius",
+                                                  "stream":  true
+                                              }
+                                          ]
+                           },
+    "boss.janus.bgm":  {
+                           "sounds":  [
+                                          {
+                                              "name":  "northstar_planet_addon:boss_janus",
+                                              "stream":  true
+                                          }
+                                      ]
+                       }
 }

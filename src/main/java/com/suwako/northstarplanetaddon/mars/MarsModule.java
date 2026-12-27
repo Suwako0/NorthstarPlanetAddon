@@ -10,6 +10,7 @@ import com.suwako.northstarplanetaddon.mars.registry.ModEffects;
 import com.suwako.northstarplanetaddon.mars.registry.ModEntities;
 import com.suwako.northstarplanetaddon.mars.registry.ModFeatures;
 import com.suwako.northstarplanetaddon.mars.registry.ModItems;
+import com.suwako.northstarplanetaddon.mars.registry.ModSounds;
 import com.suwako.northstarplanetaddon.mars.registry.ModTabs;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.IEventBus;
@@ -47,6 +48,7 @@ public final class MarsModule {
         ModItems.ITEMS.register(modBus);
         ModArmorMaterials.ARMOR_MATERIALS.register(modBus);
         ModEntities.ENTITY_TYPES.register(modBus);
+        ModSounds.SOUND_EVENTS.register(modBus);
         ModEffects.MOB_EFFECTS.register(modBus);
         ModComponents.DATA_COMPONENTS.register(modBus);
         ModFeatures.FEATURES.register(modBus);
