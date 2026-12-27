@@ -13,6 +13,7 @@ import com.suwako.northstarplanetaddon.venus.registry.ModEffects;
 import com.suwako.northstarplanetaddon.venus.registry.ModEntities;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
 import com.suwako.northstarplanetaddon.venus.registry.ModFluids;
+import com.suwako.northstarplanetaddon.venus.registry.ModSounds;
 import com.suwako.northstarplanetaddon.venus.registry.ModTabs;
 import com.suwako.northstarplanetaddon.venus.world.ModFeatures;
 import net.minecraft.resources.ResourceLocation;
@@ -66,6 +67,7 @@ public final class VenusModule {
         ModComponents.DATA_COMPONENTS.register(modBus);
         ModEffects.MOB_EFFECTS.register(modBus);
         ModEntities.ENTITY_TYPES.register(modBus);
+        ModSounds.SOUND_EVENTS.register(modBus);
         ModTabs.CREATIVE_MODE_TABS.register(modBus);
         ModFeatures.FEATURES.register(modBus);
         ModFluids.FLUID_TYPES.register(modBus);

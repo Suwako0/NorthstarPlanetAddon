@@ -164,5 +164,29 @@
                                                        "pitch":  0.9
                                                    }
                                                ]
-                                }
+                                },
+    "boss.nephele.bgm":  {
+                             "sounds":  [
+                                            {
+                                                "name":  "northstar_planet_addon:boss_nephele",
+                                                "stream":  true
+                                            }
+                                        ]
+                         },
+    "boss.hephaestus.bgm":  {
+                                "sounds":  [
+                                               {
+                                                   "name":  "northstar_planet_addon:boss_hephaestus",
+                                                   "stream":  true
+                                               }
+                                           ]
+                            },
+    "boss.aphrodite.bgm":  {
+                               "sounds":  [
+                                              {
+                                                  "name":  "northstar_planet_addon:boss_aphrodite",
+                                                  "stream":  true
+                                              }
+                                          ]
+                           }
 }
