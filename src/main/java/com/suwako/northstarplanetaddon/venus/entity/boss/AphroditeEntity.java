@@ -288,6 +288,16 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     }
 
     @Override
+    protected int dormantTerrainClearRadius() {
+        return 17;
+    }
+
+    @Override
+    protected int dormantTerrainClearMaxYOffset() {
+        return 22;
+    }
+
+    @Override
     public boolean isNoGravity() {
         return true;
     }

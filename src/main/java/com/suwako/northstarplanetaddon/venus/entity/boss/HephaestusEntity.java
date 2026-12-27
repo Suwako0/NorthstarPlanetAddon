@@ -351,6 +351,21 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         return Component.translatable("message.northstar_planet_addon.dormant.hephaestus_hint");
     }
 
+    @Override
+    protected int dormantTerrainClearRadius() {
+        return 12;
+    }
+
+    @Override
+    protected int dormantTerrainClearMinYOffset() {
+        return -4;
+    }
+
+    @Override
+    protected int dormantTerrainClearMaxYOffset() {
+        return 18;
+    }
+
     // ------------------------------------------------------------------ GeckoLib 接线
 
     @Override

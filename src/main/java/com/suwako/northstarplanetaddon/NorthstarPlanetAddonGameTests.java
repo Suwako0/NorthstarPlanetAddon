@@ -1065,16 +1065,22 @@ public final class NorthstarPlanetAddonGameTests {
         boolean hasAddon = false;
         var found = new java.util.HashSet<String>();
         var chestStates = new java.util.HashSet<Integer>();
+        int airPaletteState = -1;
+        int airPaletteCount = 0;
         for (int i = 0; i < palette.size(); i++) {
             String paletteName = palette.getCompound(i).getString("Name");
-            helper.assertTrue(!paletteName.equals("minecraft:air"),
-                    "高压观测塔结构里有无法解析的方块（id 拼错或属性非法）：palette=" + paletteName);
+            if (paletteName.equals("minecraft:air")) {
+                airPaletteState = i;
+                airPaletteCount++;
+            }
             if (paletteName.startsWith("create:")) hasCreate = true;
             if (paletteName.startsWith("northstar:")) hasNorthstar = true;
             if (paletteName.startsWith("northstar_planet_addon:")) hasAddon = true;
             found.add(paletteName);
             if (paletteName.equals("minecraft:chest")) chestStates.add(i);
         }
+        helper.assertTrue(airPaletteCount == 1,
+                "高压观测塔应仅包含 1 项用于清空原始地形的 minecraft:air 调色板条目，实际=" + airPaletteCount);
         helper.assertTrue(hasCreate && hasNorthstar && hasAddon,
                 "高压观测塔必须同时包含 Create、Northstar 与附属模组方块");
         for (String req : new String[]{
@@ -1092,9 +1098,18 @@ public final class NorthstarPlanetAddonGameTests {
         helper.assertTrue(blocks.size() >= 14000, "高压观测塔方块数量异常：" + blocks.size());
         int normalChests = 0;
         int calibratorChests = 0;
+        int bossCenterAir = 0;
         for (int i = 0; i < blocks.size(); i++) {
             var entry = blocks.getCompound(i);
-            if (chestStates.contains(entry.getInt("state"))) {
+            int st = entry.getInt("state");
+            if (st == airPaletteState) {
+                var pos = entry.getList("pos", net.minecraft.nbt.Tag.TAG_INT);
+                int x = pos.getInt(0), y = pos.getInt(1), z = pos.getInt(2);
+                if (x == 25 && z == 10 && y >= 13 && y <= 24) {
+                    bossCenterAir++;
+                }
+            }
+            if (chestStates.contains(st)) {
                 var nbt = entry.getCompound("nbt");
                 String table = nbt.getString("LootTable");
                 helper.assertTrue(!nbt.contains("Items"),
@@ -1110,6 +1125,8 @@ public final class NorthstarPlanetAddonGameTests {
         }
         helper.assertTrue(normalChests == 3 && calibratorChests == 1,
                 "高压观测塔战利品箱数量不对：normal=" + normalChests + " calibrator=" + calibratorChests);
+        helper.assertTrue(bossCenterAir == 12,
+                "高压观测塔 Boss 中心（25, 13..24, 10）必须显式写入空气以清除原地表方块，实际=" + bossCenterAir);
         helper.succeed();
     }
 
@@ -1298,16 +1315,22 @@ public final class NorthstarPlanetAddonGameTests {
         boolean hasAddon = false;
         var found = new java.util.HashSet<String>();
         var chestStates = new java.util.HashSet<Integer>();
+        int airPaletteState = -1;
+        int airPaletteCount = 0;
         for (int i = 0; i < palette.size(); i++) {
             String paletteName = palette.getCompound(i).getString("Name");
-            helper.assertTrue(!paletteName.equals("minecraft:air"),
-                    "熔管城市结构里有无法解析的方块（id 拼错或属性非法）：palette=" + paletteName);
+            if (paletteName.equals("minecraft:air")) {
+                airPaletteState = i;
+                airPaletteCount++;
+            }
             if (paletteName.startsWith("create:")) hasCreate = true;
             if (paletteName.startsWith("northstar:")) hasNorthstar = true;
             if (paletteName.startsWith("northstar_planet_addon:")) hasAddon = true;
             found.add(paletteName);
             if (paletteName.equals("minecraft:chest")) chestStates.add(i);
         }
+        helper.assertTrue(airPaletteCount == 1,
+                "熔管城市应仅包含 1 项用于清空原始地形的 minecraft:air 调色板条目，实际=" + airPaletteCount);
         helper.assertTrue(hasCreate && hasNorthstar && hasAddon,
                 "熔管城市必须同时包含 Create、Northstar 与附属模组方块");
         for (String req : new String[]{
@@ -1341,9 +1364,18 @@ public final class NorthstarPlanetAddonGameTests {
         helper.assertTrue(blocks.size() >= 30000, "熔管城市方块数量异常：" + blocks.size());
         int normalChests = 0;
         int bossChests = 0;
+        int bossCenterAir = 0;
         for (int i = 0; i < blocks.size(); i++) {
             var entry = blocks.getCompound(i);
-            if (chestStates.contains(entry.getInt("state"))) {
+            int st = entry.getInt("state");
+            if (st == airPaletteState) {
+                var pos = entry.getList("pos", net.minecraft.nbt.Tag.TAG_INT);
+                int x = pos.getInt(0), y = pos.getInt(1), z = pos.getInt(2);
+                if (x == 40 && z == 40 && y >= 8 && y <= 19) {
+                    bossCenterAir++;
+                }
+            }
+            if (chestStates.contains(st)) {
                 var nbt = entry.getCompound("nbt");
                 String table = nbt.getString("LootTable");
                 helper.assertTrue(!nbt.contains("Items"),
@@ -1359,6 +1391,8 @@ public final class NorthstarPlanetAddonGameTests {
         }
         helper.assertTrue(normalChests == 8 && bossChests == 4,
                 "熔管城市战利品箱数量不对：normal=" + normalChests + " boss=" + bossChests);
+        helper.assertTrue(bossCenterAir == 12,
+                "熔管城市 Boss 中心（40, 8..19, 40）必须显式写入空气以清除原地表方块，实际=" + bossCenterAir);
         helper.succeed();
     }
 
@@ -4314,6 +4348,38 @@ public final class NorthstarPlanetAddonGameTests {
             double after = ares.distanceTo(player);
             helper.assertTrue(after < before - 1.0D,
                     "阿瑞斯必须稳定朝玩家移动追击，前后距离=" + before + " -> " + after);
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "hephaestus_arena", timeoutTicks = 40)
+    public static void dormantVenusBossClearsNaturalTerrain(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var gravelBlock = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("northstar", "venus_gravel"));
+        var stoneBlock = net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("northstar", "venus_stone"));
+        var structureBlock = com.suwako.northstarplanetaddon.venus.registry.ModBlocks.SULFUR_CRYSTAL_BLOCK.get();
+
+        var center = helper.absolutePos(new net.minecraft.core.BlockPos(10, 3, 10));
+        level.setBlock(center, gravelBlock.defaultBlockState(), 2);
+        level.setBlock(center.above(), stoneBlock.defaultBlockState(), 2);
+        level.setBlock(center.east(2), structureBlock.defaultBlockState(), 2);
+
+        var aphrodite = com.suwako.northstarplanetaddon.venus.registry.ModEntities.APHRODITE.get().create(level);
+        helper.assertTrue(aphrodite != null, "阿佛洛狄忒实体必须能创建");
+        aphrodite.moveTo(center.getX() + 0.5D, center.getY(), center.getZ() + 0.5D, 0.0F, 0.0F);
+        aphrodite.setDormant(true);
+        level.addFreshEntity(aphrodite);
+
+        helper.runAfterDelay(3L, () -> {
+            helper.assertTrue(level.getBlockState(center).isAir(),
+                    "休眠阿佛洛狄忒必须清除覆盖自身的金星砾石");
+            helper.assertTrue(level.getBlockState(center.above()).isAir(),
+                    "休眠阿佛洛狄忒必须清除覆盖自身的金星石");
+            helper.assertTrue(level.getBlockState(center.east(2)).is(structureBlock),
+                    "清理自然地形不得破坏结构自身的硫晶块");
+            aphrodite.discard();
             helper.succeed();
         });
     }

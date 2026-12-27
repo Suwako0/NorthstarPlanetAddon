@@ -169,6 +169,7 @@ public abstract class AbstractBossEntity extends Monster {
     private int bossBarTicks;
     private int scalingTicks;
     private int lastPhase = 1;
+    private boolean dormantTerrainCleared;
     private DamageTrace lastTrace = DamageTrace.none();
 
     // ------------------------------------------------------------------ 轨道四态循环运行状态（仅金星 Boss）
@@ -238,6 +239,7 @@ public abstract class AbstractBossEntity extends Monster {
         tag.putDouble("PhosphorosBaseMaxHealth", this.baseMaxHealth);
         tag.putInt("PhosphorosLastPhase", this.lastPhase);
         tag.putBoolean("Dormant", this.isDormant());
+        tag.putBoolean("DormantTerrainCleared", this.dormantTerrainCleared);
         if (this.usesOrbitalCycle()) {
             tag.putInt("OrbitalCycleState", this.orbitalCycleState.ordinal());
             tag.putInt("OrbitalStateTicks", this.orbitalStateTicks);
@@ -277,6 +279,9 @@ public abstract class AbstractBossEntity extends Monster {
             this.orbitalStateTicks = tag.getInt("OrbitalStateTicks");
             this.recoveryDamageAccumulated = tag.getFloat("OrbitalRecoveryDamage");
             this.boundPiercerUuid = tag.hasUUID("OrbitalBoundPiercer") ? tag.getUUID("OrbitalBoundPiercer") : null;
+        }
+        if (tag.contains("DormantTerrainCleared")) {
+            this.dormantTerrainCleared = tag.getBoolean("DormantTerrainCleared");
         }
         if (tag.contains("Dormant")) {
             this.setDormant(tag.getBoolean("Dormant"));
@@ -332,6 +337,86 @@ public abstract class AbstractBossEntity extends Monster {
     /** 手持错误物品右键休眠 Boss 时的提示。 */
     protected Component wakeHint() {
         return Component.translatable("message.northstar_planet_addon.dormant.needs_key");
+    }
+
+    /**
+     * 休眠 Boss 首次加载时清理周围自然金星地表方块的水平半径（0 表示不清理）。
+     * 用于兜底清除结构生成后仍可能残留在 Boss 周围的原始金星地表地形或后期装饰特征。
+     */
+    protected int dormantTerrainClearRadius() {
+        return 0;
+    }
+
+    /** 清理范围相对 Boss 脚底 Y 的最低偏移（默认 0，绝不破坏脚下地板）。 */
+    protected int dormantTerrainClearMinYOffset() {
+        return 0;
+    }
+
+    /** 清理范围相对 Boss 脚底 Y 的最高偏移。 */
+    protected int dormantTerrainClearMaxYOffset() {
+        return 18;
+    }
+
+    private void clearDormantNaturalTerrain(ServerLevel serverLevel) {
+        this.dormantTerrainCleared = true;
+        int radius = this.dormantTerrainClearRadius();
+        if (radius <= 0) {
+            return;
+        }
+        int cx = net.minecraft.util.Mth.floor(this.getX());
+        int cy = net.minecraft.util.Mth.floor(this.getY());
+        int cz = net.minecraft.util.Mth.floor(this.getZ());
+        int minY = Math.max(serverLevel.getMinBuildHeight(), cy + this.dormantTerrainClearMinYOffset());
+        int maxY = Math.min(serverLevel.getMaxBuildHeight() - 1, cy + this.dormantTerrainClearMaxYOffset());
+        int rSq = radius * radius;
+        net.minecraft.core.BlockPos.MutableBlockPos cursor = new net.minecraft.core.BlockPos.MutableBlockPos();
+        net.minecraft.world.level.block.state.BlockState air = net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                if (dx * dx + dz * dz > rSq) {
+                    continue;
+                }
+                for (int y = minY; y <= maxY; y++) {
+                    cursor.set(cx + dx, y, cz + dz);
+                    if (!serverLevel.isLoaded(cursor)) {
+                        continue;
+                    }
+                    net.minecraft.world.level.block.state.BlockState state = serverLevel.getBlockState(cursor);
+                    if (isNaturalVenusTerrainBlock(state)) {
+                        serverLevel.setBlock(cursor, air, 2);
+                    }
+                }
+            }
+        }
+    }
+
+    private static boolean isNaturalVenusTerrainBlock(net.minecraft.world.level.block.state.BlockState state) {
+        if (state.isAir()) {
+            return false;
+        }
+        net.minecraft.resources.ResourceLocation id =
+                net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(state.getBlock());
+        if (id == null) {
+            return false;
+        }
+        String ns = id.getNamespace();
+        String path = id.getPath();
+        if ("northstar".equals(ns)) {
+            return "venus_gravel".equals(path)
+                    || "venus_stone".equals(path)
+                    || "venus_plume".equals(path)
+                    || "tall_venus_mycelium".equals(path)
+                    || "venus_vines".equals(path)
+                    || "glowing_venus_vines".equals(path)
+                    || (path.startsWith("venus_") && path.endsWith("_ore"));
+        }
+        if ("minecraft".equals(ns)) {
+            return "basalt".equals(path) || "tuff".equals(path) || "magma_block".equals(path);
+        }
+        if ("create".equals(ns)) {
+            return "scoria".equals(path) || "scorchia".equals(path) || "ochrum".equals(path);
+        }
+        return false;
     }
 
     @Override
@@ -398,6 +483,9 @@ public abstract class AbstractBossEntity extends Monster {
             return;
         }
         if (this.isDormant()) {
+            if (!this.dormantTerrainCleared && this.level() instanceof ServerLevel serverLevel) {
+                this.clearDormantNaturalTerrain(serverLevel);
+            }
             // 休眠 Boss：不推进阶段、轨道循环、血条人数缩放或多人血量。
             this.setDeltaMovement(Vec3.ZERO);
             if (--this.bossBarTicks <= 0) {

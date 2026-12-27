@@ -10,6 +10,6 @@
   },
   "start_pool": "northstar_planet_addon:lava_tube_city/start",
   "step": "surface_structures",
-  "terrain_adaptation": "beard_thin",
+  "terrain_adaptation": "beard_box",
   "use_expansion_hack": false
 }

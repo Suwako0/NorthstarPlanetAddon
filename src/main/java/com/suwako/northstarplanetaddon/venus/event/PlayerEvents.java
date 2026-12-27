@@ -57,6 +57,7 @@ public final class PlayerEvents {
         // 下潜缓降的落地清除：逐 tick 检查（tickVenusLayers 是 20 tick 一次的降频通道，
         // 放在那里会让 1200 tick 的计数变成 1200 秒）。
         tickDiveSlowFalling(player);
+        tickCloudInterceptPopup(player);
         if (player.tickCount % 20 == 0) {
             tickCorrosion(player);
             tickVenusLayers(player);
@@ -222,6 +223,11 @@ public final class PlayerEvents {
     private static final String EVAC_EXEMPT_KEY = "northstar_planet_addon:evac_exempt_until";
     /** 本模组施加的下潜缓降剩余 tick（落地即清除，不留 1200 tick 的漂浮 buff）。 */
     private static final String DIVE_FALL_KEY = "northstar_planet_addon:dive_fall_ticks";
+    /** 火箭/大气截留重定向至云海后的延迟大标题弹窗倒计时（避免切维度加载界面吞掉提示）。 */
+    private static final String CLOUD_POPUP_TICKS_KEY = "northstar_planet_addon:cloud_intercept_popup_ticks";
+    /** 1 = 尚未击败涅斐勒被大气截留；2 = 已解锁但未指定地表着陆坐标。 */
+    private static final String CLOUD_POPUP_MODE_KEY = "northstar_planet_addon:cloud_intercept_popup_mode";
+    private static final int CLOUD_POPUP_DELAY_TICKS = 25;
 
     /**
      * 金星「先云海、后地表」二层架构的通行判定（WP-6.4，WP-9 / 9.1.1 返工）。
@@ -324,11 +330,7 @@ public final class PlayerEvents {
                 VenusSafeLanding.teleportTo(serverPlayer, clouds, landing.getX() + 0.5D, landing.getY(),
                         landing.getZ() + 0.5D, 600);
                 BlockPos parked = parkedVehiclePos(player);
-                player.displayClientMessage(Component.translatable(parked != null
-                                ? "message.northstar_planet_addon.cloud_intercept_parked"
-                                : "message.northstar_planet_addon.cloud_intercept",
-                        parked != null ? Component.literal(parked.toShortString()) : Component.empty())
-                        .withStyle(ChatFormatting.GOLD), true);
+                scheduleCloudInterceptPopup(serverPlayer, true, parked);
             }
             return;
         }
@@ -431,6 +433,70 @@ public final class PlayerEvents {
             return;
         }
         data.putInt(DIVE_FALL_KEY, ticks - 1);
+    }
+
+    /**
+     * 当火箭（或玩家）前往金星地表却被重定向至云海维度时，立即在聊天栏提示，
+     * 并延迟约 1.25 秒在客户端加载完云海维度后弹出醒目的屏幕中央大标题 + 副标题提示。
+     */
+    public static void scheduleCloudInterceptPopup(net.minecraft.server.level.ServerPlayer player,
+                                                   boolean lockedByNephele,
+                                                   @Nullable BlockPos parkedSurfacePos) {
+        Component chatMsg;
+        if (parkedSurfacePos != null) {
+            chatMsg = Component.translatable(
+                    "message.northstar_planet_addon.cloud_intercept_parked",
+                    Component.literal(parkedSurfacePos.toShortString()))
+                    .withStyle(ChatFormatting.GOLD);
+        } else {
+            chatMsg = Component.translatable(lockedByNephele
+                            ? "message.northstar_planet_addon.cloud_intercept.chat_locked"
+                            : "message.northstar_planet_addon.cloud_intercept.chat_waypoint")
+                    .withStyle(ChatFormatting.GOLD);
+        }
+        player.displayClientMessage(chatMsg, false);
+
+        CompoundTag data = player.getPersistentData();
+        data.putInt(CLOUD_POPUP_TICKS_KEY, CLOUD_POPUP_DELAY_TICKS);
+        data.putInt(CLOUD_POPUP_MODE_KEY, lockedByNephele ? 1 : 2);
+    }
+
+    private static void tickCloudInterceptPopup(Player player) {
+        if (!(player instanceof net.minecraft.server.level.ServerPlayer serverPlayer)) {
+            return;
+        }
+        CompoundTag data = serverPlayer.getPersistentData();
+        int ticks = data.getInt(CLOUD_POPUP_TICKS_KEY);
+        if (ticks <= 0) {
+            return;
+        }
+        if (ticks > 1) {
+            data.putInt(CLOUD_POPUP_TICKS_KEY, ticks - 1);
+            return;
+        }
+        int mode = data.getInt(CLOUD_POPUP_MODE_KEY);
+        data.remove(CLOUD_POPUP_TICKS_KEY);
+        data.remove(CLOUD_POPUP_MODE_KEY);
+
+        boolean locked = mode != 2;
+        Component title = Component.translatable(locked
+                        ? "message.northstar_planet_addon.cloud_intercept.title"
+                        : "message.northstar_planet_addon.cloud_intercept.title_waypoint")
+                .withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD);
+        Component subtitle = Component.translatable(locked
+                        ? "message.northstar_planet_addon.cloud_intercept.subtitle_locked"
+                        : "message.northstar_planet_addon.cloud_intercept.subtitle_waypoint")
+                .withStyle(ChatFormatting.YELLOW);
+
+        if (serverPlayer.connection != null) {
+            serverPlayer.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket(
+                    10, 90, 20));
+            serverPlayer.connection.send(new net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket(title));
+            serverPlayer.connection.send(new net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket(subtitle));
+        }
+        serverPlayer.displayClientMessage(subtitle, true);
+        serverPlayer.playNotifySound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_CHIME.value(),
+                net.minecraft.sounds.SoundSource.PLAYERS, 0.9F, 1.15F);
     }
 
     /** 撤离豁免：10 秒内不再被「大气乱流保护」送回云海。 */
