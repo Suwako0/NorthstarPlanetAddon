@@ -18,6 +18,16 @@
       "entries": [
         {
           "type": "minecraft:item",
+          "name": "northstar_planet_addon:dim_messenger_soul"
+        }
+      ]
+    },
+    {
+      "rolls": 1.0,
+      "bonus_rolls": 0.0,
+      "entries": [
+        {
+          "type": "minecraft:item",
           "name": "northstar_planet_addon:messenger_feather",
           "functions": [
             {

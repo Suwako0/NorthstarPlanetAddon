@@ -114,7 +114,8 @@ public final class MoonModule {
                 output.accept(NMAItems.MOON_SHELL_CRAB_SPAWN_EGG.get());
                 output.accept(NMAItems.MOONDUST_FIREFLY_SPAWN_EGG.get());
                 output.accept(NMAItems.LUNAR_DEER_SPAWN_EGG.get());
-                // 月球 BOSS 魂灵（当前仅可镶嵌，掉落 / 获取方式后续再接）
+                // 月球 BOSS 魂灵（黯淡的魂灵由梦眠月鹿掉落，注入月华萃取液后觉醒）
+                output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_SLEEPING_MOON_SOUL.get());
                 output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get());
             })
             .build());

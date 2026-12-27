@@ -3471,6 +3471,23 @@ public final class NorthstarPlanetAddonGameTests {
                     "魂灵必须注册为 SoulItem：" + soul);
         }
 
+        Item[] dimSouls = {
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_SLEEPING_MOON_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_MESSENGER_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_DUALITY_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_MOLTEN_CORE_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_CLOUD_WHALE_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_FORGE_HEART_SOUL.get(),
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_SULFUR_FLAME_SOUL.get()
+        };
+        for (int i = 0; i < dimSouls.length; i++) {
+            helper.assertTrue(dimSouls[i] instanceof com.suwako.northstarplanetaddon.industry.item.DimSoulItem,
+                    "黯淡魂灵必须注册为 DimSoulItem：" + dimSouls[i]);
+            var dimItem = (com.suwako.northstarplanetaddon.industry.item.DimSoulItem) dimSouls[i];
+            helper.assertTrue(dimItem.awakenedSoul() == souls[i],
+                    "黯淡魂灵对应的觉醒魂灵不匹配：" + dimSouls[i]);
+        }
+
         // 魂灵插槽菜单：插入 / 取出 / 非魂灵拒绝 / tooltip
         // 用不入服的 mock 玩家：makeMockServerPlayerInLevel 会触发其它模组的登录同步包，
         // 在无头 GameTest 服务器里没有客户端接收，会直接抛异常。
@@ -3486,6 +3503,9 @@ public final class NorthstarPlanetAddonGameTests {
         var moonSoul = new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.SLEEPING_MOON_SOUL.get());
         helper.assertTrue(soulSlot.mayPlace(moonSoul), "魂灵应能放进魂灵插槽");
         helper.assertFalse(soulSlot.mayPlace(new ItemStack(armorItem)), "非魂灵物品不能放进魂灵插槽");
+        helper.assertFalse(soulSlot.mayPlace(new ItemStack(
+                        com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_SLEEPING_MOON_SOUL.get())),
+                "黯淡的魂灵尚未觉醒，不能直接放进魂灵插槽");
 
         var slotTooltipEmpty = new ItemStack(armorItem).getTooltipLines(
                 net.minecraft.world.item.Item.TooltipContext.EMPTY, player, net.minecraft.world.item.TooltipFlag.NORMAL);

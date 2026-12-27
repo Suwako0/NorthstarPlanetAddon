@@ -3,6 +3,7 @@ package com.suwako.northstarplanetaddon.industry.registry;
 import com.suwako.northstarplanetaddon.industry.IndustryModule;
 import com.suwako.northstarplanetaddon.industry.alloy.ModAlloyMaterials;
 import com.suwako.northstarplanetaddon.industry.item.CosmicAlloyArmorItem;
+import com.suwako.northstarplanetaddon.industry.item.DimSoulItem;
 import com.suwako.northstarplanetaddon.industry.item.OrbitalDesignatorItem;
 import com.suwako.northstarplanetaddon.industry.item.OrbitalFlarePodItem;
 import com.suwako.northstarplanetaddon.industry.item.OrbitalPiercerRodItem;
@@ -136,6 +137,29 @@ public final class ModItems {
             "entity.northstar_planet_addon.aphrodite",
             "tooltip.northstar_planet_addon.soul.effect.sulfur_flame");
 
+    // ================================================================== 黯淡的魂灵（BOSS 掉落，经注液器注入月华萃取液觉醒）
+    /** 梦眠月鹿 → 黯淡的眠月魂灵。 */
+    public static final DeferredItem<DimSoulItem> DIM_SLEEPING_MOON_SOUL = dimSoul("dim_sleeping_moon_soul",
+            "entity.northstar_planet_addon.lunar_deer", SLEEPING_MOON_SOUL);
+    /** 墨丘利 → 黯淡的信使魂灵。 */
+    public static final DeferredItem<DimSoulItem> DIM_MESSENGER_SOUL = dimSoul("dim_messenger_soul",
+            "entity.northstar_planet_addon.mercurius", MESSENGER_SOUL);
+    /** 雅努斯 → 黯淡的双面魂灵。 */
+    public static final DeferredItem<DimSoulItem> DIM_DUALITY_SOUL = dimSoul("dim_duality_soul",
+            "entity.northstar_planet_addon.janus", DUALITY_SOUL);
+    /** 熔核巨像·阿瑞斯 → 黯淡的熔核魂灵。 */
+    public static final DeferredItem<DimSoulItem> DIM_MOLTEN_CORE_SOUL = dimSoul("dim_molten_core_soul",
+            "entity.northstar_planet_addon.ares", MOLTEN_CORE_SOUL);
+    /** 涅斐勒，云鲸 → 黯淡的云鲸魂灵。 */
+    public static final DeferredItem<DimSoulItem> DIM_CLOUD_WHALE_SOUL = dimSoul("dim_cloud_whale_soul",
+            "entity.northstar_planet_addon.nephele", CLOUD_WHALE_SOUL);
+    /** 赫菲斯托斯巨像 → 黯淡的炉心魂灵。 */
+    public static final DeferredItem<DimSoulItem> DIM_FORGE_HEART_SOUL = dimSoul("dim_forge_heart_soul",
+            "entity.northstar_planet_addon.hephaestus", FORGE_HEART_SOUL);
+    /** 阿佛洛狄忒，硫之女王 → 黯淡的硫火魂灵。 */
+    public static final DeferredItem<DimSoulItem> DIM_SULFUR_FLAME_SOUL = dimSoul("dim_sulfur_flame_soul",
+            "entity.northstar_planet_addon.aphrodite", SULFUR_FLAME_SOUL);
+
     // ================================================================== 宇宙合金工具
     /** 剑：显示伤害 9（1 + 4 + 等级加成 4），攻速 1.6。 */
     public static final DeferredItem<SwordItem> COSMIC_ALLOY_SWORD = ITEMS.register("cosmic_alloy_sword",
@@ -185,5 +209,12 @@ public final class ModItems {
         return ITEMS.register(name, () -> new SoulItem(
                 new Item.Properties().stacksTo(1).rarity(Rarity.EPIC), bossTranslationKey,
                 effectTranslationKey));
+    }
+
+    private static DeferredItem<DimSoulItem> dimSoul(String name, String bossTranslationKey,
+                                                     DeferredItem<SoulItem> awakenedSoul) {
+        return ITEMS.register(name, () -> new DimSoulItem(
+                new Item.Properties().stacksTo(1).rarity(Rarity.RARE), bossTranslationKey,
+                awakenedSoul));
     }
 }

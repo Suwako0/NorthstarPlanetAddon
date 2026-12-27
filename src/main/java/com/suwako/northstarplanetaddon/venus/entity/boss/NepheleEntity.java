@@ -998,6 +998,8 @@ public class NepheleEntity extends AbstractBossEntity implements GeoEntity, Boss
         if (this.random.nextFloat() < 0.25F) {
             this.spawnAtLocation(new ItemStack(ModItems.AEROSTAT_CORE.get(), 1));
         }
+        this.spawnAtLocation(new ItemStack(
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_CLOUD_WHALE_SOUL.get(), 1));
     }
 
     /**

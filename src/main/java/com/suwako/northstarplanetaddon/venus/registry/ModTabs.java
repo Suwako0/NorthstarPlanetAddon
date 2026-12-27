@@ -21,9 +21,12 @@ public final class ModTabs {
                     .displayItems((params, output) -> {
                         // 按注册顺序输出，配方里出现的顺序即玩家看到的顺序
                         ModItems.ITEMS.getEntries().forEach(entry -> output.accept(entry.get()));
-                        // 金星 BOSS 魂灵（当前仅可镶嵌，掉落 / 获取方式后续再接）
+                        // 金星 BOSS 魂灵（黯淡的魂灵由对应 Boss 掉落，注入月华萃取液后觉醒）
+                        output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_CLOUD_WHALE_SOUL.get());
                         output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.CLOUD_WHALE_SOUL.get());
+                        output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_FORGE_HEART_SOUL.get());
                         output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.FORGE_HEART_SOUL.get());
+                        output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_SULFUR_FLAME_SOUL.get());
                         output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.SULFUR_FLAME_SOUL.get());
                     })
                     .build());

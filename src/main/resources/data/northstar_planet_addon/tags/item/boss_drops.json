@@ -11,6 +11,13 @@
                    "northstar_planet_addon:messenger_feather",
                    "northstar_planet_addon:janus_mask",
                    "northstar_planet_addon:janus_inscription",
-                   "northstar_planet_addon:corona_scale"
+                   "northstar_planet_addon:corona_scale",
+                   "northstar_planet_addon:dim_sleeping_moon_soul",
+                   "northstar_planet_addon:dim_messenger_soul",
+                   "northstar_planet_addon:dim_duality_soul",
+                   "northstar_planet_addon:dim_molten_core_soul",
+                   "northstar_planet_addon:dim_cloud_whale_soul",
+                   "northstar_planet_addon:dim_forge_heart_soul",
+                   "northstar_planet_addon:dim_sulfur_flame_soul"
                ]
 }

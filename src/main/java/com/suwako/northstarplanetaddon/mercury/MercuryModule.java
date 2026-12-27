@@ -116,8 +116,10 @@ public final class MercuryModule {
                 output.accept(MNAItems.JANUS_SPAWN_EGG.get());
                 output.accept(MNAItems.BLAZING_SUNFISH_KING_SPAWN_EGG.get());
 
-                // ------------------------------------------------ 水星 Boss 魂灵（当前仅可镶嵌，获取方式后续再接）
+                // ------------------------------------------------ 水星 Boss 魂灵（黯淡的魂灵由对应 Boss 掉落，注入月华萃取液后觉醒）
+                output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_MESSENGER_SOUL.get());
                 output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.MESSENGER_SOUL.get());
+                output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_DUALITY_SOUL.get());
                 output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.DUALITY_SOUL.get());
             })
             .build());

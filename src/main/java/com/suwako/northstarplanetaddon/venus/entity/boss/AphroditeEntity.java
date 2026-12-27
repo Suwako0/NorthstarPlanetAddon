@@ -1446,6 +1446,8 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
         if (firstKill || this.random.nextFloat() < 0.35F) {
             this.spawnAtLocation(new ItemStack(ModItems.PHOSPHOROS_CORE.get(), 1));
         }
+        this.spawnAtLocation(new ItemStack(
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_SULFUR_FLAME_SOUL.get(), 1));
     }
 
     @Override

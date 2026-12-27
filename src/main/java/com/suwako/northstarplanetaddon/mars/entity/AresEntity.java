@@ -1817,6 +1817,8 @@ public class AresEntity extends IronGolem implements GeoEntity {
         // 保留少量旧材料（文档未列）：翼膜是「防腐蚀涂层」的唯一原料，全删会让那条配方断源。
         this.spawnAtLocation(new ItemStack(ModItems.DEMON_MOTH_WING_MEMBRANE.get(), 2));
         this.spawnAtLocation(new ItemStack(ModItems.DARK_RED_SCALE_DUST.get(), 4 + this.random.nextInt(5)));
+        this.spawnAtLocation(new ItemStack(
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_MOLTEN_CORE_SOUL.get(), 1));
     }
 
     /**

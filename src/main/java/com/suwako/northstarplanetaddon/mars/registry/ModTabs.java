@@ -46,7 +46,8 @@ public final class ModTabs {
                         output.accept(ModItems.RUST_SCORPION_STINGER.get());
                         output.accept(ModItems.RUST_SCORPION_SPAWN_EGG.get());
                         output.accept(ModItems.ICE_GRUB_SPAWN_EGG.get());
-                        // 魂灵（当前仅可镶嵌，掉落 / 获取方式后续再接）
+                        // 火星 BOSS 魂灵（黯淡的魂灵由阿瑞斯掉落，注入月华萃取液后觉醒）
+                        output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_MOLTEN_CORE_SOUL.get());
                         output.accept(com.suwako.northstarplanetaddon.industry.registry.ModItems.MOLTEN_CORE_SOUL.get());
                     })
                     .build());

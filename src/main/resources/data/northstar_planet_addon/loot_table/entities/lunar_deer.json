@@ -24,6 +24,15 @@
       "entries": [
         {
           "type": "minecraft:item",
+          "name": "northstar_planet_addon:dim_sleeping_moon_soul"
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "minecraft:item",
           "name": "minecraft:diamond",
           "functions": [
             {

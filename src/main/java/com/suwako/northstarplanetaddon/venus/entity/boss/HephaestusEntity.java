@@ -1611,6 +1611,8 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         if (this.random.nextFloat() < 0.25F) {
             this.spawnAtLocation(new ItemStack(ModItems.CORE_SHARD.get(), 1));
         }
+        this.spawnAtLocation(new ItemStack(
+                com.suwako.northstarplanetaddon.industry.registry.ModItems.DIM_FORGE_HEART_SOUL.get(), 1));
     }
 
     @Override

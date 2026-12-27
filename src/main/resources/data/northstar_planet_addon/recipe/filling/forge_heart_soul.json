@@ -1,0 +1,18 @@
+{
+  "type": "create:filling",
+  "ingredients": [
+    {
+      "item": "northstar_planet_addon:dim_forge_heart_soul"
+    },
+    {
+      "type": "neoforge:single",
+      "amount": 1000,
+      "fluid": "northstar_planet_addon:lunar_extract"
+    }
+  ],
+  "results": [
+    {
+      "id": "northstar_planet_addon:forge_heart_soul"
+    }
+  ]
+}

@@ -13,7 +13,8 @@ import java.util.List;
  * 魂灵：特殊道具，只能放进宇宙合金装备的「魂灵插槽」。
  *
  * <p>魂灵的<b>实际强化逻辑</b>由 {@code industry.soul} 下的效果类在服务端实现，并且只在
- * 装备真正穿在身上时生效；<b>获取方式（BOSS 掉落 / 配方）</b>仍留待后续版本。</p>
+ * 装备真正穿在身上时生效；获取途径为击败对应 BOSS 获得 {@link DimSoulItem}（黯淡的魂灵），
+ * 再通过机械动力注液器注入月华萃取液觉醒为完整魂灵。</p>
  */
 public class SoulItem extends Item {
 
