@@ -287,6 +287,7 @@ public class AresEntity extends IronGolem implements GeoEntity {
         this.xpReward = 500;
         // 文档「不脱战」：Boss 永不自然消失（跟随范围 64 由属性负责）
         this.setPersistenceRequired();
+        com.suwako.northstarplanetaddon.common.BossBarRegistry.register(this.bossEvent);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -298,6 +299,8 @@ public class AresEntity extends IronGolem implements GeoEntity {
                 .add(Attributes.ATTACK_DAMAGE, 12.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.28D)
                 .add(Attributes.FOLLOW_RANGE, 64.0D)
+                // 2 倍体型跨过火星沙丘/陨石坑 1 格台阶，避免寻路或直行被台阶卡死
+                .add(Attributes.STEP_HEIGHT, 1.5D)
                 // v1.10：体型翻倍（Attributes.SCALE 在 1.21.1 存在，范围 0.0625~16）
                 .add(Attributes.SCALE, 2.0D);
     }
@@ -310,7 +313,8 @@ public class AresEntity extends IronGolem implements GeoEntity {
         this.goalSelector.addGoal(7, new LookAtPlayerGoal(this, Player.class, 48.0F));
         this.goalSelector.addGoal(8, new RandomLookAroundGoal(this));
         this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
-        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+        // mustSee=false：避免火星陨石坑或沙丘轻微遮挡视线导致 Boss 根本不索敌
+        this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
     }
 
     /**
@@ -331,6 +335,11 @@ public class AresEntity extends IronGolem implements GeoEntity {
         private int cooldown;
         /** 前摇剩余 tick；-1 表示没有前摇在进行。 */
         private int windup = -1;
+        /** 寻路节流计数：每 tick 重算会导致 2.8 格宽的巨像反复重置路径原地打转。 */
+        private int pathRecalcTicks;
+        private double lastTargetX;
+        private double lastTargetY;
+        private double lastTargetZ;
 
         AresMeleeGoal(AresEntity ares, double speedModifier) {
             this.ares = ares;
@@ -366,11 +375,14 @@ public class AresEntity extends IronGolem implements GeoEntity {
         public void start() {
             this.cooldown = 0;
             this.windup = -1;
+            this.pathRecalcTicks = 0;
+            this.lastTargetX = Double.NaN;
         }
 
         @Override
         public void stop() {
             this.windup = -1;
+            this.pathRecalcTicks = 0;
             this.ares.getNavigation().stop();
         }
 
@@ -400,14 +412,33 @@ public class AresEntity extends IronGolem implements GeoEntity {
                 return;
             }
 
-            this.ares.getNavigation().moveTo(target, this.speedModifier);
+            double horizDist = Math.hypot(target.getX() - this.ares.getX(), target.getZ() - this.ares.getZ());
+            boolean targetMoved = Double.isNaN(this.lastTargetX)
+                    || target.distanceToSqr(this.lastTargetX, this.lastTargetY, this.lastTargetZ) > 2.25D;
+            if (--this.pathRecalcTicks <= 0 || targetMoved || this.ares.getNavigation().isDone()) {
+                this.pathRecalcTicks = 8;
+                this.lastTargetX = target.getX();
+                this.lastTargetY = target.getY();
+                this.lastTargetZ = target.getZ();
+                this.ares.getNavigation().moveTo(target, this.speedModifier);
+            }
+            // 2.8 格宽的巨像在起伏火星地形上经常寻路失败（PathFinder 返回空路径），
+            // 此时改由 MoveControl 直接朝目标推进，并在撞到障碍时轻跳脱困，确保始终追击玩家。
+            if (horizDist > 2.6D && (this.ares.getNavigation().isDone() || this.ares.getNavigation().isStuck())) {
+                this.ares.getMoveControl().setWantedPosition(
+                        target.getX(), target.getY(), target.getZ(), this.speedModifier);
+                if (this.ares.horizontalCollision && this.ares.onGround()) {
+                    this.ares.getJumpControl().jump();
+                }
+            }
+
             if (this.cooldown > 0) {
                 this.cooldown--;
                 return;
             }
             // 4 格触及由 getAttackBoundingBox() 外扩 2 格提供
             if (this.ares.isWithinMeleeAttackRange(target)
-                    && this.ares.getSensing().hasLineOfSight(target)) {
+                    && (this.ares.getSensing().hasLineOfSight(target) || horizDist <= 4.5D)) {
                 this.windup = MELEE_WINDUP_TICKS;
                 this.ares.beginMeleeWindup();
                 this.ares.getNavigation().stop();
@@ -781,13 +812,47 @@ public class AresEntity extends IronGolem implements GeoEntity {
                 Component.translatable("entity.northstar_planet_addon.ares"),
                 Component.translatable("boss.northstar_planet_addon.ares.phase" + this.phase),
                 this.coreTemperature));
+        if (this.level() instanceof ServerLevel serverLevel) {
+            for (ServerPlayer player : List.copyOf(this.bossEvent.getPlayers())) {
+                if (!player.isAlive() || player.isDeadOrDying() || player.isRemoved()
+                        || player.level() != serverLevel) {
+                    this.bossEvent.removePlayer(player);
+                }
+            }
+            if (this.isAlive()) {
+                for (ServerPlayer player : serverLevel.getPlayers(
+                        p -> p.isAlive() && !p.isDeadOrDying() && !p.isRemoved()
+                                && p.distanceToSqr(this) < 64.0D * 64.0D)) {
+                    this.bossEvent.addPlayer(player);
+                }
+            }
+        }
     }
 
     private void tickHovering(ServerLevel level) {
         int surface = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, this.getBlockX(), this.getBlockZ());
         double targetY = surface + HOVER_HEIGHT;
-        double delta = Mth.clamp((targetY - this.getY()) * 0.1D, -0.4D, 0.4D);
-        this.setDeltaMovement(this.getDeltaMovement().x, delta, this.getDeltaMovement().z);
+        double deltaY = Mth.clamp((targetY - this.getY()) * 0.1D, -0.4D, 0.4D);
+        double vx = this.getDeltaMovement().x * 0.85D;
+        double vz = this.getDeltaMovement().z * 0.85D;
+        LivingEntity target = this.getTarget();
+        if (target != null && target.isAlive() && this.windupTicks <= 0) {
+            Vec3 toTarget = new Vec3(target.getX() - this.getX(), 0.0D, target.getZ() - this.getZ());
+            double dist = toTarget.length();
+            if (dist > 1.0E-4D) {
+                float yaw = (float) (Mth.atan2(toTarget.z, toTarget.x) * Mth.RAD_TO_DEG) - 90.0F;
+                this.setYRot(yaw);
+                this.yBodyRot = yaw;
+                this.setYHeadRot(yaw);
+            }
+            if (dist > 8.0D) {
+                Vec3 dir = toTarget.scale(1.0D / dist);
+                double hoverSpeed = this.isEnraged() ? 0.24D : 0.18D;
+                vx = dir.x * hoverSpeed;
+                vz = dir.z * hoverSpeed;
+            }
+        }
+        this.setDeltaMovement(vx, deltaY, vz);
         this.fallDistance = 0.0F;
 
         if (this.tickCount % 20 == 0 && !Sandstorm.isActive(this.level())) {
@@ -862,15 +927,47 @@ public class AresEntity extends IronGolem implements GeoEntity {
             return;
         }
         LivingEntity target = this.getTarget();
-        if (target != null && !this.isInsideDomain(target.position())) {
+        if (target != null && (!target.isAlive() || !this.isInsideDomain(target.position())
+                || (target instanceof Player p && (p.isCreative() || p.isSpectator())))) {
             this.setTarget(null);
             target = null;
         }
-        if (target == null && !this.hovering && this.vulnerabilityTicks <= 0
+        // 主动索敌兜底：继承 IronGolem 的 NeutralMob 机制在愤怒归零或遮挡时可能丢失目标，
+        // 领域内存在存活的生存/冒险玩家时主动锁定最近者，并刷新愤怒计时避免被父类清掉。
+        if (target == null && this.level() instanceof ServerLevel serverLevel) {
+            Player nearest = serverLevel.getEntitiesOfClass(Player.class,
+                            new AABB(this.domainCenter).inflate(DOMAIN_RADIUS),
+                            p -> p.isAlive() && !p.isCreative() && !p.isSpectator()
+                                    && this.isInsideDomain(p.position()))
+                    .stream()
+                    .min(java.util.Comparator.comparingDouble(p -> p.distanceToSqr(this)))
+                    .orElse(null);
+            if (nearest != null) {
+                this.setTarget(nearest);
+                target = nearest;
+            }
+        }
+        if (target != null) {
+            if (this.getRemainingPersistentAngerTime() < 200) {
+                this.setRemainingPersistentAngerTime(400);
+            }
+            return;
+        }
+        if (!this.hovering && this.vulnerabilityTicks <= 0
                 && this.distanceToSqr(Vec3.atCenterOf(this.domainCenter)) > 64.0D) {
             this.getNavigation().moveTo(this.domainCenter.getX() + 0.5D, this.domainCenter.getY(),
                     this.domainCenter.getZ() + 0.5D, 1.0D);
         }
+    }
+
+    /** 避免 IronGolem 的 NeutralMob 愤怒过期把正在领域内战斗的玩家目标清掉。 */
+    @Override
+    public void stopBeingAngry() {
+        LivingEntity current = this.getTarget();
+        if (current != null && current.isAlive() && this.isInsideDomain(current.position())) {
+            return;
+        }
+        super.stopBeingAngry();
     }
 
     /**
@@ -1725,7 +1822,9 @@ public class AresEntity extends IronGolem implements GeoEntity {
     @Override
     public void startSeenByPlayer(ServerPlayer player) {
         super.startSeenByPlayer(player);
-        this.bossEvent.addPlayer(player);
+        if (this.isAlive() && player.isAlive() && !player.isDeadOrDying()) {
+            this.bossEvent.addPlayer(player);
+        }
     }
 
     @Override
@@ -1741,7 +1840,15 @@ public class AresEntity extends IronGolem implements GeoEntity {
             this.endBossSandstorm();
         }
         this.bossEvent.removeAllPlayers();
+        com.suwako.northstarplanetaddon.common.BossBarRegistry.unregister(this.bossEvent);
         super.remove(reason);
+    }
+
+    @Override
+    public void onRemovedFromLevel() {
+        this.bossEvent.removeAllPlayers();
+        com.suwako.northstarplanetaddon.common.BossBarRegistry.unregister(this.bossEvent);
+        super.onRemovedFromLevel();
     }
 
     // ------------------------------------------------------------------ 存档

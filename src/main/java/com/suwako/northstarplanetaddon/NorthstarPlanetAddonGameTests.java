@@ -297,8 +297,8 @@ public final class NorthstarPlanetAddonGameTests {
         zombie.setPos(boss.getX() - 4.1D, boss.getY(), boss.getZ() + 1.0D);
         boss.setTarget(zombie);
 
-        helper.assertTrue(boss.getBbWidth() >= 10.5F,
-                "巨像判定箱必须覆盖双拳，实际宽度=" + boss.getBbWidth());
+        helper.assertTrue(boss.getBbWidth() >= 3.8F && boss.getBbWidth() <= 4.6F,
+                "巨像碰撞箱应收敛至 4.2 格防卡地形，实际宽度=" + boss.getBbWidth());
         double fistOffset = Math.abs(boss.fistCenter(false).x - boss.getX());
         helper.assertTrue(fistOffset > 3.0D,
                 "拳心应在躯干盒子之外（旧 6 格盒子的半宽是 3），实际偏移=" + fistOffset);
@@ -4192,5 +4192,129 @@ public final class NorthstarPlanetAddonGameTests {
         helper.assertTrue(helmet.getEnchantmentLevel(unbreaking) == 255 && helmet.getAllEnchantments(lookup).getLevel(unbreaking) == 255,
                 "超高等级附魔应限制到 255");
         helper.succeed();
+    }
+
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 40)
+    public static void venusCloudsLowGravityAndSurfaceStructures(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var cloudsDim = ((com.lightning.northstar.accessor.NorthstarLevel) level)
+                .northstar$getPlanetTracker().getDimensionByLevel(
+                com.suwako.northstarplanetaddon.venus.world.AcidMonsoonManager.VENUS_CLOUDS_KEY);
+        helper.assertTrue(cloudsDim != null, "venus_clouds 必须在 Northstar planet_dimension 注册");
+        helper.assertTrue(cloudsDim.gravity() > 0.5F && cloudsDim.gravity() < 4.5F,
+                "云海维度应为低重力，实际 gravity=" + cloudsDim.gravity());
+        helper.assertTrue(cloudsDim.gravityScale() > 0.05F && cloudsDim.gravityScale() < 0.5F,
+                "云海维度重力倍率应低于 0.5，实际 scale=" + cloudsDim.gravityScale());
+        helper.assertTrue(com.suwako.northstarplanetaddon.venus.world.AcidMonsoonManager.VENUS_SURFACE_KEY
+                        .equals(cloudsDim.dimensionBelow()),
+                "云海维度下方应连接金星地表 northstar:venus");
+
+        var structures = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE);
+        var biomes = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.BIOME);
+        var venusPlains = biomes.getHolderOrThrow(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.BIOME,
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("northstar", "venusian_plains")));
+        var cloudArchipelago = biomes.getHolderOrThrow(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.BIOME,
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(NorthstarPlanetAddon.MODID, "cloud_archipelago")));
+        var lavaGalleries = biomes.getHolderOrThrow(net.minecraft.resources.ResourceKey.create(
+                net.minecraft.core.registries.Registries.BIOME,
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(NorthstarPlanetAddon.MODID, "lava_tube_galleries")));
+
+        for (String id : new String[]{"observation_tower", "lava_tube_city"}) {
+            var structure = structures.get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(
+                    NorthstarPlanetAddon.MODID, id));
+            helper.assertTrue(structure != null, "结构必须已加载: " + id);
+            helper.assertTrue(structure.biomes().contains(venusPlains),
+                    id + " 必须在金星地表群系生成");
+            helper.assertFalse(structure.biomes().contains(cloudArchipelago)
+                            || structure.biomes().contains(lavaGalleries),
+                    id + " 不得在云海维度群系生成");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "dreamsleep_alter", timeoutTicks = 20)
+    public static void cosmicAlloyArmorHasHeatAndColdResistance(GameTestHelper helper) {
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD,
+                new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_HELMET.get()));
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST,
+                new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_CHESTPLATE.get()));
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.LEGS,
+                new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_LEGGINGS.get()));
+        player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET,
+                new ItemStack(com.suwako.northstarplanetaddon.industry.registry.ModItems.COSMIC_ALLOY_BOOTS.get()));
+        helper.assertTrue(com.lightning.northstar.world.temperature.NorthstarTemperature.hasHeatProtection(player),
+                "宇宙合金套必须具备 Northstar 耐热标签（northstar:heat_resistant）");
+        helper.assertTrue(com.lightning.northstar.world.temperature.NorthstarTemperature.hasInsulation(player),
+                "宇宙合金套必须具备 Northstar 耐寒标签（northstar:insulating）");
+        helper.succeed();
+    }
+
+    @GameTest(template = "hephaestus_arena", timeoutTicks = 80)
+    public static void orbitalShelterPodCleansesAllNegativeEffects(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var center = helper.absoluteVec(new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 10.5D));
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        player.setPos(center.x + 1.5D, center.y, center.z);
+        level.addFreshEntity(player);
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                net.minecraft.world.effect.MobEffects.POISON, 200, 1));
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN, 200, 1));
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                com.suwako.northstarplanetaddon.venus.registry.ModEffects.CORROSION, 200, 2));
+        player.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                com.suwako.northstarplanetaddon.mars.registry.ModEffects.CORROSION, 200, 1));
+        player.getPersistentData().putInt(
+                com.suwako.northstarplanetaddon.venus.event.PlayerEvents.CORROSION_KEY, 60);
+        player.setRemainingFireTicks(100);
+
+        var pod = com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.create(
+                level,
+                com.suwako.northstarplanetaddon.industry.orbital.OrbitalPayloadDropEntity.Kind.SHELTER_POD,
+                center, null);
+        level.addFreshEntity(pod);
+
+        int waitTicks = com.suwako.northstarplanetaddon.industry.config.IndustryConfig.orbitalShelterFallTicks() + 3;
+        helper.runAfterDelay(waitTicks, () -> {
+            helper.assertFalse(player.hasEffect(net.minecraft.world.effect.MobEffects.POISON),
+                    "庇护舱必须驱除中毒效果");
+            helper.assertFalse(player.hasEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SLOWDOWN),
+                    "庇护舱必须驱除缓慢效果");
+            helper.assertFalse(player.hasEffect(com.suwako.northstarplanetaddon.venus.registry.ModEffects.CORROSION),
+                    "庇护舱必须驱除金星酸蚀效果");
+            helper.assertFalse(player.hasEffect(com.suwako.northstarplanetaddon.mars.registry.ModEffects.CORROSION),
+                    "庇护舱必须驱除火星腐蚀效果");
+            helper.assertTrue(player.getPersistentData().getInt(
+                            com.suwako.northstarplanetaddon.venus.event.PlayerEvents.CORROSION_KEY) == 0,
+                    "庇护舱必须清零金星腐蚀持久累积值");
+            helper.assertFalse(player.isOnFire(), "庇护舱必须熄灭玩家着火状态");
+            pod.discard();
+            com.suwako.northstarplanetaddon.industry.orbital.OrbitalShelterField.clearAll();
+            helper.succeed();
+        });
+    }
+
+    @GameTest(template = "hephaestus_arena", timeoutTicks = 120)
+    public static void aresTargetsAndFollowsPlayer(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var ares = helper.spawn(com.suwako.northstarplanetaddon.mars.registry.ModEntities.ARES.get(),
+                new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 5.5D));
+        var player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        var playerPos = helper.absoluteVec(new net.minecraft.world.phys.Vec3(10.5D, 3.0D, 16.5D));
+        player.setPos(playerPos.x, playerPos.y, playerPos.z);
+        level.addFreshEntity(player);
+        double before = ares.distanceTo(player);
+
+        helper.runAfterDelay(35L, () -> {
+            helper.assertTrue(ares.getTarget() == player,
+                    "阿瑞斯必须在领域内主动索敌存活玩家，实际 target=" + ares.getTarget());
+            double after = ares.distanceTo(player);
+            helper.assertTrue(after < before - 1.0D,
+                    "阿瑞斯必须稳定朝玩家移动追击，前后距离=" + before + " -> " + after);
+            helper.succeed();
+        });
     }
 }

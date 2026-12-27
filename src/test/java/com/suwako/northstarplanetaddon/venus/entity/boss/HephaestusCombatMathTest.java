@@ -12,8 +12,8 @@ import static org.junit.jupiter.api.Assertions.*;
 class HephaestusCombatMathTest {
 
     private static AABB bossBoxAtOrigin() {
-        // 11.0 × 9.9 碰撞箱：X/Z ∈ [-5.5, 5.5], Y ∈ [0, 9.9]
-        return new AABB(-5.5D, 0.0D, -5.5D, 5.5D, 9.9D, 5.5D);
+        // 4.2 × 7.6 碰撞箱：X/Z ∈ [-2.1, 2.1], Y ∈ [0, 7.6]
+        return new AABB(-2.1D, 0.0D, -2.1D, 2.1D, 7.6D, 2.1D);
     }
 
     private static AABB playerBoxAt(double x, double y, double z) {
@@ -24,26 +24,26 @@ class HephaestusCombatMathTest {
     void edgeDistanceEliminatesGiantHitboxDeadZone() {
         AABB boss = bossBoxAtOrigin();
 
-        // 正面贴脸（中心距 5.8）：外沿距为 0，稳定在熔岩拳触发范围内
-        assertEquals(0.0D, HephaestusEntity.horizontalEdgeDistance(boss, playerBoxAt(0.0D, 0.0D, 5.8D)), 1.0E-6D);
+        // 正面贴脸（中心距 2.4）：外沿距为 0，稳定在熔岩拳触发范围内
+        assertEquals(0.0D, HephaestusEntity.horizontalEdgeDistance(boss, playerBoxAt(0.0D, 0.0D, 2.4D)), 1.0E-6D);
 
-        // 45° 斜角贴脸（中心距约 8.2，旧版 centerDist <= 6.0 永远触发不了）：外沿距为 0
-        assertEquals(0.0D, HephaestusEntity.horizontalEdgeDistance(boss, playerBoxAt(5.8D, 0.0D, 5.8D)), 1.0E-6D);
+        // 45° 斜角贴脸：外沿距为 0
+        assertEquals(0.0D, HephaestusEntity.horizontalEdgeDistance(boss, playerBoxAt(2.4D, 0.0D, 2.4D)), 1.0E-6D);
 
-        // 正常近战站位：距碰撞箱正面外 2.5 格（中心距 8.3）仍可触发熔岩拳
-        double meleeEdge = HephaestusEntity.horizontalEdgeDistance(boss, playerBoxAt(0.0D, 0.0D, 8.3D));
+        // 正常近战站位：距碰撞箱正面外 2.5 格（中心距 4.9）仍可触发熔岩拳
+        double meleeEdge = HephaestusEntity.horizontalEdgeDistance(boss, playerBoxAt(0.0D, 0.0D, 4.9D));
         assertEquals(2.5D, meleeEdge, 1.0E-6D);
         assertTrue(meleeEdge <= HephaestusEntity.FIST_EDGE_REACH);
 
-        // 中距离：距外沿 7.0 格（中心距 12.8）可触发地震踏与蒸汽炮束
-        double midEdge = HephaestusEntity.horizontalEdgeDistance(boss, playerBoxAt(0.0D, 0.0D, 12.8D));
+        // 中距离：距外沿 7.0 格（中心距 9.4）可触发地震踏与蒸汽炮束
+        double midEdge = HephaestusEntity.horizontalEdgeDistance(boss, playerBoxAt(0.0D, 0.0D, 9.4D));
         assertEquals(7.0D, midEdge, 1.0E-6D);
         assertTrue(midEdge <= HephaestusEntity.STOMP_EDGE_REACH);
         assertTrue(midEdge >= HephaestusEntity.STEAM_CANNON_MIN_EDGE_RANGE
                 && midEdge <= HephaestusEntity.STEAM_CANNON_MAX_EDGE_RANGE);
 
         // 远距离风筝：距外沿 24.0 格仍处于熔弹齐射 / 蒸汽炮束 / 齿轮弹幕射程内
-        double farEdge = HephaestusEntity.horizontalEdgeDistance(boss, playerBoxAt(0.0D, 0.0D, 29.8D));
+        double farEdge = HephaestusEntity.horizontalEdgeDistance(boss, playerBoxAt(0.0D, 0.0D, 26.4D));
         assertEquals(24.0D, farEdge, 1.0E-6D);
         assertTrue(farEdge <= HephaestusEntity.MAGMA_VOLLEY_MAX_EDGE_RANGE);
         assertTrue(farEdge <= HephaestusEntity.STEAM_CANNON_MAX_EDGE_RANGE);

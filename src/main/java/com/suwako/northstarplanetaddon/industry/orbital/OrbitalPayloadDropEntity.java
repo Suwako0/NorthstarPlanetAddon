@@ -342,6 +342,10 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
             }
             case SHELTER_POD -> {
                 double radius = IndustryConfig.orbitalShelterRadius();
+                this.entityData.set(DATA_SHELTER_RADIUS, (float) radius);
+                OrbitalShelterField.register(this.getUUID(), serverLevel, this.position(), radius,
+                        this.kind.lifeTicks());
+                this.cleanseShelterPlayers(serverLevel, radius);
                 VfxNetwork.shockwave(serverLevel, x, y + 0.15D, z,
                         1.0F, (float) radius, 1.2F, 18, 0x5CE6E0, 0x3BA6E8, 0.4F, 28.0F);
                 VfxNetwork.shieldRipple(serverLevel, x, y + 1.0D, z,
@@ -429,25 +433,21 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
                 // 登记庇护场：酸雨 / 沙尘暴 / 太阳风暴 / 缺氧窒息保护都查这里
                 OrbitalShelterField.register(this.getUUID(), serverLevel, this.position(), radius,
                         this.kind.lifeTicks() - ticks);
+                // 逐 tick 实时驱除穹顶内玩家的负面状态（含原版/模组 HARMFUL 效果、金星腐蚀持久累积、着火与冻伤），
+                // 避免等待治疗间隔或被金星腐蚀每秒重挂导致驱散看起来不生效。
+                this.cleanseShelterPlayers(serverLevel, radius);
                 int healInterval = IndustryConfig.orbitalShelterHealIntervalTicks();
                 if (ticks % healInterval == 0) {
                     float healAmount = (float) IndustryConfig.orbitalShelterHealAmount();
-                    for (Player player : serverLevel.getPlayers(p -> p.isAlive() && !p.isSpectator()
-                            && p.position().distanceToSqr(this.position()) <= radiusSqr)) {
+                    AABB healBox = new AABB(this.position(), this.position()).inflate(radius);
+                    for (Player player : serverLevel.getEntitiesOfClass(Player.class, healBox,
+                            p -> p.isAlive() && !p.isSpectator()
+                                    && p.position().distanceToSqr(this.position()) <= radiusSqr)) {
                         if (healAmount > 0.0F && player.getHealth() < player.getMaxHealth()) {
                             player.heal(healAmount);
                             VfxNetwork.forceParticles(serverLevel, ParticleTypes.HEART,
                                     player.getX(), player.getY() + 1.4D, player.getZ(), 1,
                                     0.3D, 0.3D, 0.3D, 0.01D);
-                        }
-                        List<net.minecraft.world.effect.MobEffectInstance> harmful = new ArrayList<>();
-                        for (MobEffectInstance effect : player.getActiveEffects()) {
-                            if (effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
-                                harmful.add(effect);
-                            }
-                        }
-                        for (MobEffectInstance effect : harmful) {
-                            player.removeEffect(effect.getEffect());
                         }
                     }
                 }
@@ -526,6 +526,36 @@ public class OrbitalPayloadDropEntity extends Entity implements GeoEntity {
                 if (ticks == 1 || ticks % surveyInterval == 0) {
                     this.runScannerSurvey(serverLevel);
                 }
+            }
+        }
+    }
+
+    /** 驱除庇护穹顶范围内玩家的全部负面效果（药水减益 + 金星腐蚀持久化计数 + 着火 + 冻伤）。 */
+    private void cleanseShelterPlayers(ServerLevel serverLevel, double radius) {
+        double radiusSqr = radius * radius;
+        AABB box = new AABB(this.position(), this.position()).inflate(radius);
+        for (Player player : serverLevel.getEntitiesOfClass(Player.class, box,
+                p -> p.isAlive() && !p.isSpectator()
+                        && p.position().distanceToSqr(this.position()) <= radiusSqr)) {
+            List<net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>> toRemove = new ArrayList<>();
+            for (MobEffectInstance effect : player.getActiveEffects()) {
+                if (effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
+                    toRemove.add(effect.getEffect());
+                }
+            }
+            for (var effectHolder : toRemove) {
+                player.removeEffect(effectHolder);
+            }
+            CompoundTag data = player.getPersistentData();
+            if (data.getInt(com.suwako.northstarplanetaddon.venus.event.PlayerEvents.CORROSION_KEY) > 0) {
+                data.putInt(com.suwako.northstarplanetaddon.venus.event.PlayerEvents.CORROSION_KEY, 0);
+                data.putFloat("northstar_planet_addon:corrosion_accum", 0.0F);
+            }
+            if (player.isOnFire()) {
+                player.clearFire();
+            }
+            if (player.getTicksFrozen() > 0) {
+                player.setTicksFrozen(0);
             }
         }
     }

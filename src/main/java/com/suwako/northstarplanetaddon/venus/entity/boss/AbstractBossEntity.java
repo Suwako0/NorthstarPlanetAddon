@@ -187,6 +187,7 @@ public abstract class AbstractBossEntity extends Monster {
         Arrays.fill(this.plateHp, plateHpEach);
         this.bossEvent = new ServerBossEvent(this.getDisplayName(), barColor, BossEvent.BossBarOverlay.PROGRESS);
         this.bossEvent.setDarkenScreen(true);
+        com.suwako.northstarplanetaddon.common.BossBarRegistry.register(this.bossEvent);
         this.setPersistenceRequired();
         this.setNoAi(false);
     }
@@ -1051,23 +1052,33 @@ public abstract class AbstractBossEntity extends Monster {
     // ================================================================== 血条 / 缩放
     private void updateBossBar() {
         if (this.level() instanceof ServerLevel serverLevel) {
-            if (this.isDormant()) {
+            if (this.isDormant() || !this.isAlive()) {
                 this.bossEvent.setVisible(false);
                 this.bossEvent.removeAllPlayers();
                 return;
             }
             this.bossEvent.setProgress(Math.max(0.0F, this.getHealth() / this.getMaxHealth()));
             this.bossEvent.setName(this.getDisplayName());
-            this.bossEvent.setVisible(this.isAlive());
-            for (ServerPlayer player : serverLevel.getPlayers(p -> p.distanceToSqr(this) < 64.0D * 64.0D)) {
+            this.bossEvent.setVisible(true);
+            for (ServerPlayer player : serverLevel.getPlayers(
+                    p -> p.isAlive() && !p.isDeadOrDying() && !p.isRemoved()
+                            && p.distanceToSqr(this) < 64.0D * 64.0D)) {
                 this.bossEvent.addPlayer(player);
             }
             for (ServerPlayer player : List.copyOf(this.bossEvent.getPlayers())) {
-                if (player.distanceToSqr(this) >= 64.0D * 64.0D || player.isRemoved()) {
+                if (!player.isAlive() || player.isDeadOrDying() || player.isRemoved()
+                        || player.level() != serverLevel
+                        || player.distanceToSqr(this) >= 64.0D * 64.0D) {
                     this.bossEvent.removePlayer(player);
                 }
             }
         }
+    }
+
+    @Override
+    public void stopSeenByPlayer(ServerPlayer player) {
+        super.stopSeenByPlayer(player);
+        this.bossEvent.removePlayer(player);
     }
 
     /** 第 2.5 节：HP × (1 + 0.5 × (人数 - 1))，人数变化时按血量比例平滑缩放。 */
@@ -1116,7 +1127,20 @@ public abstract class AbstractBossEntity extends Monster {
     @Override
     public void remove(Entity.RemovalReason reason) {
         this.bossEvent.removeAllPlayers();
+        com.suwako.northstarplanetaddon.common.BossBarRegistry.unregister(this.bossEvent);
         super.remove(reason);
+    }
+
+    /**
+     * 区块卸载走 {@link #onRemovedFromLevel()}（绕过 {@link #remove}）：
+     * 这里必须同样清血条并注销注册表，否则玩家死后重生远离导致区块卸载时，旧血条永不消失，
+     * 再次回到战斗区块重载 Boss 后会出现双血条。
+     */
+    @Override
+    public void onRemovedFromLevel() {
+        this.bossEvent.removeAllPlayers();
+        com.suwako.northstarplanetaddon.common.BossBarRegistry.unregister(this.bossEvent);
+        super.onRemovedFromLevel();
     }
 
     // ================================================================== 反逃课

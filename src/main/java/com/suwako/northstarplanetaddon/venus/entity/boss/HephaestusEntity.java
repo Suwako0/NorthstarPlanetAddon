@@ -184,10 +184,30 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
             double x0 = this.getX();
             double z0 = this.getZ();
             this.move(MoverType.SELF, new Vec3(this.driveVector.x, 0.0D, this.driveVector.z));
-            this.lastMoveActual = Math.hypot(this.getX() - x0, this.getZ() - z0);
+            double actual = Math.hypot(this.getX() - x0, this.getZ() - z0);
+            // 若直驱被高墙/柱子完全挡住，沿切线侧滑脱困，避免在复杂地表地形上死卡
+            double wanted = Math.hypot(this.driveVector.x, this.driveVector.z);
+            if (wanted > 1.0E-4D && actual < wanted * 0.2D && this.horizontalCollision) {
+                double sx = -this.driveVector.z;
+                double sz = this.driveVector.x;
+                double sign = ((this.tickCount / 40) % 2 == 0) ? 1.0D : -1.0D;
+                this.move(MoverType.SELF, new Vec3(sx * sign, 0.0D, sz * sign));
+                actual = Math.hypot(this.getX() - x0, this.getZ() - z0);
+            }
+            this.lastMoveActual = actual;
             return;
         }
         super.travel(travelVector);
+    }
+
+    @Override
+    public AABB getBoundingBoxForCulling() {
+        return this.getBoundingBox().inflate(4.0D, 2.5D, 4.0D);
+    }
+
+    @Override
+    public float getPickRadius() {
+        return 0.5F;
     }
 
     /** 测试用：直驱生效了多少 tick（0 说明 travel 没被调用到，或 forwardDrive 一直是 false）。 */
@@ -286,13 +306,9 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
     private static final int GLOBAL_ATTACK_CD_P3 = 18;
 
     /**
-     * 4 个蒸汽喷口相对 Boss 的水平偏移。
-     *
-     * <p>WP-6.3：原来是 ±3，而判定箱是 11×9.9 —— 喷口<b>全部落在自己的碰撞箱里</b>，
-     * 玩家根本没法在喷口上放方块封口（放不进去）。外扩到 ±7 才能让「压住喷口 = 封堵成功」
-     * 这套 P2 机制真正可执行。</p>
+     * 4 个蒸汽喷口相对 Boss 的水平偏移（外沿在 2.1 格碰撞箱半宽之外，方便玩家放方块封堵）。
      */
-    private static final int[][] VENTS = {{7, 0}, {-7, 0}, {0, 7}, {0, -7}};
+    private static final int[][] VENTS = {{5, 0}, {-5, 0}, {0, 5}, {0, -5}};
 
     private int fistTicks = 30;
     private int slagTicks = 55;
@@ -467,6 +483,8 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
                 .add(Attributes.ATTACK_DAMAGE, 16.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.18D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0D)
+                // 巨像可平滑跨过 2 格高地形起伏/熔岩管台阶，避免被金星地表岩石卡住
+                .add(Attributes.STEP_HEIGHT, 2.0D)
                 // WP-6.3：ARMOR 归 0，减伤全部交给 BossDamagePipeline（固定 20%）。
                 // 原来 30 点原版护甲 ≈ 又一重减免，与管线叠在一起让实测伤害只有设计值的一半。
                 .add(Attributes.ARMOR, 0.0D)
@@ -1225,9 +1243,9 @@ public class HephaestusEntity extends AbstractBossEntity implements GeoEntity {
         Vec3 forward = this.horizontalLook();
         Vec3 fist = this.fistCenter(leftArm);
         AABB fistArea = this.fistBounds(leftArm).expandTowards(forward.scale(2.8D)).inflate(0.45D);
-        // 巨像半宽 5.5 格：正前方挥击区从中心前 3.0 格延伸到 9.6 格（碰撞箱外沿外 4.1 格），宽约 8.8 格
-        Vec3 frontCenter = this.position().add(forward.scale(6.3D)).add(0.0D, 2.6D, 0.0D);
-        AABB frontArea = new AABB(frontCenter, frontCenter).inflate(4.4D, 2.8D, 4.4D);
+        // 巨像半宽 2.1 格：正前方挥击区从中心前 0.6 格延伸到 7.8 格（碰撞箱外沿外 5.7 格），宽约 7.2 格
+        Vec3 frontCenter = this.position().add(forward.scale(4.2D)).add(0.0D, 2.6D, 0.0D);
+        AABB frontArea = new AABB(frontCenter, frontCenter).inflate(3.6D, 2.8D, 3.6D);
 
         Set<UUID> hitIds = new HashSet<>();
         for (AABB area : new AABB[]{fistArea, frontArea}) {

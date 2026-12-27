@@ -511,6 +511,7 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
         this.bossEvent.setDarkenScreen(false);
         this.bossEvent.setPlayBossMusic(false);
         this.bossEvent.setCreateWorldFog(false);
+        com.suwako.northstarplanetaddon.common.BossBarRegistry.register(this.bossEvent);
 
         this.parts = new MoonDeerPart[]{
                 new MoonDeerPart(this, "chest", 1.00F, 1.30F, 0.0D, 0.80D, 1.00D),
@@ -678,6 +679,19 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
 
         this.bossEvent.setProgress(this.getHealth() / this.getMaxHealth());
         this.updateBossBarName();
+        if (this.level() instanceof ServerLevel serverLevel) {
+            for (ServerPlayer player : List.copyOf(this.bossEvent.getPlayers())) {
+                if (!player.isAlive() || player.isDeadOrDying() || player.isRemoved()
+                        || player.level() != serverLevel) {
+                    this.bossEvent.removePlayer(player);
+                }
+            }
+            for (ServerPlayer player : serverLevel.getPlayers(
+                    p -> p.isAlive() && !p.isDeadOrDying() && !p.isRemoved()
+                            && p.distanceToSqr(this) < 64.0D * 64.0D)) {
+                this.bossEvent.addPlayer(player);
+            }
+        }
         if (arrival != null) {
             tickArrival((ServerLevel) level());
             tickParts();
@@ -1549,7 +1563,9 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
     @Override
     public void startSeenByPlayer(ServerPlayer player) {
         super.startSeenByPlayer(player);
-        this.bossEvent.addPlayer(player);
+        if (this.isAlive() && player.isAlive() && !player.isDeadOrDying()) {
+            this.bossEvent.addPlayer(player);
+        }
         // 战斗 BGM 交由客户端 BossMusicController 统一以流式循环方式播放，并压制原版音乐。
     }
 
@@ -1557,6 +1573,14 @@ public class MoonDeerEntity extends Animal implements GeoEntity {
     public void stopSeenByPlayer(ServerPlayer player) {
         super.stopSeenByPlayer(player);
         this.bossEvent.removePlayer(player);
+    }
+
+    @Override
+    public void onRemovedFromLevel() {
+        this.bossEvent.setVisible(false);
+        this.bossEvent.removeAllPlayers();
+        com.suwako.northstarplanetaddon.common.BossBarRegistry.unregister(this.bossEvent);
+        super.onRemovedFromLevel();
     }
 
     @Override

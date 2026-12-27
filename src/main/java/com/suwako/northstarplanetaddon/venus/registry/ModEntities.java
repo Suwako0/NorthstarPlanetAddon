@@ -39,15 +39,14 @@ public final class ModEntities {
     /**
      * 赫菲斯托斯巨像（第 4.3 节）：地表型，缓慢逼近。
      *
-     * <p>判定箱 11.0×9.9 与重制后模型的真实外廓一致（模型 176×158 模型单位）：双拳/前臂
-     * 在 ±4.1 格外，旧版 6×9 的盒子把它们排除在判定之外 —— 玩家照着拳头打会打空。
-     * 巨像不走寻路（见 {@code HephaestusEntity#tickBossAi}），宽判定箱不会造成卡路。</p>
+     * <p>碰撞箱收敛为 4.2×7.6（对齐巨像核心躯干而非 11 格宽的展开双臂），避免在金星地表地形、
+     * 支柱或坡道处被单个方块卡死无法移动；视锥剔除盒与双拳攻击判定仍完整覆盖模型双臂范围。</p>
      */
     public static final DeferredHolder<EntityType<?>, EntityType<HephaestusEntity>> HEPHAESTUS =
             ENTITY_TYPES.register("hephaestus", () -> EntityType.Builder
                     .of(HephaestusEntity::new, MobCategory.MONSTER)
-                    .sized(11.0F, 9.9F)
-                    .eyeHeight(8.6F)
+                    .sized(4.2F, 7.6F)
+                    .eyeHeight(6.8F)
                     .fireImmune()
                     .clientTrackingRange(16)
                     .build("hephaestus"));

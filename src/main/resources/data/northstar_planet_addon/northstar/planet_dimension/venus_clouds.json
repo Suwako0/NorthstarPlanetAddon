@@ -1,0 +1,43 @@
+{
+  "atmosphere": {
+    "composition": {
+      "breathable": true,
+      "fluid": "northstar:carbon"
+    },
+    "daytime_star_brightness": 0.0,
+    "pressure_pa": 101325.0
+  },
+  "average_temperature": 30.0,
+  "dimension": "northstar_planet_addon:venus_clouds",
+  "dimension_above": "northstar:venus_orbit",
+  "dimension_below": "northstar:venus",
+  "gravity": 3.2,
+  "heat_gradient": 1.0,
+  "heat_intercept": 100.0,
+  "name": "clouds",
+  "planet": "northstar:venus",
+  "sun_multiplier": {
+    "type": "northstar:arithmetic",
+    "a": {
+      "type": "northstar:light",
+      "mode": "sky_darken",
+      "normalize": true
+    },
+    "b": 0.8,
+    "mode": "mul"
+  },
+  "temperature": 30.0,
+  "wind_multiplier": {
+    "type": "northstar:weather",
+    "entries": [
+      {
+        "key": "minecraft:fallback",
+        "value": 0.8
+      },
+      {
+        "key": "minecraft:clear",
+        "value": 0.5
+      }
+    ]
+  }
+}

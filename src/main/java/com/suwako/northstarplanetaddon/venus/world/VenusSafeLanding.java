@@ -134,6 +134,38 @@ public final class VenusSafeLanding {
         return new BlockPos(centerX, FALLBACK_Y + 1, centerZ);
     }
 
+    /**
+     * 火箭降落云海时的着陆平台保底：如果目标列脚下没有已有岛面，就在 {@code FALLBACK_Y}
+     * 造一座无围栏的 13×13 宽平云石停机坪，并清空上方 16 格空气，防止火箭坠入云海虚空或被围栏卡住。
+     */
+    public static void ensureRocketLandingPad(ServerLevel level, int centerX, int centerZ) {
+        int top = level.getHeight(Heightmap.Types.WORLD_SURFACE, centerX, centerZ) - 1;
+        if (top >= MIN_SEARCH_Y && top <= MAX_SEARCH_Y) {
+            BlockPos ground = new BlockPos(centerX, top, centerZ);
+            if (!level.getBlockState(ground).getCollisionShape(level, ground).isEmpty()) {
+                return;
+            }
+        }
+        int padRadius = 6;
+        BlockState cloudStone = ModBlocks.CLOUD_STONE.get().defaultBlockState();
+        BlockState lamp = ModBlocks.SULFUR_CRYSTAL_BLOCK.get().defaultBlockState();
+        BlockState air = Blocks.AIR.defaultBlockState();
+        for (int dx = -padRadius; dx <= padRadius; dx++) {
+            for (int dz = -padRadius; dz <= padRadius; dz++) {
+                BlockPos surface = new BlockPos(centerX + dx, FALLBACK_Y, centerZ + dz);
+                level.setBlock(surface.below(), cloudStone, 2);
+                level.setBlock(surface, cloudStone, 2);
+                for (int dy = 1; dy <= 16; dy++) {
+                    level.setBlock(surface.above(dy), air, 2);
+                }
+            }
+        }
+        for (int[] corner : new int[][]{{-padRadius, -padRadius}, {padRadius, -padRadius},
+                {-padRadius, padRadius}, {padRadius, padRadius}}) {
+            level.setBlock(new BlockPos(centerX + corner[0], FALLBACK_Y + 1, centerZ + corner[1]), lamp, 2);
+        }
+    }
+
     /** 同维度安全传送：清零速度与坠落距离，补 hurtMarked，并给缓降。 */
     public static void teleportWithin(ServerLevel level, ServerPlayer player, BlockPos target) {
         player.teleportTo(level, target.getX() + 0.5D, target.getY(), target.getZ() + 0.5D,
