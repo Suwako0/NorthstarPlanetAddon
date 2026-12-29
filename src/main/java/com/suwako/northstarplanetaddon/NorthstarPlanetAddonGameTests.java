@@ -85,6 +85,84 @@ public final class NorthstarPlanetAddonGameTests {
         });
     }
 
+    @GameTest(template = "dreamsleep_alter", batch = "aphrodite_duel", timeoutTicks = 850)
+    public static void aphroditeSwordCycle(GameTestHelper helper) {
+        var release = keepFlightAreaTicking(helper);
+        for (int x = 0; x < 7; x++) {
+            for (int z = 0; z < 7; z++) {
+                helper.setBlock(new BlockPos(x, 5, z), net.minecraft.world.level.block.Blocks.STONE);
+            }
+        }
+        var queen = helper.spawn(com.suwako.northstarplanetaddon.venus.registry.ModEntities.APHRODITE.get(),
+                new Vec3(1.5, 6, 3.5));
+        var dummy = helper.spawn(net.minecraft.world.entity.EntityType.COW, new Vec3(4.5, 6, 3.5));
+        dummy.setNoAi(true);
+        dummy.setNoGravity(true);
+        dummy.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(500);
+        dummy.setHealth(500);
+        queen.setTarget(dummy);
+        queen.setHealth(200);
+        queen.forceOrbitalCycleState(AphroditeEntity.OrbitalCycleState.COMBAT, 1200);
+        var origin = queen.position();
+        var seen = new java.util.HashSet<Integer>();
+        helper.onEachTick(() -> {
+            int action = queen.getAction();
+            long age = helper.getLevel().getGameTime() - queen.actionStart();
+            seen.add(action);
+            helper.assertTrue(queen.isAlive() && dummy.isAlive(), "Duel lost a participant");
+            switch (action) {
+                case AphroditeEntity.ACTION_DOUBLE -> {
+                    if (age == 14) helper.assertTrue(dummy.getHealth() == 489, "First cut must land once");
+                    if (age == 26) helper.assertTrue(dummy.getHealth() == 478, "Second cut must land after the first hit cooldown");
+                }
+                case AphroditeEntity.ACTION_PLUMES -> {
+                    if (age == 23) helper.assertTrue(queen.getY() > origin.y + 7, "Wing ascent failed");
+                    if (age == 58) helper.assertTrue(Math.abs(queen.getY() - origin.y) < .2, "Landing failed");
+                }
+                case AphroditeEntity.ACTION_MIRAGE -> {
+                    if (age == 18) {
+                        double radius = queen.position().subtract(queen.arenaCenter()).horizontalDistance();
+                        helper.assertTrue(Math.abs(radius - 7) < .2 && queen.onGround(),
+                                "Mirage must blink to the grounded rim, radius=" + radius + " at " + queen.position());
+                    }
+                }
+                case AphroditeEntity.ACTION_COMETS -> {
+                    // The diagonal of the test platform has room for a grounded blink at radius seven.
+                    if (age == 84) dummy.setPos(Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(0, 6, 0))));
+                    if (age == 29) {
+                        var acid = dummy.getEffect(com.suwako.northstarplanetaddon.venus.registry.ModEffects.CORROSION);
+                        helper.assertTrue(acid != null && acid.getAmplifier() == 2 && acid.getDuration() >= 195,
+                                "First meteor must apply ten seconds of Corrosion III");
+                    }
+                }
+                case AphroditeEntity.ACTION_PARRY -> {
+                    if (age != 6) return;
+                    helper.assertTrue(seen.containsAll(java.util.List.of(AphroditeEntity.ACTION_DOUBLE,
+                            AphroditeEntity.ACTION_CUT, AphroditeEntity.ACTION_REVERSE, AphroditeEntity.ACTION_PLUMES,
+                            AphroditeEntity.ACTION_COMETS, AphroditeEntity.ACTION_MIRAGE)), "Missing sword actions " + seen);
+                    dummy.removeAllEffects();
+                    dummy.invulnerableTime = 0;
+                    float hp = queen.getHealth(), before = dummy.getHealth();
+                    queen.hurt(helper.getLevel().damageSources().mobAttack(dummy), 10);
+                    helper.assertTrue(queen.getHealth() == hp - 1 && dummy.getHealth() == before - 9,
+                            "Parry must split 10 into 1 and 9, got " + (hp - queen.getHealth()) + "/" + (before - dummy.getHealth()));
+                    var rod = com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity.create(
+                            helper.getLevel(), queen.position(), null);
+                    helper.assertTrue(queen.onOrbitalPiercerInterrupt(rod) && !queen.parrying()
+                            && queen.getAction() == AphroditeEntity.ACTION_STAGGER, "Rod must interrupt parry");
+                    queen.invulnerableTime = 0;
+                    queen.hurt(helper.getLevel().damageSources().explosion(rod, dummy), 30);
+                    helper.assertTrue(queen.getHealth() == hp - 31 && dummy.getHealth() == before - 9,
+                            "Piercer impact must deal full damage without a reflection");
+                    queen.discard();
+                    dummy.discard();
+                    release.run();
+                    helper.succeed();
+                }
+            }
+        });
+    }
+
     @GameTest(template = "dreamsleep_alter", batch = "aphrodite_eclipse", timeoutTicks = 250)
     public static void aphroditeTwinEclipse(GameTestHelper helper) {
         var release = keepFlightAreaTicking(helper);
@@ -99,11 +177,11 @@ public final class NorthstarPlanetAddonGameTests {
             dummy.setHealth(100);
         }
         queen.setTarget(inside);
-        queen.setHealth(200);
-        helper.runAfterDelay(10, () -> helper.assertTrue(queen.getAction() == AphroditeEntity.ACTION_ASCEND,
-                "Crossing the P3 threshold must start ascension"));
+        queen.setHealth(500);
+        helper.runAfterDelay(10, () -> helper.assertTrue(queen.getAction() == AphroditeEntity.ACTION_PHASE,
+                "Crossing the P2 threshold must start transition"));
         onCast(helper, queen, AphroditeEntity.ACTION_ECLIPSE, () -> {
-            Vec3 center = queen.eclipseCenter().add(0, 3, 0);
+            Vec3 center = queen.arenaCenter().add(0, 3, 0);
             inside.setPos(center.add(4, 0, 0));
             outside.setPos(center.add(12, 0, 0));
             helper.runAfterDelay(33, () -> helper.assertTrue(inside.getHealth() == 100 && outside.getHealth() == 100,

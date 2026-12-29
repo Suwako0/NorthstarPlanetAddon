@@ -4,6 +4,7 @@ import com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity;
 import com.suwako.northstarplanetaddon.industry.orbital.OrbitalSentryGunEntity;
 import com.suwako.northstarplanetaddon.venus.config.PhosphorosConfig;
 import com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity;
+import com.suwako.northstarplanetaddon.venus.entity.boss.AphroditeEntity;
 import com.suwako.northstarplanetaddon.venus.item.BallisticCalibratorItem;
 import com.suwako.northstarplanetaddon.venus.registry.ModItems;
 import net.minecraft.tags.DamageTypeTags;
@@ -83,6 +84,11 @@ public final class BossDamagePipeline {
         }
 
         // ------------------------------------------------ 分支 B：金星三 Boss 统一轨道四态循环
+        // 弹反单独按本次命中分摊，不再叠加轨道常态减伤。实际反击等命中通过无敌帧检查。
+        if (boss instanceof AphroditeEntity queen && queen.parrying()) {
+            boss.setLastTrace(new DamageTrace(kind, amount, 0, amount * .1F, "parry"));
+            return amount;
+        }
         if (boss.usesOrbitalCycle()) {
             return processOrbitalCycle(boss, source, amount, kind, player);
         }

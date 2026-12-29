@@ -1,6 +1,10 @@
 package com.suwako.northstarplanetaddon.venus.client.renderer;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import software.bernie.geckolib.cache.object.BakedGeoModel;
+import java.util.ArrayDeque;
+import java.util.WeakHashMap;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.suwako.northstarplanetaddon.fx.client.TechVfxRenderer;
 import com.suwako.northstarplanetaddon.venus.client.AphroditeClientFx;
@@ -46,6 +50,7 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
         this.addRenderLayer(new BoneTrackerLayer(this));
         this.addRenderLayer(new SovereignGlowLayer(this));
         this.addRenderLayer(new SovereignHaloLayer(this));
+        this.addRenderLayer(new MirageLayer(this));
     }
 
     @Override
@@ -58,6 +63,55 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
                                     @Nullable MultiBufferSource bufferSource,
                                     float partialTick) {
         return RenderType.entityCutoutNoCull(texture);
+    }
+
+    private boolean drawingEcho;
+
+    private record Echo(Vec3 position, float yaw, long tick) {}
+
+    private final class MirageLayer extends GeoRenderLayer<AphroditeEntity> {
+        private final WeakHashMap<AphroditeEntity, ArrayDeque<Echo>> history = new WeakHashMap<>();
+
+        MirageLayer(GeoRenderer<AphroditeEntity> renderer) {
+            super(renderer);
+        }
+
+        @Override
+        public void render(PoseStack pose, AphroditeEntity boss, BakedGeoModel model, RenderType type,
+                           MultiBufferSource buffers, VertexConsumer vertices, float partial, int light, int overlay) {
+            if (drawingEcho) return;
+            if (boss.getAction() != AphroditeEntity.ACTION_MIRAGE || !boss.isAlive() || boss.isInvisible()) {
+                history.remove(boss);
+                return;
+            }
+            long now = boss.level().getGameTime();
+            var echoes = history.computeIfAbsent(boss, key -> new ArrayDeque<>());
+            while (!echoes.isEmpty() && now - echoes.peekFirst().tick() > 13) echoes.removeFirst();
+            if (echoes.isEmpty() || echoes.peekLast().position().distanceToSqr(boss.position()) > 4) {
+                echoes.addLast(new Echo(boss.position(), boss.yBodyRot, now));
+                if (echoes.size() > 3) echoes.removeFirst();
+            }
+            Vec3 current = boss.getPosition(partial);
+            float yaw = Mth.rotLerp(partial, boss.yBodyRotO, boss.yBodyRot);
+            var pass = RenderType.entityTranslucentEmissive(getTextureResource(boss));
+            drawingEcho = true;
+            try {
+                for (Echo echo : echoes) {
+                    Vec3 offset = echo.position().subtract(current).yRot((yaw - 180) * Mth.DEG_TO_RAD);
+                    if (offset.lengthSqr() < 1) continue;
+                    float fade = 1 - (now - echo.tick() + partial) / 14F;
+                    int tint = (Math.round(155 * fade) << 24) | 0x75EEFF;
+                    pose.pushPose();
+                    pose.translate(offset.x, offset.y, offset.z);
+                    pose.mulPose(Axis.YP.rotationDegrees(yaw - echo.yaw()));
+                    getRenderer().reRender(model, pose, buffers, boss, pass, buffers.getBuffer(pass),
+                            partial, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, tint);
+                    pose.popPose();
+                }
+            } finally {
+                drawingEcho = false;
+            }
+        }
     }
 
     /** 骨骼实时世界坐标追踪层：驱动 {@link AphroditeClientFx}。 */
@@ -77,6 +131,7 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
         public void renderForBone(PoseStack poseStack, AphroditeEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   float partialTick, int packedLight, int packedOverlay) {
+            if (getRenderer() instanceof AphroditeRenderer r && r.drawingEcho) return;
             String name = bone.getName();
             if (!TRACKED.contains(name)) {
                 return;
@@ -121,6 +176,7 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
         public void renderForBone(PoseStack poseStack, AphroditeEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   float partialTick, int packedLight, int packedOverlay) {
+            if (getRenderer() instanceof AphroditeRenderer r && r.drawingEcho) return;
             if (!animatable.isAlive() || animatable.isDormant()) {
                 return;
             }
@@ -205,6 +261,7 @@ public class AphroditeRenderer extends GeoEntityRenderer<AphroditeEntity> {
         public void renderForBone(PoseStack poseStack, AphroditeEntity animatable, GeoBone bone,
                                   RenderType renderType, MultiBufferSource bufferSource, VertexConsumer buffer,
                                   float partialTick, int packedLight, int packedOverlay) {
+            if (getRenderer() instanceof AphroditeRenderer r && r.drawingEcho) return;
             if (!animatable.isAlive() || animatable.isDormant()) {
                 return;
             }

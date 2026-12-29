@@ -34,6 +34,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.control.FlyingMoveControl;
+import net.minecraft.world.entity.ai.control.MoveControl;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
@@ -69,7 +70,7 @@ import java.util.UUID;
  * </table>
  *
  * <p>严格遵守规格书约束：彻底移除旧护甲板、P2 结茧与酸位上升、P3 4 分钟秒杀狂暴及 P3 ×2 放大；
- * 战斗核心围绕「空中游击（COMBAT）→ 落地回血（RECOVERING）→ 轨道穿甲弹头打断破防（VULNERABLE）
+ * 战斗核心围绕「前两阶段空中游击、第三阶段地面剑战（COMBAT）→ 落地回血（RECOVERING）→ 轨道穿甲弹头打断破防（VULNERABLE）
  * → 全向大招与掩体柱阴影区规避（NOVA_CAST）」循环展开，且全招式零地形方块破坏。</p>
  */
 public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, BossActionController.Timed {
@@ -137,18 +138,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     private static final double P2_POOL_RADIUS = 3.5D;
     private static final float P2_POOL_DAMAGE = 4.0F;
 
-    // P3 启明羽化星环
-    private static final int P3_BEAM_CD = 105;
-    private static final int P3_BEAM_WINDUP = 18;
-    private static final float P3_BEAM_DAMAGE = 13.0F;
-    private static final int P3_BEAM_SHOTS = 3;
-    private static final int P3_BEAM_INTERVAL = 9;
-
-    private static final int P3_BARRAGE_CD = 125;
-    private static final int P3_BARRAGE_WINDUP = 16;
-
-    private static final int P3_WARP_CD = 150;
-
     // ------------------------------------------------------------------ 招式内部 ID
     private static final int MOVE_P1_WAVE = 0;
     private static final int MOVE_P1_NEEDLE = 1;
@@ -156,8 +145,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     private static final int MOVE_P2_TRIPLE_VENT = 3;
     private static final int MOVE_P2_SULFUR_ORBS = 4;
     private static final int MOVE_P2_ACID_POOL = 5;
-    private static final int MOVE_P3_HALO_BEAM = 6;
-    private static final int MOVE_P3_STAR_BARRAGE = 7;
 
     // ------------------------------------------------------------------ 动画（与 aphrodite.animation.json 14 段动作逐一对齐）
     public static final int ACTION_NONE = 0;
@@ -168,23 +155,36 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     public static final int ACTION_PHASE = 5;
     public static final int ACTION_SUMMON = 6;
     public static final int ACTION_TRIPLE_VENT = 7;
-    public static final int ACTION_HALO_BEAM = 8;
-    public static final int ACTION_STAR_BARRAGE = 9;
 
     public static final int ACTION_AWAKEN = 10;
     public static final int ACTION_POOL = 11;
     public static final int ACTION_ASCEND = 12;
     public static final int ACTION_STAGGER = 13;
-    public static final int ACTION_WARP = 14;
     public static final int ACTION_ECLIPSE = 15;
-    public static final int WARP_TICK = 14;
+    public static final int ACTION_CUT = 16;
+    public static final int ACTION_REVERSE = 17;
+    public static final int ACTION_DOUBLE = 18;
+    public static final int ACTION_PLUMES = 19;
+    public static final int ACTION_COMETS = 20;
+    public static final int ACTION_MIRAGE = 21;
+    public static final int ACTION_PARRY = 22;
+
+    private static final RawAnimation SWORD_IDLE = RawAnimation.begin().thenLoop("vesper_idle");
+    private static final RawAnimation SWORD_STRIDE = RawAnimation.begin().thenLoop("vesper_stride");
+    private static final RawAnimation CUT = RawAnimation.begin().thenPlay("vesper_cut");
+    private static final RawAnimation REVERSE = RawAnimation.begin().thenPlay("vesper_reverse");
+    private static final RawAnimation DOUBLE = RawAnimation.begin().thenPlay("vesper_double");
+    private static final RawAnimation PLUMES = RawAnimation.begin().thenPlay("vesper_plumes");
+    private static final RawAnimation COMETS = RawAnimation.begin().thenPlay("vesper_comets");
+    private static final RawAnimation MIRAGE = RawAnimation.begin().thenPlay("vesper_mirage");
+    private static final RawAnimation PARRY = RawAnimation.begin().thenPlay("vesper_guard");
+
     private static final int ECLIPSE_CD = 310;
 
     private static final RawAnimation ANIM_AWAKEN = RawAnimation.begin().thenPlay("awakening");
     private static final RawAnimation ANIM_POOL = RawAnimation.begin().thenPlay("acid_pool");
     private static final RawAnimation ANIM_ASCEND = RawAnimation.begin().thenPlay("ascension");
     private static final RawAnimation ANIM_STAGGER = RawAnimation.begin().thenPlay("stagger");
-    private static final RawAnimation ANIM_WARP = RawAnimation.begin().thenPlay("star_warp");
     private static final RawAnimation ANIM_ECLIPSE = RawAnimation.begin().thenPlay("eclipse");
     private static final RawAnimation ANIM_DORMANT = RawAnimation.begin().thenLoop("dormant");
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("idle");
@@ -199,10 +199,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
             RawAnimation.begin().then("fire_ring", Animation.LoopType.PLAY_ONCE);
     private static final RawAnimation ANIM_TRIPLE_VENT =
             RawAnimation.begin().then("triple_vent", Animation.LoopType.PLAY_ONCE);
-    private static final RawAnimation ANIM_HALO_BEAM =
-            RawAnimation.begin().then("halo_beam", Animation.LoopType.PLAY_ONCE);
-    private static final RawAnimation ANIM_STAR_BARRAGE =
-            RawAnimation.begin().then("star_barrage", Animation.LoopType.PLAY_ONCE);
     private static final RawAnimation ANIM_SHOCK =
             RawAnimation.begin().then("shockwave", Animation.LoopType.PLAY_ONCE);
     private static final RawAnimation ANIM_SUMMON =
@@ -222,20 +218,17 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
             SynchedEntityData.defineId(AphroditeEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Integer> ACTION_LENGTH =
             SynchedEntityData.defineId(AphroditeEntity.class, EntityDataSerializers.INT);
-    private static final EntityDataAccessor<BlockPos> ECLIPSE_CENTER =
+    private static final EntityDataAccessor<BlockPos> ARENA_CENTER =
             SynchedEntityData.defineId(AphroditeEntity.class, EntityDataSerializers.BLOCK_POS);
 
     private int eclipseCd = 24;
-    private Vec3 warpDestination = Vec3.ZERO;
     private Vec3 needleStart = Vec3.ZERO;
     private Vec3 needleEnd = Vec3.ZERO;
-    private Vec3 beamOrigin = Vec3.ZERO;
 
     // 技能冷却计时
     private int primaryCd = 60;
     private int secondaryCd = 95;
     private int tertiaryCd = 160;
-    private int warpCd = P3_WARP_CD;
 
     // 前摇状态（锁定朝向确保 3D 预警范围与实际判定区 100% 重合）
     private int windupTicks;
@@ -247,11 +240,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     private int needleShotsLeft;
     private int needleIntervalTicks;
 
-    // P3 星环扫射射线状态
-    private int beamShotsLeft;
-    private int beamIntervalTicks;
-    private Vec3 beamBaseDir = new Vec3(0.0D, 0.0D, 1.0D);
-
     // P1 召唤酸潮水母（上限 2 只）
     private final List<UUID> summons = new ArrayList<>();
 
@@ -259,15 +247,13 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     private final List<HomingOrb> homingOrbs = new ArrayList<>();
     private final List<AcidPool> acidPools = new ArrayList<>();
 
-    // P3 星芒散射弹幕
-    private final AphroditeSkills skills = new AphroditeSkills();
+    private final AphroditeDuel duel = new AphroditeDuel(this);
 
     // 悬停绕行方向
     private int strafeDir = 1;
 
     public AphroditeEntity(EntityType<? extends AphroditeEntity> type, Level level) {
         super(type, level, 0, 0.0F, BossEvent.BossBarColor.PURPLE);
-        this.setNoGravity(true);
         this.moveControl = new FlyingMoveControl(this, 20, true);
     }
 
@@ -299,12 +285,12 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
 
     @Override
     public boolean isNoGravity() {
-        return true;
+        return isDormant() || getPhase() < 3 || getAction() == ACTION_PLUMES;
     }
 
     @Override
     protected boolean awakeNoGravity() {
-        return true;
+        return getPhase() < 3;
     }
 
     @Override
@@ -314,7 +300,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
         builder.define(DATA_WINDUP, false);
         builder.define(ACTION_START, 0L);
         builder.define(ACTION_LENGTH, 0);
-        builder.define(ECLIPSE_CENTER, BlockPos.ZERO);
+        builder.define(ARENA_CENTER, BlockPos.ZERO);
     }
 
     public int getAction() {
@@ -370,18 +356,22 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
             return PlayState.CONTINUE;
         }
         RawAnimation action = switch (this.entityData.get(DATA_ACTION)) {
+            case ACTION_CUT -> CUT;
+            case ACTION_REVERSE -> REVERSE;
+            case ACTION_DOUBLE -> DOUBLE;
+            case ACTION_PLUMES -> PLUMES;
+            case ACTION_COMETS -> COMETS;
+            case ACTION_MIRAGE -> MIRAGE;
+            case ACTION_PARRY -> PARRY;
             case ACTION_AWAKEN -> ANIM_AWAKEN;
             case ACTION_POOL -> ANIM_POOL;
             case ACTION_ASCEND -> ANIM_ASCEND;
             case ACTION_STAGGER -> ANIM_STAGGER;
-            case ACTION_WARP -> ANIM_WARP;
             case ACTION_ECLIPSE -> ANIM_ECLIPSE;
             case ACTION_WAVE -> ANIM_WAVE;
             case ACTION_NEEDLE -> ANIM_NEEDLE;
             case ACTION_RING -> ANIM_RING;
             case ACTION_TRIPLE_VENT -> ANIM_TRIPLE_VENT;
-            case ACTION_HALO_BEAM -> ANIM_HALO_BEAM;
-            case ACTION_STAR_BARRAGE -> ANIM_STAR_BARRAGE;
             case ACTION_SHOCK -> ANIM_SHOCK;
             case ACTION_PHASE -> ANIM_PHASE;
             case ACTION_SUMMON -> ANIM_SUMMON;
@@ -400,10 +390,15 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
             state.getController().setAnimationSpeed(1.0D).setAnimation(ANIM_RECOVERING);
             return PlayState.CONTINUE;
         }
+        if (getPhase() >= 3) {
+            boolean walking = getDeltaMovement().horizontalDistanceSqr() > 0.001 || state.isMoving();
+            state.getController().setAnimationSpeed(1).setAnimation(walking ? SWORD_STRIDE : SWORD_IDLE);
+            return PlayState.CONTINUE;
+        }
         boolean moving = this.getDeltaMovement().lengthSqr() > 4.0E-4D
                 || this.position().distanceToSqr(this.xo, this.yo, this.zo) > 4.0E-4D
                 || state.isMoving();
-        state.getController().setAnimationSpeed(this.getPhase() >= 3 ? 1.15D : 1.0D)
+        state.getController().setAnimationSpeed(1.0D)
                 .setAnimation(moving ? ANIM_FLOAT : ANIM_IDLE);
         return PlayState.CONTINUE;
     }
@@ -418,8 +413,12 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
         return getAction() == ACTION_NONE ? 0 : this.entityData.get(ACTION_LENGTH);
     }
 
-    public Vec3 eclipseCenter() {
-        return Vec3.atBottomCenterOf(this.entityData.get(ECLIPSE_CENTER));
+    void lockArena(Vec3 center) {
+        entityData.set(ARENA_CENTER, BlockPos.containing(center));
+    }
+
+    public Vec3 arenaCenter() {
+        return Vec3.atBottomCenterOf(this.entityData.get(ARENA_CENTER));
     }
 
     @Override
@@ -463,7 +462,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
         }
     }
 
-    private void playAction(int action, int ticks) {
+    void playAction(int action, int ticks) {
         if (!this.level().isClientSide) {
             this.entityData.set(DATA_ACTION, action);
             this.entityData.set(ACTION_START, this.level().getGameTime());
@@ -483,10 +482,12 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
         this.setDeltaMovement(Vec3.ZERO);
         this.homingOrbs.clear();
         this.acidPools.clear();
-        this.skills.clear();
+        this.duel.reset();
+        setNoGravity(to < 3);
+        this.eclipseCd = 24;
+        getNavigation().stop();
+        this.moveControl = to >= 3 ? new MoveControl(this) : new FlyingMoveControl(this, 20, true);
         if (to >= 3) {
-            this.eclipseCd = 24;
-            this.warpCd = 105;
             this.playAction(ACTION_ASCEND, 48);
         } else {
             this.playAction(ACTION_PHASE, 40);
@@ -533,7 +534,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
         if (this.level() instanceof ServerLevel serverLevel) {
             this.tickHomingOrbs(serverLevel);
             this.tickAcidPools(serverLevel);
-            skills.tick(serverLevel, this, this::isValidCombatVictim);
         }
         if (this.getY() < this.level().getMinBuildHeight() + 2.0D) {
             this.setPos(this.getX(), this.level().getMinBuildHeight() + 6.0D, this.getZ());
@@ -575,10 +575,12 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     protected void tickRecoveringState() {
         this.getNavigation().stop();
         // 降落至地面 +0.5 格悬停固定（规格书 §3.1）
-        double targetY = this.findGroundY(this.getX(), this.getY(), this.getZ()) + 0.5D;
-        double dy = targetY - this.getY();
-        double vy = Math.abs(dy) > 0.12D ? Mth.clamp(dy * 0.25D, -0.45D, 0.45D) : 0.0D;
-        this.setDeltaMovement(0.0D, vy, 0.0D);
+        if (getPhase() >= 3) {
+            duel.stop();
+        } else {
+            double dy = findGroundY(getX(), getY(), getZ()) + .5 - getY();
+            setDeltaMovement(0, Math.abs(dy) > .12 ? Mth.clamp(dy * .25, -.45, .45) : 0, 0);
+        }
 
         if (this.level() instanceof ServerLevel serverLevel && this.tickCount % 16 == 0) {
             double gx = this.getX();
@@ -601,10 +603,37 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     @Override
     protected void tickVulnerableState() {
         this.getNavigation().stop();
+        if (getPhase() >= 3) {
+            duel.stop();
+            return;
+        }
         double targetY = this.findGroundY(this.getX(), this.getY(), this.getZ()) + 0.5D;
         double dy = targetY - this.getY();
         double vy = Math.abs(dy) > 0.15D ? Mth.clamp(dy * 0.20D, -0.30D, 0.30D) : 0.0D;
         this.setDeltaMovement(0.0D, vy, 0.0D);
+    }
+
+    @Override
+    public void lerpTo(double x, double y, double z, float yaw, float pitch, int steps) {
+        boolean blink = getAction() == ACTION_MIRAGE && distanceToSqr(x, y, z) > 4;
+        super.lerpTo(x, y, z, yaw, pitch, blink ? 1 : steps);
+    }
+
+    public boolean parrying() {
+        return getAction() == ACTION_PARRY && getPhase() == 3 && isAlive() && !isDormant()
+                && getOrbitalCycleState() == OrbitalCycleState.COMBAT;
+    }
+
+    @Override
+    public boolean onOrbitalPiercerInterrupt(OrbitalPiercerEntity piercer) {
+        if (!parrying()) return super.onOrbitalPiercerInterrupt(piercer);
+        duel.breakGuard((ServerLevel) level());
+        return true;
+    }
+
+    @Override
+    public void knockback(double strength, double x, double z) {
+        if (!parrying()) super.knockback(strength, x, z);
     }
 
     @Override
@@ -653,8 +682,8 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     protected void tickNovaCastState() {
         // A phase change or a save/load can interrupt the animation while the orbital clock is paused.
         if (getAction() != ACTION_SHOCK) onEnterNovaCastState();
-        this.getNavigation().stop();
-        this.setDeltaMovement(Vec3.ZERO);
+        if (getPhase() >= 3) duel.stop();
+        else setDeltaMovement(Vec3.ZERO);
         if (this.level() instanceof ServerLevel serverLevel && this.tickCount % 6 == 0) {
             int phase = this.getPhase();
             int c0 = phase >= 3 ? COLOR_STAR_WHITE : (phase == 2 ? COLOR_SULFUR_CHARTREUSE : COLOR_VENOM_VIOLET);
@@ -730,29 +759,32 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     protected void tickBossAi() {
         int action = getAction();
         if (action == ACTION_PHASE || action == ACTION_ASCEND || action == ACTION_AWAKEN) {
-            this.setDeltaMovement(Vec3.ZERO);
+            if (getPhase() >= 3) duel.stop();
+            else setDeltaMovement(Vec3.ZERO);
             return;
         }
         LivingEntity target = this.getTarget();
         if (target == null || !isValidCombatVictim(target) || target.level() != level()) {
             this.cancelWindup();
+            if (getPhase() >= 3) duel.stop();
             if (action != ACTION_NONE) playAction(ACTION_NONE, 0);
             return;
         }
         this.getLookControl().setLookAt(target, 30.0F, 30.0F);
-        if (action == ACTION_ECLIPSE || action == ACTION_WARP) {
+        if (getPhase() >= 3) {
+            duel.tick((ServerLevel) level(), target);
+            return;
+        }
+        if (action == ACTION_TRIPLE_VENT && level().getGameTime() - actionStart() == 42) {
+            castTripleAcidVent();
+        }
+        if (action == ACTION_ECLIPSE) {
             this.setDeltaMovement(Vec3.ZERO);
-            int age = (int) (level().getGameTime() - actionStart());
-            if (action == ACTION_ECLIPSE) {
-                tickEclipse((ServerLevel) level(), age);
-            } else if (age == WARP_TICK) {
-                finishStarWarp((ServerLevel) level(), target);
-            }
+            tickEclipse((ServerLevel) level(), (int) (level().getGameTime() - actionStart()));
             return;
         }
 
         this.tickAcidNeedles();
-        this.tickHaloBeams();
         if (this.windupTicks > 0) {
             this.windupTicks--;
             this.setDeltaMovement(Vec3.ZERO);
@@ -765,6 +797,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
         }
 
         int phase = this.getPhase();
+        if (phase == 2 && eclipseCd > 0) eclipseCd--;
         if (this.primaryCd > 0) {
             this.primaryCd--;
         }
@@ -774,11 +807,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
         if (this.tertiaryCd > 0) {
             this.tertiaryCd--;
         }
-        if (this.warpCd > 0) {
-            this.warpCd--;
-        }
-
-        if (phase >= 3 && this.eclipseCd > 0) this.eclipseCd--;
         // Finish all shots and the recoil before moving the origin or starting another cast.
         if (action != ACTION_NONE) {
             this.setDeltaMovement(Vec3.ZERO);
@@ -798,7 +826,10 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
                 this.startWindup(P1_SUMMON_WINDUP, MOVE_P1_SUMMON, target);
             }
         } else if (phase == 2) {
-            if (this.primaryCd <= 0) {
+            if (eclipseCd <= 0 && getOrbitalStateTicks() > AphroditeEclipse.DURATION
+                    && dist <= AphroditeEclipse.RADIUS + 3) {
+                startEclipse((ServerLevel) level());
+            } else if (this.primaryCd <= 0) {
                 this.primaryCd = P2_VENT_CD;
                 this.startWindup(P2_VENT_WINDUP, MOVE_P2_TRIPLE_VENT, target);
             } else if (this.secondaryCd <= 0) {
@@ -808,32 +839,10 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
                 this.tertiaryCd = P2_POOL_CD;
                 this.startWindup(P2_POOL_WINDUP, MOVE_P2_ACID_POOL, target);
             }
-        } else {
-            if (this.eclipseCd <= 0 && this.getOrbitalStateTicks() > AphroditeEclipse.DURATION
-                    && dist <= AphroditeEclipse.RADIUS + 3.0D) {
-                startEclipse((ServerLevel) level());
-                return;
-            }
-            // P3 启明羽化星环：近身或冷却就绪时短距跃迁拉距
-            if (this.warpCd <= 0 && dist < 7.5D) {
-                this.warpCd = P3_WARP_CD;
-                this.performStarWarp(target);
-                return;
-            }
-            if (this.primaryCd <= 0) {
-                this.primaryCd = P3_BEAM_CD;
-                this.startWindup(P3_BEAM_WINDUP, MOVE_P3_HALO_BEAM, target);
-            } else if (this.secondaryCd <= 0) {
-                this.secondaryCd = P3_BARRAGE_CD;
-                this.startWindup(P3_BARRAGE_WINDUP, MOVE_P3_STAR_BARRAGE, target);
-            } else if (this.warpCd <= 0) {
-                this.warpCd = P3_WARP_CD;
-                this.performStarWarp(target);
-            }
         }
     }
 
-    /** 空中巡航悬停：P1 离地 6~9 格、P2 离地 5~8 格、P3 高机动浮空 6~9 格。 */
+    /** 空中巡航悬停：P1 离地 6~9 格、P2 离地 5~8 格。 */
     private void tickCombatHoverFlight(LivingEntity target, int phase) {
         if (this.tickCount % 100 == 0) {
             this.strafeDir = -this.strafeDir;
@@ -841,18 +850,17 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
         double groundY = this.findGroundY(this.getX(), this.getY(), this.getZ());
         double hoverHeight = switch (phase) {
             case 2 -> 6.5D + Math.sin(this.tickCount * 0.08D) * 1.3D;
-            case 3 -> 7.5D + Math.sin(this.tickCount * 0.09D) * 1.4D;
             default -> 7.5D + Math.sin(this.tickCount * 0.05D) * 1.3D;
         };
         double desiredY = groundY + hoverHeight;
-        double preferredRange = phase >= 3 ? 13.0D : (phase == 2 ? 9.5D : 11.0D);
+        double preferredRange = phase == 2 ? 9.5D : 11.0D;
 
         Vec3 toTarget = new Vec3(target.getX() - this.getX(), 0.0D, target.getZ() - this.getZ());
         double horizDist = toTarget.length();
         Vec3 forward = horizDist > 1.0E-4D ? toTarget.scale(1.0D / horizDist) : new Vec3(0.0D, 0.0D, 1.0D);
         Vec3 strafe = new Vec3(-forward.z * this.strafeDir, 0.0D, forward.x * this.strafeDir);
 
-        double accel = phase >= 3 ? 0.085D : (phase == 2 ? 0.072D : 0.058D);
+        double accel = phase == 2 ? 0.072D : 0.058D;
         double radial = 0.0D;
         if (horizDist > preferredRange + 2.5D) {
             radial = 1.0D;
@@ -871,7 +879,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
         this.setYHeadRot(yaw);
     }
 
-    private double findGroundY(double x, double startY, double z) {
+    double findGroundY(double x, double startY, double z) {
         BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(Mth.floor(x), Mth.floor(startY), Mth.floor(z));
         int minY = this.level().getMinBuildHeight();
         for (int dy = 0; dy < 24 && cursor.getY() > minY; dy++) {
@@ -886,7 +894,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
 
     private void cancelWindup() {
         this.needleShotsLeft = 0;
-        this.beamShotsLeft = 0;
         this.windupTicks = 0;
         this.windupMove = -1;
         if (!this.level().isClientSide) {
@@ -910,16 +917,13 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
             case MOVE_P2_TRIPLE_VENT -> ACTION_TRIPLE_VENT;
             case MOVE_P2_SULFUR_ORBS -> ACTION_RING;
             case MOVE_P2_ACID_POOL -> ACTION_POOL;
-            case MOVE_P3_HALO_BEAM -> ACTION_HALO_BEAM;
-            case MOVE_P3_STAR_BARRAGE -> ACTION_STAR_BARRAGE;
             default -> ACTION_SHOCK;
         };
         int animTicks = switch (action) {
             case ACTION_WAVE, ACTION_SUMMON -> 28;
             case ACTION_NEEDLE -> 40;
-            case ACTION_TRIPLE_VENT -> 32;
-            case ACTION_RING, ACTION_POOL, ACTION_STAR_BARRAGE -> 30;
-            case ACTION_HALO_BEAM -> 48;
+            case ACTION_TRIPLE_VENT -> 56;
+            case ACTION_RING, ACTION_POOL -> 30;
             default -> ticks + 12;
         };
         this.playAction(action, animTicks);
@@ -951,15 +955,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
                             SoundSource.HOSTILE, 2.0F, 1.15F);
                 }
                 case MOVE_P2_TRIPLE_VENT -> {
-                    // 精确三向 120° 均分 × 11 格 × 58° 高压喷口预警通道（清晰区分 3 条危险道与 3 条安全缝）
-                    double baseAngle = Math.atan2(this.lockedCastDir.z, this.lockedCastDir.x);
-                    for (int i = 0; i < 3; i++) {
-                        double ang = baseAngle + i * (Math.PI * 2.0D / 3.0D);
-                        float yawDeg = (float) (Mth.atan2(-Math.cos(ang), Math.sin(ang)) * Mth.RAD_TO_DEG);
-                        VfxNetwork.phosphorosConeTelegraph(serverLevel, cx, gy, cz,
-                                yawDeg, (float) P2_VENT_REACH, 58.0F, ticks + 2,
-                                COLOR_SULFUR_CHARTREUSE, COLOR_TARNISHED_GOLD);
-                    }
+                    warnVents(serverLevel, ticks);
                     serverLevel.playSound(null, this.blockPosition(), SoundEvents.FIRE_EXTINGUISH,
                             SoundSource.HOSTILE, 2.2F, 0.75F);
                 }
@@ -979,36 +975,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
                             COLOR_SULFUR_CHARTREUSE, COLOR_TARNISHED_GOLD);
                     serverLevel.playSound(null, this.blockPosition(), SoundEvents.BUBBLE_COLUMN_BUBBLE_POP,
                             SoundSource.HOSTILE, 2.0F, 0.65F);
-                }
-                case MOVE_P3_HALO_BEAM -> {
-                    // Freeze both the origin and aim of the lanes at telegraph time.
-                    this.beamOrigin = this.position().add(0.0D, 3.6D, 0.0D);
-                    Vec3 start = this.beamOrigin;
-                    Vec3 toTarget = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D).subtract(start);
-                    this.beamBaseDir = toTarget.lengthSqr() > 1.0E-4D ? toTarget.normalize() : this.getLookAngle();
-                    for (int s = 0; s < P3_BEAM_SHOTS; s++) {
-                        double sweepAngle = Math.toRadians((s - 1) * 14.0D);
-                        double cos = Math.cos(sweepAngle), sin = Math.sin(sweepAngle);
-                        Vec3 dir = new Vec3(
-                                this.beamBaseDir.x * cos - this.beamBaseDir.z * sin,
-                                this.beamBaseDir.y,
-                                this.beamBaseDir.x * sin + this.beamBaseDir.z * cos).normalize();
-                        Vec3 end = start.add(dir.scale(26.0D));
-                        VfxNetwork.phosphorosBeamTelegraph(serverLevel,
-                                start.x, start.y, start.z, end.x, end.y, end.z,
-                                ticks + s * P3_BEAM_INTERVAL,
-                                COLOR_PHOSPHOROS_CYAN, COLOR_PHOSPHOROS_GOLD);
-                    }
-                    serverLevel.playSound(null, this.blockPosition(), SoundEvents.BEACON_POWER_SELECT,
-                            SoundSource.HOSTILE, 2.2F, 1.5F);
-                }
-                case MOVE_P3_STAR_BARRAGE -> {
-                    // 精确 76° 扇形星芒弹幕覆盖区预警
-                    VfxNetwork.phosphorosConeTelegraph(serverLevel, cx, gy, cz,
-                            castYaw, 18.0F, 76.0F, ticks + 2,
-                            COLOR_PHOSPHOROS_CYAN, COLOR_PHOSPHOROS_GOLD);
-                    serverLevel.playSound(null, this.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
-                            SoundSource.HOSTILE, 2.2F, 1.6F);
                 }
                 default -> {
                 }
@@ -1033,11 +999,14 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
             case MOVE_P1_WAVE -> this.castAcidWave();
             case MOVE_P1_NEEDLE -> this.startAcidNeedles();
             case MOVE_P1_SUMMON -> this.summonJellies();
-            case MOVE_P2_TRIPLE_VENT -> this.castTripleAcidVent();
+            case MOVE_P2_TRIPLE_VENT -> {
+                castTripleAcidVent();
+                // 第二轮覆盖第一轮的空隙，给玩家 24 tick 走入刚喷过的区域。
+                lockedCastDir = lockedCastDir.yRot(-Mth.PI / 3);
+                warnVents((ServerLevel) level(), 24);
+            }
             case MOVE_P2_SULFUR_ORBS -> this.launchSulfurOrbs(target);
             case MOVE_P2_ACID_POOL -> this.spawnBoilingAcidPool();
-            case MOVE_P3_HALO_BEAM -> this.startHaloBeams();
-            case MOVE_P3_STAR_BARRAGE -> this.launchStarBarrage(target);
             default -> {
             }
         }
@@ -1147,6 +1116,16 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     }
 
     // ------------------------------------------------------------------ P2 技能实现
+    private void warnVents(ServerLevel server, int ticks) {
+        double y = findGroundY(getX(), getY(), getZ()) + .08;
+        float yaw = (float) (Mth.atan2(-lockedCastDir.x, lockedCastDir.z) * Mth.RAD_TO_DEG);
+        for (int i = 0; i < 3; i++) {
+            VfxNetwork.phosphorosConeTelegraph(server, getX(), y, getZ(),
+                    yaw + 120 * i, (float) P2_VENT_REACH, 58, ticks,
+                    COLOR_SULFUR_CHARTREUSE, COLOR_TARNISHED_GOLD);
+        }
+    }
+
     /** 三向高压酸雾喷射（对应 P2 三根排气喷口：前 / 左后 / 右后 120° 均分，严格对齐预警角度）。 */
     private void castTripleAcidVent() {
         if (!(this.level() instanceof ServerLevel serverLevel)) {
@@ -1246,6 +1225,27 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
                 continue;
             }
             pool.activeTicks--;
+            // 酸池末段先亮起外圈，再向上喷发。提前离开预警范围即可规避。
+            if (pool.activeTicks == 24) {
+                VfxNetwork.acidSigil(serverLevel, pool.center.x, pool.center.y + .12, pool.center.z,
+                        4.5F, 3, 24, COLOR_SULFUR_CHARTREUSE, COLOR_VENOM_VIOLET);
+                serverLevel.playSound(null, BlockPos.containing(pool.center), SoundEvents.BREWING_STAND_BREW,
+                        SoundSource.HOSTILE, 2, 1.35F);
+            }
+            if (pool.activeTicks == 0) {
+                VfxNetwork.acidBurst(serverLevel, pool.center.x, pool.center.y, pool.center.z,
+                        4.5F, 6, 16, COLOR_ACID_LIME, COLOR_VENOM_VIOLET, .18F, 18);
+                for (LivingEntity victim : serverLevel.getEntitiesOfClass(LivingEntity.class,
+                        new AABB(pool.center, pool.center).inflate(4.5, 3, 4.5), this::isValidCombatVictim)) {
+                    if (victim.position().subtract(pool.center).horizontalDistanceSqr() <= 4.5 * 4.5
+                            && victim.hurt(ModDamageSources.acid(serverLevel, this), 9)) {
+                        victim.push(0, .65, 0);
+                        victim.hurtMarked = true;
+                    }
+                }
+                it.remove();
+                continue;
+            }
             if (pool.activeTicks % 6 == 0) {
                 VfxNetwork.forceParticles(serverLevel,
                         TechParticleOptions.acidBubble(COLOR_ACID_LIME, COLOR_SULFUR_CHARTREUSE,
@@ -1265,113 +1265,12 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
                     }
                 }
             }
-            if (pool.activeTicks <= 0) {
-                it.remove();
-            }
         }
-    }
-
-    // ------------------------------------------------------------------ P3 技能实现
-    /** 星环扫射射线：连续 3 道启明圣枪光束扫射（沿 startWindup 锁定方向与激光预警通道精确发射）。 */
-    private void startHaloBeams() {
-        this.beamShotsLeft = P3_BEAM_SHOTS;
-        this.beamIntervalTicks = P3_BEAM_INTERVAL;
-        this.tickHaloBeams();
-    }
-
-    private void tickHaloBeams() {
-        if (this.beamShotsLeft <= 0 || !(this.level() instanceof ServerLevel serverLevel)) {
-            return;
-        }
-        if (++this.beamIntervalTicks < P3_BEAM_INTERVAL) {
-            return;
-        }
-        this.beamIntervalTicks = 0;
-        int shotIndex = P3_BEAM_SHOTS - this.beamShotsLeft;
-        this.beamShotsLeft--;
-
-        double sweepAngle = Math.toRadians((shotIndex - 1) * 14.0D);
-        double cos = Math.cos(sweepAngle);
-        double sin = Math.sin(sweepAngle);
-        Vec3 dir = new Vec3(
-                this.beamBaseDir.x * cos - this.beamBaseDir.z * sin,
-                this.beamBaseDir.y,
-                this.beamBaseDir.x * sin + this.beamBaseDir.z * cos).normalize();
-
-        Vec3 start = this.beamOrigin;
-        Vec3 end = start.add(dir.scale(26.0D));
-        // 专属 P3 启明星环圣枪光束（白青星核 + 旋转八芒星环 + 双螺旋耀金流光）
-        VfxNetwork.phosphorosStarLance(serverLevel, start.x, start.y, start.z, end.x, end.y, end.z,
-                15, COLOR_PHOSPHOROS_CYAN, COLOR_PHOSPHOROS_GOLD, 0.30F);
-        serverLevel.playSound(null, this.blockPosition(), SoundEvents.BEACON_DEACTIVATE,
-                SoundSource.HOSTILE, 2.2F, 1.55F);
-
-        AABB sweepBox = new AABB(start, end).inflate(1.8D);
-        for (LivingEntity victim : serverLevel.getEntitiesOfClass(LivingEntity.class, sweepBox,
-                this::isValidCombatVictim)) {
-            if (distancePointToSegment(victim.position().add(0.0D, victim.getBbHeight() * 0.5D, 0.0D),
-                    start, end) <= 1.85D) {
-                victim.hurt(serverLevel.damageSources().indirectMagic(this, this), P3_BEAM_DAMAGE);
-            }
-        }
-    }
-
-    /** 星芒散射弹幕：7 发扇形青白耀金星芒能量弹（对齐扇形预警区）。 */
-    private void launchStarBarrage(LivingEntity target) {
-        if (!(this.level() instanceof ServerLevel serverLevel)) {
-            return;
-        }
-        Vec3 origin = this.position().add(0.0D, 3.4D, 0.0D);
-        Vec3 toTarget = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D).subtract(origin);
-        Vec3 baseDir = this.lockedCastDir.lengthSqr() > 1.0E-4D
-                ? new Vec3(this.lockedCastDir.x, Mth.clamp(toTarget.y / Math.max(4.0D, toTarget.length()), -0.45D, 0.35D), this.lockedCastDir.z).normalize()
-                : (toTarget.lengthSqr() > 1.0E-4D ? toTarget.normalize() : this.getLookAngle());
-        skills.barrage(serverLevel, this, origin, baseDir);
-    }
-
-    /** P3 短距跃迁拉距（启明星盘星门起止特效，安全校验无碰撞方块，绝不卡墙、绝不破方块）。 */
-    private void performStarWarp(LivingEntity target) {
-        if (!(this.level() instanceof ServerLevel serverLevel)) {
-            return;
-        }
-        Vec3 oldPos = this.position();
-        for (int attempt = 0; attempt < 8; attempt++) {
-            double ang = this.random.nextDouble() * Math.PI * 2.0D;
-            double dist = 11.0D + this.random.nextDouble() * 4.0D;
-            double nx = target.getX() + Math.cos(ang) * dist;
-            double nz = target.getZ() + Math.sin(ang) * dist;
-            double ny = this.findGroundY(nx, target.getY() + 10.0D, nz) + 6.5D;
-            AABB destBox = this.getBoundingBox().move(nx - oldPos.x, ny - oldPos.y, nz - oldPos.z);
-            if (serverLevel.getWorldBorder().isWithinBounds(destBox) && serverLevel.noCollision(this, destBox)) {
-                VfxNetwork.phosphorosAstrolabeDomain(serverLevel, oldPos.x, oldPos.y + 0.3D, oldPos.z,
-                        3.6F, 7.5F, 1.0F, 18, COLOR_PHOSPHOROS_CYAN, COLOR_PHOSPHOROS_GOLD);
-                this.warpDestination = new Vec3(nx, ny, nz);
-                this.setDeltaMovement(Vec3.ZERO);
-                this.playAction(ACTION_WARP, 26);
-                VfxNetwork.phosphorosAstrolabeDomain(serverLevel, nx, ny, nz,
-                        3.0F, 5.0F, 1.0F, WARP_TICK, COLOR_PHOSPHOROS_CYAN, COLOR_STAR_WHITE);
-                return;
-            }
-        }
-    }
-
-    private void finishStarWarp(ServerLevel server, LivingEntity target) {
-        Vec3 dest = warpDestination;
-        AABB box = getBoundingBox().move(dest.subtract(position()));
-        if (!server.getWorldBorder().isWithinBounds(box) || !server.noCollision(this, box)) return;
-        teleportTo(dest.x, dest.y, dest.z);
-        float yaw = (float) (Mth.atan2(dest.x - target.getX(), target.getZ() - dest.z) * Mth.RAD_TO_DEG);
-        setYRot(yaw);
-        yBodyRot = yaw;
-        setYHeadRot(yaw);
-        VfxNetwork.phosphorosAstrolabeDomain(server, dest.x, dest.y, dest.z,
-                4.0F, 8.5F, 1.0F, 18, COLOR_STAR_WHITE, COLOR_PHOSPHOROS_CYAN);
-        server.playSound(null, blockPosition(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.HOSTILE, 2.2F, 1.25F);
     }
 
     private void startEclipse(ServerLevel server) {
         double ground = findGroundY(getX(), getY(), getZ());
-        this.entityData.set(ECLIPSE_CENTER, BlockPos.containing(getX(), ground, getZ()));
+        this.entityData.set(ARENA_CENTER, BlockPos.containing(getX(), ground, getZ()));
         this.setDeltaMovement(Vec3.ZERO);
         this.eclipseCd = ECLIPSE_CD;
         this.playAction(ACTION_ECLIPSE, AphroditeEclipse.DURATION);
@@ -1379,7 +1278,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     }
 
     private void signalEclipse(ServerLevel server, boolean outer) {
-        Vec3 center = eclipseCenter();
+        Vec3 center = arenaCenter();
         for (Player player : server.players()) {
             if (!player.isSpectator() && player.distanceToSqr(center) < 36 * 36) {
                 player.displayClientMessage(Component.translatable(outer
@@ -1394,7 +1293,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     private void tickEclipse(ServerLevel server, int age) {
         if (age != AphroditeEclipse.OUTER_TICK && age != AphroditeEclipse.INNER_TICK) return;
         boolean outer = age == AphroditeEclipse.OUTER_TICK;
-        Vec3 center = eclipseCenter();
+        Vec3 center = arenaCenter();
         double radius = outer ? AphroditeEclipse.RADIUS : AphroditeEclipse.SPLIT;
         AABB area = new AABB(center, center).inflate(radius, AphroditeEclipse.HEIGHT, radius);
         for (LivingEntity victim : server.getEntitiesOfClass(LivingEntity.class, area, this::isValidCombatVictim)) {
@@ -1409,7 +1308,7 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     }
 
     // ------------------------------------------------------------------ 辅助方法
-    private boolean isValidCombatVictim(LivingEntity entity) {
+    boolean isValidCombatVictim(LivingEntity entity) {
         if (entity == this || !entity.isAlive() || entity instanceof AbstractBossEntity) {
             return false;
         }
@@ -1464,7 +1363,6 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("AphroditeEclipseCd", this.eclipseCd);
-        tag.putInt("AphroditeWarpCd", this.warpCd);
         tag.putInt("AphroditePrimaryCd", this.primaryCd);
         tag.putInt("AphroditeSecondaryCd", this.secondaryCd);
         tag.putInt("AphroditeTertiaryCd", this.tertiaryCd);
@@ -1473,8 +1371,8 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        if (getPhase() >= 3) this.moveControl = new MoveControl(this);
         if (tag.contains("AphroditeEclipseCd")) this.eclipseCd = tag.getInt("AphroditeEclipseCd");
-        if (tag.contains("AphroditeWarpCd")) this.warpCd = tag.getInt("AphroditeWarpCd");
         if (tag.contains("AphroditePrimaryCd")) {
             this.primaryCd = tag.getInt("AphroditePrimaryCd");
         }
@@ -1491,8 +1389,8 @@ public class AphroditeEntity extends AbstractBossEntity implements GeoEntity, Bo
     public String debugLines() {
         return super.debugLines() + " aphroditePhase=" + this.getPhase()
                 + " orbs=" + this.homingOrbs.size()
-                + " pools=" + this.acidPools.size()
-                + " bolts=" + skills.boltCount();
+                + " pools=" + this.acidPools.size() + " action=" + getAction();
+
     }
 
     // ------------------------------------------------------------------ 轻量内部投射物/区域数据结构

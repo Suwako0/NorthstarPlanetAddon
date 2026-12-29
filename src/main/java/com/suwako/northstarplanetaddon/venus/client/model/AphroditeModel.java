@@ -10,16 +10,15 @@ import software.bernie.geckolib.model.GeoModel;
 /**
  * 阿佛洛狄忒 · 硫之女王的 GeckoLib 模型（按三视图参考图重制）。
  *
- * <p>资源（Blockbench 工程只作制作期暂存，不入库）：
+ * <p>资源：
  * <ul>
  *   <li>{@code geo/entity/aphrodite.geo.json}（P1 蚀金星冕，3 对翼）
  *       / {@code aphrodite_p2.geo.json}（P2 反应釜涨潮，4 对翼）
- *       / {@code aphrodite_p3.geo.json}（P3 启明羽化星环，3 对翼 + 大金环）</li>
+ *       / {@code aphrodite_p3.geo.json}（P3 启明羽化星环，3 对翼、星环、右手西洋剑）</li>
  *   <li>{@code textures/entity/aphrodite.png}（P1）/ {@code aphrodite_p2.png}（P2）
  *       / {@code aphrodite_p3.png}（P3），各自配一张 {@code *_glowmask.png}</li>
  *   <li>{@code animations/entity/aphrodite.animation.json} ——
- *       idle / float / acid_wave / acid_needle / fire_ring / shockwave /
- *       summon / phase_transition / death（三阶段共用，骨骼名与旧版保持一致）</li>
+ *       共用动作、二阶段双重星蚀与错位喷射、三阶段 vesper_* 剑技</li>
  * </ul>
  * 模型为 1 单位 = 1/16 格的原生比例，三阶段统一约 5.9 格高；P1/P2 为酸绿晶体，
  * P3 为青色晶体与金色星环。弱点（硫晶核 r=1.5、双酸囊 r=1.2）在模型上都有对应实体：

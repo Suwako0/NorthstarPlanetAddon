@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.suwako.northstarplanetaddon.NorthstarPlanetAddon;
 import com.suwako.northstarplanetaddon.fx.client.TechVfxRenderer;
 import com.suwako.northstarplanetaddon.venus.entity.boss.AphroditeEclipse;
+import com.suwako.northstarplanetaddon.venus.entity.boss.AphroditeDuel;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.util.Mth;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
@@ -50,7 +51,7 @@ public final class AphroditeClientFx {
 
     private static final Map<Integer, BoneCache> CACHE = new HashMap<>();
 
-    private static final List<AphroditeEntity> ECLIPSES = new ArrayList<>();
+    private static final List<AphroditeEntity> FIELDS = new ArrayList<>();
 
     private AphroditeClientFx() {
     }
@@ -82,7 +83,7 @@ public final class AphroditeClientFx {
         ClientLevel level = mc.level;
         if (level == null) {
             CACHE.clear();
-            ECLIPSES.clear();
+            FIELDS.clear();
             return;
         }
         if (mc.isPaused()) {
@@ -97,10 +98,13 @@ public final class AphroditeClientFx {
                 }
             }
         }
-        ECLIPSES.clear();
+        FIELDS.clear();
         for (Entity entity : level.entitiesForRendering()) {
             if (entity instanceof AphroditeEntity queen && queen.isAlive() && !queen.isDormant()) {
-                if (queen.getAction() == AphroditeEntity.ACTION_ECLIPSE) ECLIPSES.add(queen);
+                switch (queen.getAction()) {
+                    case AphroditeEntity.ACTION_ECLIPSE, AphroditeEntity.ACTION_PLUMES,
+                            AphroditeEntity.ACTION_COMETS -> FIELDS.add(queen);
+                }
                 tickAphrodite(level, queen);
             }
         }
@@ -109,13 +113,13 @@ public final class AphroditeClientFx {
     @SubscribeEvent
     public static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
         CACHE.clear();
-        ECLIPSES.clear();
+        FIELDS.clear();
     }
 
     // World-space telegraph survives camera turns and late tracking. No per-tick packets.
     @SubscribeEvent
-    public static void renderEclipse(RenderLevelStageEvent event) {
-        if (ECLIPSES.isEmpty() || event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
+    public static void renderFields(RenderLevelStageEvent event) {
+        if (FIELDS.isEmpty() || event.getStage() != RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         var buffers = mc.renderBuffers().bufferSource();
@@ -123,25 +127,83 @@ public final class AphroditeClientFx {
         Vec3 camera = event.getCamera().getPosition();
         float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
         VertexConsumer vc = buffers.getBuffer(RenderType.lightning());
-        for (AphroditeEntity queen : ECLIPSES) {
-            if (!queen.isAlive() || queen.level() != mc.level
-                    || queen.getAction() != AphroditeEntity.ACTION_ECLIPSE) continue;
-            Vec3 center = queen.eclipseCenter();
+        for (AphroditeEntity queen : FIELDS) {
+            if (!queen.isAlive() || queen.level() != mc.level) continue;
+            Vec3 center = queen.arenaCenter();
             float age = mc.level.getGameTime() - queen.actionStart() + partial;
             stack.pushPose();
             stack.translate(center.x - camera.x, center.y - camera.y + 0.12, center.z - camera.z);
             Matrix4f m = stack.last().pose();
-            if (age < AphroditeEclipse.INNER_TICK) {
-                boolean outer = age < AphroditeEclipse.OUTER_TICK;
-                float progress = outer ? age / AphroditeEclipse.OUTER_TICK
-                        : (age - AphroditeEclipse.OUTER_TICK) / (AphroditeEclipse.INNER_TICK - AphroditeEclipse.OUTER_TICK);
-                drawWarning(m, vc, outer, Mth.clamp(progress, 0, 1));
+            if (queen.getAction() == AphroditeEntity.ACTION_PLUMES) {
+                drawPlumes(m, vc, age, (float) (queen.getY() - center.y + 4), queen.yBodyRot);
+            } else if (queen.getAction() == AphroditeEntity.ACTION_COMETS) {
+                drawComet(m, vc, age);
+            } else if (queen.getAction() == AphroditeEntity.ACTION_ECLIPSE) {
+                drawEclipse(m, vc, age);
             }
-            drawImpact(m, vc, true, age - AphroditeEclipse.OUTER_TICK);
-            drawImpact(m, vc, false, age - AphroditeEclipse.INNER_TICK);
             stack.popPose();
         }
         buffers.endBatch(RenderType.lightning());
+    }
+
+    private static void drawEclipse(Matrix4f m, VertexConsumer vc, float age) {
+        if (age < AphroditeEclipse.INNER_TICK) {
+            boolean outer = age < AphroditeEclipse.OUTER_TICK;
+            float progress = outer ? age / AphroditeEclipse.OUTER_TICK
+                    : (age - AphroditeEclipse.OUTER_TICK) / (AphroditeEclipse.INNER_TICK - AphroditeEclipse.OUTER_TICK);
+            drawWarning(m, vc, outer, Mth.clamp(progress, 0, 1));
+        }
+        drawImpact(m, vc, true, age - AphroditeEclipse.OUTER_TICK);
+        drawImpact(m, vc, false, age - AphroditeEclipse.INNER_TICK);
+    }
+
+    private static void drawPlumes(Matrix4f pose, VertexConsumer vc, float age, float height, float yaw) {
+        pose = new Matrix4f(pose).rotateY(-yaw * Mth.DEG_TO_RAD);
+        for (int wave = 0; wave < 2; wave++) {
+            float time = age - 16 - wave * 12;
+            if (time < 0 || time > 11) continue;
+            // 黄金角均匀铺满圆盘。羽片从左右翼尖展开，羽轴和两侧羽枝随飞行方向旋转。
+            for (int i = 0; i < 72; i++) {
+                float angle = i * 2.399963F + wave * 1.6F;
+                float radius = AphroditeDuel.RAIN_RADIUS * Mth.sqrt((i + .5F) / 72);
+                float dx = radius * Mth.cos(angle), dz = radius * Mth.sin(angle);
+                float start = Math.copySign(3.2F, dx);
+                float t = Mth.clamp((time - i % 5 * .32F) / (10 - i % 5 * .32F), 0, 1);
+                if (t <= 0) continue;
+                float x = Mth.lerp(t, start, dx), z = t * dz, y = height * (1 - t * t);
+                float alpha = Math.min(1, 11 - time);
+                Matrix4f m = new Matrix4f(pose).translate(x, y, z)
+                        .rotateY((float) Math.atan2(dx - start, dz))
+                        .rotateX(-(float) Math.atan2(Math.hypot(dx - start, dz), height * 2 * t))
+                        .rotateY(i + time * .13F);
+                TechVfxRenderer.drawDiamondPrism3D(m, vc, 0, .58F, 0, .046F, .75F, 0xFFE580, 0xFFFFFF, alpha);
+                for (int side = -1; side <= 1; side += 2) {
+                    Matrix4f vane = new Matrix4f(m).rotateZ(side * -.28F);
+                    for (int j = 0; j < 3; j++) {
+                        TechVfxRenderer.drawDiamondPrism3D(vane, vc, side * -.034F * j, .34F + j * .24F, 0,
+                                .088F, .3F, 0x45E9FF, 0xEBFFFF, alpha * .86F);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void drawComet(Matrix4f pose, VertexConsumer vc, float age) {
+        float since = age - AphroditeDuel.COMET_START;
+        if (since < 0 || since >= AphroditeDuel.COMET_INTERVAL * AphroditeDuel.COMET_COUNT) return;
+        float t = (since % AphroditeDuel.COMET_INTERVAL) / AphroditeDuel.COMET_FLIGHT;
+        if (t >= 1) return;
+        float y = 19 * (1 - t * t);
+        TechVfxRenderer.drawRing(pose, vc, .06F, 0, AphroditeDuel.COMET_RADIUS, 48, 0xB0FF32, .11F + .19F * t);
+        for (int i = 0; i < 9; i++) {
+            float a = i * 2.4F + age * .29F;
+            float r = 1 - i / 10F;
+            TechVfxRenderer.drawDiamondPrism3D(pose, vc, .66F * Mth.cos(a), y + .42F * i, .66F * Mth.sin(a),
+                    r * .62F, r * 1.8F, 0x8CFA19, 0xFAFFA0, r * .8F);
+        }
+        Matrix4f core = new Matrix4f(pose).translate(0, y, 0).rotateY(age * .28F).rotateZ(age * .32F);
+        TechVfxRenderer.drawDiamondPrism3D(core, vc, 0, 0, 0, 1, 1.35F, 0x640BBB, 0xD8FF4A, 1);
+        TechVfxRenderer.drawStar3D(core, vc, 0, 0, 0, 1.46F, .7F, 0xCCFF33, .94F);
     }
 
     private static void drawWarning(Matrix4f m, VertexConsumer vc, boolean outer, float progress) {

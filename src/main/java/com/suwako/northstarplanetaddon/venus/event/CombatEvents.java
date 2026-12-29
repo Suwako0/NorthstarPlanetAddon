@@ -1,13 +1,18 @@
 package com.suwako.northstarplanetaddon.venus.event;
 
+import com.suwako.northstarplanetaddon.industry.orbital.OrbitalPiercerEntity;
 import com.suwako.northstarplanetaddon.venus.combat.ArmorSetBonus;
 import com.suwako.northstarplanetaddon.venus.combat.BossDamagePipeline;
 import com.suwako.northstarplanetaddon.venus.combat.DamageClassifier;
 import com.suwako.northstarplanetaddon.venus.combat.DamageKind;
 import com.suwako.northstarplanetaddon.venus.entity.boss.AbstractBossEntity;
+import com.suwako.northstarplanetaddon.venus.entity.boss.AphroditeEntity;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
 /**
@@ -24,6 +29,22 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
  * </ul>
  */
 public final class CombatEvents {
+    @SubscribeEvent
+    public static void onParry(LivingDamageEvent.Pre event) {
+        if (!(event.getEntity() instanceof AphroditeEntity queen)
+                || !queen.parrying() || event.getNewDamage() <= 0) return;
+        var source = event.getSource();
+        if (source.getDirectEntity() instanceof OrbitalPiercerEntity
+                || source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+        float amount = event.getNewDamage();
+        event.setNewDamage(amount * .1F);
+        var attacker = source.getEntity();
+        if (attacker != null && attacker != queen && !(attacker instanceof AbstractBossEntity)
+                && !source.is(DamageTypes.THORNS)) {
+            attacker.hurt(queen.damageSources().thorns(queen), amount * .9F);
+            queen.playSound(SoundEvents.SHIELD_BLOCK, 1.8F, 1.45F);
+        }
+    }
 
     @SubscribeEvent
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {

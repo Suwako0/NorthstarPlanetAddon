@@ -38,6 +38,7 @@ class BossMotionTest {
         for (String name : List.of("aphrodite", "aphrodite_p2", "aphrodite_p3")) {
             var model = gson.fromJson(read("geo/entity/" + name + ".geo.json"), Model.class);
             var rig = BakedModelFactory.DEFAULT_FACTORY.constructGeoModel(GeometryTree.fromModel(model));
+            assertEquals(name.endsWith("_p3"), rig.getBone("vesper_rapier").isPresent());
             for (String clip : clips.keySet()) {
                 for (String bone : clips.getAsJsonObject(clip).getAsJsonObject("bones").keySet()) {
                     assertTrue(rig.getBone(bone).isPresent(), name + "/" + clip + "/" + bone);
@@ -46,10 +47,12 @@ class BossMotionTest {
             }
         }
         var lengths = java.util.Map.of("awakening", 56, "ascension", 48, "phase_transition", 40,
-                "eclipse", AphroditeEclipse.DURATION, "star_warp", 26, "acid_needle", 40, "halo_beam", 48,
+                "eclipse", AphroditeEclipse.DURATION, "vesper_mirage", 62, "acid_needle", 40, "vesper_double", 30,
                 "acid_pool", 30, "stagger", 20, "death", 18);
         lengths.forEach((key, ticks) -> assertEquals(ticks.doubleValue(), baked.getAnimation(key).length(), 0.001, key));
-        var impacts = java.util.Map.of("acid_needle", List.of(10, 20, 30), "halo_beam", List.of(18, 27, 36),
+        var impacts = java.util.Map.of("acid_needle", List.of(10, 20, 30), "vesper_double", List.of(10, 21),
+                "triple_vent", List.of(18, 42),
+                "vesper_plumes", List.of(26, 38, 52), "vesper_mirage", List.of(16, 28, 40, 51),
                 "eclipse", List.of(AphroditeEclipse.OUTER_TICK, AphroditeEclipse.INNER_TICK));
         impacts.forEach((key, ticks) -> {
             var keys = clips.getAsJsonObject(key).getAsJsonObject("bones").getAsJsonObject("chest")
